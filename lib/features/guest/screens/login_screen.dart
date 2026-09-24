@@ -52,12 +52,6 @@ class LoginScreen extends StatelessWidget {
                 variant: AppButtonVariant.secondary,
                 onPressed: () => signInAs(AppRole.baker, RoutePaths.bakerDashboard),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(
-                label: 'Vào với vai trò Store',
-                variant: AppButtonVariant.outline,
-                onPressed: () => signInAs(AppRole.store, RoutePaths.storeDashboard),
-              ),
             ],
           ),
         ),

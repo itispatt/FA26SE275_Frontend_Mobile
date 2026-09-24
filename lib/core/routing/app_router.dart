@@ -23,19 +23,12 @@ import '../../features/baker/screens/baker_create_screen.dart';
 import '../../features/baker/screens/baker_ai_video_screen.dart';
 import '../../features/baker/screens/baker_profile_screen.dart';
 
-import '../../features/store/store_shell.dart';
-import '../../features/store/screens/store_dashboard_screen.dart';
-import '../../features/store/screens/store_campaigns_screen.dart';
-import '../../features/store/screens/store_trends_screen.dart';
-import '../../features/store/screens/store_ai_forecast_screen.dart';
-import '../../features/store/screens/store_reports_screen.dart';
 
 /// Maps each role-scoped branch's root path to the role that may access it,
 /// used by the redirect guard below.
 const _roleRootPrefixes = <String, AppRole>{
   '/learner': AppRole.learner,
   '/baker': AppRole.baker,
-  '/store': AppRole.store,
 };
 
 GoRouter buildAppRouter(AuthSession session) {
@@ -103,27 +96,6 @@ GoRouter buildAppRouter(AuthSession session) {
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: RoutePaths.bakerProfile, builder: (context, state) => const BakerProfileScreen()),
-          ]),
-        ],
-      ),
-
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => StoreShell(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.storeDashboard, builder: (context, state) => const StoreDashboardScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.storeCampaigns, builder: (context, state) => const StoreCampaignsScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.storeTrends, builder: (context, state) => const StoreTrendsScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.storeAiForecast, builder: (context, state) => const StoreAiForecastScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.storeReports, builder: (context, state) => const StoreReportsScreen()),
           ]),
         ],
       ),

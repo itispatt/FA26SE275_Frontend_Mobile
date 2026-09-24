@@ -4,8 +4,8 @@ Flutter mobile companion app for the **AI-Driven Recipe and Ingredient Marketpla
 Bakers** platform: baking education, AI-powered recipe assistance, video tutorials, and
 an ingredient marketplace in a single ecosystem.
 
-This app targets the **learner / baker / store** experience on mobile, while
-admin/staff operations remain on the [web frontend](../FA26SE275_Frontend).
+This app targets the **guest/learner / baker** experience on mobile, while
+store, staff and admin operations remain on the [web frontend](../FA26SE275_Frontend).
 
 ---
 
@@ -22,12 +22,9 @@ The app is role-scoped with a dedicated bottom-navigation shell per role:
 * **Guest** — unauthenticated: home, login, register.
 * **Learner** — browse/explore recipes, save favorites, get AI suggestions, profile.
 * **Baker** — dashboard, manage own recipes, create recipes, AI video tools, profile.
-* **Store** — dashboard, campaigns, trends, AI demand forecasting, reports.
 
-> Note: mobile's role set (`guest`/`learner`/`baker`/`store`) does not fully match the
-> web app's (`admin`/`staff`/`store`/`baker`) yet — see
-> [`lib/core/constants/app_role.dart`](lib/core/constants/app_role.dart) and
-> [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for details.
+> Roles are split by platform — see [`project_context.md`](project_context.md).
+> Store, Staff and Admin are web-only.
 
 ---
 

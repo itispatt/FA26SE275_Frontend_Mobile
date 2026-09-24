@@ -28,7 +28,7 @@ lib/
 │
 ├── core/                             ── LAYER: cross-cutting infrastructure
 │   ├── constants/
-│   │   └── app_role.dart               # AppRole enum: guest, learner, baker, store
+│   │   └── app_role.dart               # AppRole enum: guest, learner, baker
 │   ├── routing/
 │   │   ├── app_router.dart              # GoRouter config: routes, redirects, shell branches
 │   │   ├── auth_scope.dart               # (auth-related routing scope helper)
@@ -62,15 +62,6 @@ lib/
 │   │       ├── baker_create_screen.dart
 │   │       ├── baker_ai_video_screen.dart
 │   │       └── baker_profile_screen.dart
-│   │
-│   └── store/                          # role = store
-│       ├── store_shell.dart
-│       └── screens/
-│           ├── store_dashboard_screen.dart
-│           ├── store_campaigns_screen.dart
-│           ├── store_trends_screen.dart
-│           ├── store_ai_forecast_screen.dart
-│           └── store_reports_screen.dart
 │
 └── shared/                           ── LAYER: reusable, role-agnostic widgets
     └── widgets/
@@ -86,15 +77,12 @@ rather than being split across `screens/`, `widgets/`, `viewmodels/` layer folde
 
 ## Role model
 
-`AppRole` enum (`core/constants/app_role.dart`): **`guest | learner | baker | store`**.
+`AppRole` enum (`core/constants/app_role.dart`): **`guest | learner | baker`**.
 `guest` represents the unauthenticated state (`isAuthenticated` extension getter returns
 `false` only for `guest`).
 
-> ⚠️ **Cross-app inconsistency, called out directly in the source comment**: the web
-> frontend's roles are `admin | staff | store | baker` with a separate authenticated
-> baseline, while mobile has `learner` instead and no `admin`/`staff` roles at all. The
-> two role models do not map 1:1 today — worth resolving before wiring both apps to the
-> same backend auth/role contract.
+> Roles are split by platform (see `project_context.md`): Store, Staff and Admin are
+> web-only; the mobile app serves Guest/Learner and Baker.
 
 ## Routing architecture (`core/routing/app_router.dart`)
 
@@ -102,11 +90,10 @@ Single `GoRouter` built by `buildAppRouter(AuthSession session)`:
 
 - **Flat routes**: `guestHome`, `login`, `register` — always accessible.
 - **Per-role `StatefulShellRoute.indexedStack`**: one shell route per role
-  (`learner`, `baker`, `store`), each with 5 `StatefulShellBranch`es (one per tab),
-  giving each role a persistent bottom-nav shell (`LearnerShell`, `BakerShell`,
-  `StoreShell`) with independent navigation stacks per tab.
+  (`learner`, `baker`), each with 5 `StatefulShellBranch`es (one per tab),
+  giving each role a persistent bottom-nav shell (`LearnerShell`, `BakerShell`) with independent navigation stacks per tab.
 - **`redirect` guard**: on every navigation, matches the target path's prefix against
-  `_roleRootPrefixes` (`/learner`, `/baker`, `/store`) to determine the `requiredRole`.
+  `_roleRootPrefixes` (`/learner`, `/baker`) to determine the `requiredRole`.
   If the path isn't role-scoped, access is open (guest-level). If it is role-scoped,
   the user must be authenticated **and** `session.role == requiredRole`, else redirected
   to `/login`. This is the mobile equivalent of the web app's `ProtectedRoute` +
