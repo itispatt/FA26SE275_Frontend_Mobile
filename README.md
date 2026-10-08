@@ -1,30 +1,32 @@
 # 🧁 AI-Driven Recipe and Ingredient Marketplace for Bakers — Mobile
 
 Flutter mobile companion app for the **AI-Driven Recipe and Ingredient Marketplace for
-Bakers** platform: baking education, AI-powered recipe assistance, video tutorials, and
-an ingredient marketplace in a single ecosystem.
+Bakers** platform: recipe discovery, AI-powered recipe assistance, and an ingredient
+marketplace in a single ecosystem.
 
-This app targets the **guest/learner / baker** experience on mobile, while
-store, staff and admin operations remain on the [web frontend](../FA26SE275_Frontend).
+This app targets the **guest/customer** experience on mobile, while store, staff,
+admin and BakerStaff operations remain on the [web frontend](../FA26SE275_Frontend).
 
 ---
 
 ## 📖 About
 
-Users can discover recipes, watch step-by-step video tutorials, receive AI-powered
-recipe recommendations, and purchase the ingredients required for their recipes,
-directly from their phone.
+Customers can discover recipes, follow step-by-step instructions (with photos and
+video), get AI recipe suggestions from the ingredients they have on hand, verify their
+bakes with AI, and shop for the ingredients and equipment they need — all from their
+phone.
 
 ## 👥 Roles (Mobile)
 
 The app is role-scoped with a dedicated bottom-navigation shell per role:
 
 * **Guest** — unauthenticated: home, login, register.
-* **Learner** — browse/explore recipes, save favorites, get AI suggestions, profile.
-* **Baker** — dashboard, manage own recipes, create recipes, AI video tools, profile.
+* **Customer** — Home (AI recipe picks), Recipes (browse/search/detail, BakerStaff
+  public profiles, AI ingredient & verify tools), Shop (products, cart, checkout,
+  order history/detail), Profile (orders, bookmarks, settings, logout).
 
 > Roles are split by platform — see [`project_context.md`](project_context.md).
-> Store, Staff and Admin are web-only.
+> Store, Staff, Admin and BakerStaff are web-only.
 
 ---
 
@@ -33,6 +35,8 @@ The app is role-scoped with a dedicated bottom-navigation shell per role:
 * **Flutter** / **Dart**
 * **go_router** — declarative routing with per-role stateful shell navigation
 * Material theming via a shared design-token layer (`lib/core/theme/`)
+* Hand-rolled `ChangeNotifier` controllers (`AuthSession`, `CartController`) exposed via
+  `InheritedNotifier` scopes — no external state-management package
 
 See [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for a full breakdown of the
 `lib/` layout and conventions for adding features.
@@ -97,9 +101,9 @@ If backend API URLs or third-party keys (e.g. Firebase) are added later:
 
 ## 📌 Project Status
 
-🚧 **Currently under development.** Screens under `lib/features/*/screens` are being
-scaffolded ahead of backend integration; several are placeholders
-(`lib/shared/widgets/placeholder_screen.dart`).
+🚧 **Currently under development.** Recipe, shop, cart, order and AI screens are built
+against mock in-memory data (`lib/core/mock/mock_catalog.dart`, `MockAuthService`) ahead
+of backend integration.
 
 ## 📄 License
 

@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/cart/cart_scope.dart';
+import '../../../core/routing/route_paths.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/app_button.dart';
+
+class CustomerCartScreen extends StatelessWidget {
+  const CustomerCartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = CartScope.of(context);
+    final theme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cart'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.receipt_long_outlined),
+            tooltip: 'Order history',
+            onPressed: () => context.push(RoutePaths.customerOrderHistory),
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final cart = controller.cart;
+          if (cart.items.isEmpty) {
+            return Center(
+              child: Text('Your cart is empty.', style: theme.bodyMedium),
+            );
+          }
+          return Column(
+            children: [
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.base),
+                  itemCount: cart.items.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final item = cart.items[index];
+                    return Dismissible(
+                      key: ValueKey(item.product.id),
+                      direction: DismissDirection.endToStart,
+                      onDismissed: (_) => controller.removeProduct(item.product.id),
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                        color: AppColors.destructive,
+                        child: const Icon(Icons.delete_outline, color: AppColors.destructiveForeground),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.product.name, style: theme.titleSmall),
+                                Text('${item.product.price.toStringAsFixed(0)}₫', style: theme.bodySmall),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity - 1),
+                          ),
+                          Text('${item.quantity}', style: theme.titleMedium),
+                          IconButton(
+                            icon: const Icon(Icons.add_circle_outline),
+                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity + 1),
+                          ),
+                          SizedBox(
+                            width: 90,
+                            child: Text(
+                              '${item.subtotal.toStringAsFixed(0)}₫',
+                              textAlign: TextAlign.right,
+                              style: theme.titleSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text('Subtotal', style: theme.bodyMedium),
+                        const Spacer(),
+                        Text('${cart.subtotal.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Text('Shipping', style: theme.bodyMedium),
+                        const Spacer(),
+                        Text('${cart.shippingFee.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      children: [
+                        Text('Total', style: theme.titleMedium),
+                        const Spacer(),
+                        Text('${cart.total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(label: 'Place order', onPressed: () => context.push(RoutePaths.customerCheckout)),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
