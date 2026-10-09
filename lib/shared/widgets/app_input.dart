@@ -17,6 +17,7 @@ class AppInput extends StatelessWidget {
     this.suffixIcon,
     this.enabled = true,
     this.onChanged,
+    this.maxLines = 1,
   });
 
   final TextEditingController? controller;
@@ -29,6 +30,7 @@ class AppInput extends StatelessWidget {
   final Widget? suffixIcon;
   final bool enabled;
   final ValueChanged<String>? onChanged;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +47,7 @@ class AppInput extends StatelessWidget {
           keyboardType: keyboardType,
           enabled: enabled,
           onChanged: onChanged,
+          maxLines: maxLines,
           decoration: InputDecoration(
             hintText: hintText,
             errorText: errorText,

@@ -16,12 +16,16 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final card = Container(
       padding: padding ?? const EdgeInsets.all(AppSpacing.base),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(color: AppColors.border),
       ),
-      child: child,
+      // Material ancestor so nested ListTile/InkWell ink effects (e.g. the
+      // Profile "Account" list) paint instead of being swallowed by the
+      // DecoratedBox above them.
+      child: Material(color: Colors.transparent, child: child),
     );
 
     if (onTap == null) return card;
