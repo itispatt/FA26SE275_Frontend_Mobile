@@ -8,6 +8,8 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/auth_scaffold.dart';
 
+/// Mirrors `src/pages/auth/Register.tsx`.
+class RegisterScreen extends StatelessWidget {
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 /// Mirrors `src/pages/auth/Register.tsx`. Public sign-up on mobile creates a
