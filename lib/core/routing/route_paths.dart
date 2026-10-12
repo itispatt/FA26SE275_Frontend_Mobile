@@ -18,19 +18,6 @@ class RoutePaths {
   static const customerCart = '/customer/cart';
   static const customerProfile = '/customer/profile';
 
-  // Learner
-  static const learnerHome = '/learner';
-  static const learnerExplore = '/learner/explore';
-  static const learnerSaved = '/learner/saved';
-  static const learnerAiSuggestions = '/learner/ai-suggestions';
-  static const learnerProfile = '/learner/profile';
-
-  // Baker
-  static const bakerDashboard = '/baker';
-  static const bakerRecipes = '/baker/recipes';
-  static const bakerCreate = '/baker/create';
-  static const bakerAiVideo = '/baker/ai-video';
-  static const bakerProfile = '/baker/profile';
   // Recipes (nested under /customer/recipes)
   static const customerRecipeDetail = '/customer/recipes/detail';
   static const customerBakerStaffProfile = '/customer/recipes/baker';

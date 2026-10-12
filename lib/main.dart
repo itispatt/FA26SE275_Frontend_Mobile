@@ -39,13 +39,6 @@ class _AppRootState extends State<AppRoot> {
   Widget build(BuildContext context) {
     return LocaleScope(
       controller: _locale,
-    return AuthScope(
-      session: _session,
-      child: MaterialApp.router(
-        title: 'FA26SE275',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        routerConfig: _router,
       child: AuthScope(
         session: _session,
         child: CartScope(

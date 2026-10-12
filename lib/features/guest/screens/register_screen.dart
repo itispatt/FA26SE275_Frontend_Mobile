@@ -8,10 +8,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/auth_scaffold.dart';
 
-/// Mirrors `src/pages/auth/Register.tsx`.
-class RegisterScreen extends StatelessWidget {
-final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
 /// Mirrors `src/pages/auth/Register.tsx`. Public sign-up on mobile creates a
 /// Customer account: details -> email OTP (`/verify-email`) -> Customer home.
 class RegisterScreen extends StatefulWidget {
@@ -22,6 +18,7 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();

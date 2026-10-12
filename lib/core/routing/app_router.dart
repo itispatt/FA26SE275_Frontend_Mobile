@@ -14,20 +14,6 @@ import '../../features/guest/screens/register_screen.dart';
 import '../../features/guest/screens/verify_email_screen.dart';
 import '../../features/guest/screens/forgot_password_screen.dart';
 
-import '../../features/learner/learner_shell.dart';
-import '../../features/learner/screens/learner_home_screen.dart';
-import '../../features/learner/screens/learner_explore_screen.dart';
-import '../../features/learner/screens/learner_saved_screen.dart';
-import '../../features/learner/screens/learner_ai_suggestions_screen.dart';
-import '../../features/learner/screens/learner_profile_screen.dart';
-
-import '../../features/baker/baker_shell.dart';
-import '../../features/baker/screens/baker_dashboard_screen.dart';
-import '../../features/baker/screens/baker_recipes_screen.dart';
-import '../../features/baker/screens/baker_create_screen.dart';
-import '../../features/baker/screens/baker_ai_video_screen.dart';
-import '../../features/baker/screens/baker_profile_screen.dart';
-
 import '../../features/customer/customer_shell.dart';
 import '../../features/customer/screens/customer_home_screen.dart';
 import '../../features/customer/screens/customer_recipes_screen.dart';
@@ -46,13 +32,6 @@ import '../../features/customer/screens/customer_ai_verify_screen.dart';
 import '../../features/customer/screens/customer_bookmarks_screen.dart';
 import '../../features/customer/screens/customer_notifications_screen.dart';
 import '../../features/customer/screens/customer_request_quote_screen.dart';
-
-/// Maps each role-scoped branch's root path to the role that may access it,
-/// used by the redirect guard below.
-const _roleRootPrefixes = <String, AppRole>{
-  '/learner': AppRole.learner,
-  '/baker': AppRole.baker,
-};
 
 GoRouter buildAppRouter(AuthSession session) {
   return GoRouter(
@@ -81,10 +60,6 @@ GoRouter buildAppRouter(AuthSession session) {
             GoRoute(path: RoutePaths.customerHome, builder: (context, state) => const CustomerHomeScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.bakerRecipes, builder: (context, state) => const BakerRecipesScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: RoutePaths.bakerCreate, builder: (context, state) => const BakerCreateScreen()),
             GoRoute(
               path: RoutePaths.customerRecipes,
               builder: (context, state) => const CustomerRecipesScreen(),

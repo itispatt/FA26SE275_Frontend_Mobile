@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/mock_auth_service.dart';
 import '../../../core/l10n/locale_controller.dart';
-import '../../../core/constants/app_role.dart';
 import '../../../core/routing/auth_scope.dart';
 import '../../../core/routing/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
@@ -17,16 +16,6 @@ const _rememberedEmailKey = 'remembered_email';
 /// Mirrors `src/pages/auth/Login.tsx`. Mock auth only: the listed demo
 /// accounts (password 123456) sign in as Customer.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
-
-  @override
-/// Mirrors `src/pages/auth/Login.tsx`.
-///
-/// No real auth backend is wired up yet, so this stub lets you pick which
-/// role to sign in as — that's what exercises the role-based router guard
-/// and each role's bottom-nav shell. Replace with a real credential form
-/// once auth is implemented.
-class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
   @override
@@ -54,8 +43,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _password.dispose();
     super.dispose();
   }
-  Widget build(BuildContext context) {
-    final session = AuthScope.of(context);
 
   Future<void> _loadRememberedEmail() async {
     try {
