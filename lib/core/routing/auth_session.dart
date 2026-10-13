@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
-import '../auth/mock_auth_service.dart';
+import '../../features/auth/data/datasources/auth_service.dart';
+import '../../features/auth/domain/entities/user_account.dart';
 import '../constants/app_role.dart';
 
 /// Session/auth-state holder for the router guard, plus the (mock) auth
@@ -7,14 +8,14 @@ import '../constants/app_role.dart';
 /// authenticate; it is a [ChangeNotifier] so `GoRouter(refreshListenable:)`
 /// re-evaluates its redirect on change.
 class AuthSession extends ChangeNotifier {
-  final service = MockAuthService();
+  final service = AuthService();
 
-  MockUser? _user;
+  UserAccount? _user;
   AppRole get role => _user?.role ?? AppRole.guest;
-  MockUser? get user => _user;
+  UserAccount? get user => _user;
   bool get isAuthenticated => role.isAuthenticated;
 
-  void signIn(MockUser user) {
+  void signIn(UserAccount user) {
     _user = user;
     notifyListeners();
   }
