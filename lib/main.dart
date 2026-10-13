@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
-import 'core/cart/cart_controller.dart';
-import 'core/cart/cart_scope.dart';
 import 'core/l10n/locale_controller.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/auth_scope.dart';
 import 'core/routing/auth_session.dart';
 import 'core/theme/app_theme.dart';
+import 'features/cart/data/datasources/cart_controller.dart';
+import 'features/cart/presentation/cart_scope.dart';
 
 void main() {
   runApp(const AppRoot());

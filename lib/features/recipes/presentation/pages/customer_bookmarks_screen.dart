@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/recipe_card.dart';
+import '../../data/datasources/recipe_service.dart';
+import '../../domain/entities/recipe.dart';
+
+class CustomerBookmarksScreen extends StatefulWidget {
+  const CustomerBookmarksScreen({super.key});
+
+  @override
+  State<CustomerBookmarksScreen> createState() => _CustomerBookmarksScreenState();
+}
+
+class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
+  final _recipeService = RecipeService();
+  List<Recipe> _bookmarked = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final bookmarked = await _recipeService.getBookmarked();
+    if (!mounted) return;
+    setState(() {
+      _bookmarked = bookmarked;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _removeBookmark(Recipe recipe) async {
+    await _recipeService.toggleBookmark(recipe.id);
+    if (!mounted) return;
+    setState(() => _bookmarked = _bookmarked.where((r) => r.id != recipe.id).toList());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text('Saved recipes (${_bookmarked.length})')),
+      body: _bookmarked.isEmpty
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.bookmark_border, size: 40, color: AppColors.mutedForeground),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('No saved recipes yet', style: theme.bodyMedium),
+                ],
+              ),
+            )
+          : GridView.builder(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: AppSpacing.md,
+                crossAxisSpacing: AppSpacing.md,
+                childAspectRatio: 0.78,
+              ),
+              itemCount: _bookmarked.length,
+              itemBuilder: (context, index) {
+                final recipe = _bookmarked[index];
+                return RecipeCard(
+                  recipe: recipe,
+                  isBookmarked: true,
+                  onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe),
+                  onBookmarkTap: () => _removeBookmark(recipe),
+                );
+              },
+            ),
+    );
+  }
+}

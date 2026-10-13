@@ -1,0 +1,325 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/l10n/locale_controller.dart';
+import '../../../../core/routing/auth_scope.dart';
+import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/language_switcher.dart';
+import '../../../recipes/data/datasources/recipe_service.dart';
+import '../../data/datasources/profile_service.dart';
+import '../../data/models/update_profile_dto.dart';
+import '../../domain/entities/customer_profile.dart';
+
+class CustomerProfileScreen extends StatefulWidget {
+  const CustomerProfileScreen({super.key});
+
+  @override
+  State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
+}
+
+class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
+  final _profileService = ProfileService();
+  final _recipeService = RecipeService();
+
+  bool _isLoading = true;
+  bool _isEditing = false;
+
+  CustomerProfile _profile = const CustomerProfile(phone: '', address: '');
+  List<Hobby> _allHobbies = [];
+  int _bookmarkedCount = 0;
+
+  late final _phone = TextEditingController();
+  late final _address = TextEditingController();
+  SkillLevel _skillLevel = SkillLevel.beginner;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final profile = await _profileService.get();
+    final allHobbies = await _profileService.getAllHobbies();
+    final bookmarked = await _recipeService.getBookmarked();
+    if (!mounted) return;
+    setState(() {
+      _profile = profile;
+      _allHobbies = allHobbies;
+      _bookmarkedCount = bookmarked.length;
+      _phone.text = profile.phone;
+      _address.text = profile.address;
+      _skillLevel = profile.skillLevel;
+      _isLoading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final updated = await _profileService.update(
+      UpdateProfileDTO(
+        phone: _phone.text.trim(),
+        address: _address.text.trim(),
+        skillLevel: _skillLevel,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _profile = updated;
+      _isEditing = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved (mock)')));
+  }
+
+  void _cancelEdit() {
+    setState(() {
+      _phone.text = _profile.phone;
+      _address.text = _profile.address;
+      _skillLevel = _profile.skillLevel;
+      _isEditing = false;
+    });
+  }
+
+  Future<void> _removeHobby(Hobby hobby) async {
+    final updated = await _profileService.update(
+      UpdateProfileDTO(hobbyIds: _profile.hobbies.where((h) => h.id != hobby.id).map((h) => h.id).toList()),
+    );
+    if (!mounted) return;
+    setState(() => _profile = updated);
+  }
+
+  Future<void> _addHobby(Hobby hobby) async {
+    final updated = await _profileService.update(
+      UpdateProfileDTO(hobbyIds: [..._profile.hobbies.map((h) => h.id), hobby.id]),
+    );
+    if (!mounted) return;
+    setState(() => _profile = updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AuthScope.of(context);
+    final user = session.user;
+    final theme = Theme.of(context).textTheme;
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Profile'),
+        actions: [
+          IconButton(
+            icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
+            onPressed: () => setState(() {
+              if (_isEditing) {
+                _cancelEdit();
+              } else {
+                _isEditing = true;
+              }
+            }),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Center(
+            child: CircleAvatar(
+              radius: 32,
+              backgroundColor: AppColors.muted,
+              child: Text(
+                (user?.name.isNotEmpty ?? false) ? user!.name.substring(0, 1).toUpperCase() : '?',
+                style: theme.headlineSmall?.copyWith(color: AppColors.primary),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(user?.name ?? '', style: theme.titleLarge, textAlign: TextAlign.center),
+          Text(user?.email ?? '', style: theme.bodySmall, textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Basic info', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _isEditing
+                  ? [
+                      AppInput(controller: _phone, label: 'Phone', keyboardType: TextInputType.phone),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppInput(controller: _address, label: 'Address', maxLines: 2),
+                    ]
+                  : [
+                      _ReadOnlyField(icon: Icons.phone_outlined, label: 'Phone', value: _profile.phone),
+                      const Divider(),
+                      _ReadOnlyField(icon: Icons.location_on_outlined, label: 'Address', value: _profile.address),
+                    ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Baking skill level', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            child: _isEditing
+                ? SegmentedButton<SkillLevel>(
+                    segments: const [
+                      ButtonSegment(value: SkillLevel.beginner, label: Text('Beginner')),
+                      ButtonSegment(value: SkillLevel.intermediate, label: Text('Intermediate')),
+                      ButtonSegment(value: SkillLevel.advanced, label: Text('Advanced')),
+                    ],
+                    selected: {_skillLevel},
+                    onSelectionChanged: (value) => setState(() => _skillLevel = value.first),
+                  )
+                : Row(
+                    children: [
+                      const Icon(Icons.local_fire_department_outlined, color: AppColors.primary),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(_skillLevelLabel(_profile.skillLevel), style: theme.bodyMedium),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Hobbies', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final hobby in _profile.hobbies)
+                      Chip(
+                        label: Text(hobby.name),
+                        onDeleted: _isEditing ? () => _removeHobby(hobby) : null,
+                      ),
+                  ],
+                ),
+                if (_isEditing) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('Add a hobby:', style: theme.bodySmall),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final hobby in _allHobbies)
+                        if (!_profile.hobbies.any((h) => h.id == hobby.id))
+                          ActionChip(
+                            avatar: const Icon(Icons.add, size: 14),
+                            label: Text(hobby.name),
+                            onPressed: () => _addHobby(hobby),
+                          ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Account', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('My orders'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(RoutePaths.customerOrderHistory),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.bookmark_border),
+                  title: const Text('Saved recipes'),
+                  trailing: Text('$_bookmarkedCount'),
+                  onTap: () => context.push(RoutePaths.customerBookmarks),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Notifications'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(RoutePaths.customerNotifications),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.request_quote_outlined),
+                  title: const Text('Request a quote'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(RoutePaths.customerRequestQuote),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('Settings'),
+                  trailing: const LanguageSwitcher(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          if (_isEditing)
+            Row(
+              children: [
+                Expanded(child: AppButton(label: 'Cancel', variant: AppButtonVariant.outline, onPressed: _cancelEdit)),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: AppButton(label: 'Save changes', onPressed: _save)),
+              ],
+            )
+          else
+            AppButton(
+              label: context.tr('profile.logout'),
+              variant: AppButtonVariant.outline,
+              onPressed: () {
+                session.signOut();
+                context.go(RoutePaths.guestHome);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _skillLevelLabel(SkillLevel level) {
+    switch (level) {
+      case SkillLevel.beginner:
+        return 'Beginner';
+      case SkillLevel.intermediate:
+        return 'Intermediate';
+      case SkillLevel.advanced:
+        return 'Advanced';
+    }
+  }
+}
+
+class _ReadOnlyField extends StatelessWidget {
+  const _ReadOnlyField({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: AppColors.mutedForeground),
+      title: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      subtitle: Text(value),
+    );
+  }
+}

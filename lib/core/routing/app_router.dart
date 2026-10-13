@@ -4,34 +4,34 @@ import 'package:go_router/go_router.dart';
 import 'auth_session.dart';
 import 'route_paths.dart';
 
-import '../models/order.dart';
-import '../models/product.dart';
-import '../models/recipe.dart';
+import '../../features/orders/domain/entities/order.dart';
+import '../../features/products/domain/entities/product.dart';
+import '../../features/recipes/domain/entities/recipe.dart';
 
-import '../../features/guest/screens/guest_home_screen.dart';
-import '../../features/guest/screens/login_screen.dart';
-import '../../features/guest/screens/register_screen.dart';
-import '../../features/guest/screens/verify_email_screen.dart';
-import '../../features/guest/screens/forgot_password_screen.dart';
+import '../../features/auth/presentation/pages/guest_home_screen.dart';
+import '../../features/auth/presentation/pages/login_screen.dart';
+import '../../features/auth/presentation/pages/register_screen.dart';
+import '../../features/auth/presentation/pages/verify_email_screen.dart';
+import '../../features/auth/presentation/pages/forgot_password_screen.dart';
 
 import '../../features/customer/customer_shell.dart';
-import '../../features/customer/screens/customer_home_screen.dart';
-import '../../features/customer/screens/customer_recipes_screen.dart';
-import '../../features/customer/screens/customer_recipe_detail_screen.dart';
-import '../../features/customer/screens/customer_bakerstaff_profile_screen.dart';
-import '../../features/customer/screens/customer_shop_screen.dart';
-import '../../features/customer/screens/customer_product_detail_screen.dart';
-import '../../features/customer/screens/customer_cart_screen.dart';
-import '../../features/customer/screens/customer_checkout_screen.dart';
-import '../../features/customer/screens/customer_order_history_screen.dart';
-import '../../features/customer/screens/customer_order_detail_screen.dart';
-import '../../features/customer/screens/customer_profile_screen.dart';
-import '../../features/customer/screens/customer_ai_ingredient_screen.dart';
-import '../../features/customer/screens/customer_ai_camera_screen.dart';
-import '../../features/customer/screens/customer_ai_verify_screen.dart';
-import '../../features/customer/screens/customer_bookmarks_screen.dart';
-import '../../features/customer/screens/customer_notifications_screen.dart';
-import '../../features/customer/screens/customer_request_quote_screen.dart';
+import '../../features/customer/presentation/pages/customer_home_screen.dart';
+import '../../features/recipes/presentation/pages/customer_recipes_screen.dart';
+import '../../features/recipes/presentation/pages/customer_recipe_detail_screen.dart';
+import '../../features/recipes/presentation/pages/customer_bakerstaff_profile_screen.dart';
+import '../../features/products/presentation/pages/customer_shop_screen.dart';
+import '../../features/products/presentation/pages/customer_product_detail_screen.dart';
+import '../../features/cart/presentation/pages/customer_cart_screen.dart';
+import '../../features/cart/presentation/pages/customer_checkout_screen.dart';
+import '../../features/orders/presentation/pages/customer_order_history_screen.dart';
+import '../../features/orders/presentation/pages/customer_order_detail_screen.dart';
+import '../../features/profile/presentation/pages/customer_profile_screen.dart';
+import '../../features/recipes/presentation/pages/customer_ai_ingredient_screen.dart';
+import '../../features/recipes/presentation/pages/customer_ai_camera_screen.dart';
+import '../../features/recipes/presentation/pages/customer_ai_verify_screen.dart';
+import '../../features/recipes/presentation/pages/customer_bookmarks_screen.dart';
+import '../../features/notifications/presentation/pages/customer_notifications_screen.dart';
+import '../../features/quotes/presentation/pages/customer_request_quote_screen.dart';
 
 GoRouter buildAppRouter(AuthSession session) {
   return GoRouter(

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/models/recipe.dart';
+import '../../features/recipes/domain/entities/recipe.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';

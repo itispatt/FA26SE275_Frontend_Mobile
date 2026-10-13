@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/models/order.dart';
+import '../../features/orders/domain/entities/order.dart';
 import 'app_badge.dart';
 
 class OrderStatusBadge extends StatelessWidget {
