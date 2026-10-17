@@ -6,7 +6,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../data/datasources/auth_exception.dart';
+import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_verification.dart';
@@ -31,7 +31,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   OtpPendingModel? _pending;
   bool _isSubmitting = false;
   bool _submitted = false;
-  String? _errorKey;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -47,7 +47,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _requestCode() async {
     setState(() {
       _submitted = true;
-      _errorKey = null;
+      _errorMessage = null;
     });
     if (_emailError != null) return;
 
@@ -63,7 +63,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         });
       }
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorKey = error.key);
+      if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -72,7 +72,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _submitNewPassword() async {
     setState(() {
       _submitted = true;
-      _errorKey = null;
+      _errorMessage = null;
     });
     if (_passwordError != null) return;
 
@@ -82,7 +82,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await session.service.resetPassword(_newPassword.text);
       if (mounted) setState(() => _step = _Step.done);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorKey = error.key);
+      if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -108,9 +108,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   errorText: _emailError != null ? context.tr(_emailError!) : null,
                 ),
               ),
-              if (_errorKey != null) ...[
+              if (_errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.xs),
-                Text(context.tr(_errorKey!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
               const SizedBox(height: AppSpacing.md),
               AppButton(
@@ -176,9 +176,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   errorText: _passwordError != null ? context.tr(_passwordError!) : null,
                 ),
               ),
-              if (_errorKey != null) ...[
+              if (_errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.xs),
-                Text(context.tr(_errorKey!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
               const SizedBox(height: AppSpacing.md),
               AppButton(

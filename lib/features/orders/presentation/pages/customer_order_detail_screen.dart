@@ -3,44 +3,129 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
-import '../../data/datasources/order_service.dart';
+import '../../../../core/api/order_service.dart';
 import '../../domain/entities/order.dart';
 
+/// `GET /orders/me` only returns an `OrderSummaryResponse` (id/status/total),
+/// not the full detail — so this screen is always navigated to with just an
+/// [orderId] and fetches the full [Order] itself, rather than receiving one
+/// pre-built from the list screen.
 class CustomerOrderDetailScreen extends StatefulWidget {
-  const CustomerOrderDetailScreen({super.key, required this.order});
+  const CustomerOrderDetailScreen({super.key, required this.orderId});
 
-  final Order order;
+  final String orderId;
 
   @override
   State<CustomerOrderDetailScreen> createState() => _CustomerOrderDetailScreenState();
 }
 
 class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
-  static const _timeline = [OrderStatus.pending, OrderStatus.processing, OrderStatus.shipping, OrderStatus.completed];
+  static const _timeline = [
+    OrderStatus.pending,
+    OrderStatus.confirmed,
+    OrderStatus.readyToShip,
+    OrderStatus.shipping,
+    OrderStatus.delivered,
+  ];
 
   final _orderService = OrderService();
-  late Order _order = widget.order;
+  Order? _order;
+  bool _isLoading = true;
+  bool _isActionInProgress = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final order = await _orderService.getById(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _order = order;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Failed to load order: $e';
+        _isLoading = false;
+      });
+    }
+  }
 
   Future<void> _cancel() async {
-    final updated = await _orderService.cancel(_order.id);
-    if (!mounted) return;
-    setState(() => _order = updated);
+    setState(() => _isActionInProgress = true);
+    try {
+      final updated = await _orderService.cancel(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _order = updated;
+        _isActionInProgress = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to cancel order: $e')));
+    }
   }
 
   Future<void> _confirmReceived() async {
-    final updated = await _orderService.confirmReceived(_order.id);
-    if (!mounted) return;
-    setState(() => _order = updated);
+    setState(() => _isActionInProgress = true);
+    try {
+      final updated = await _orderService.confirmReceived(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _order = updated;
+        _isActionInProgress = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to confirm receipt: $e')));
+    }
   }
+
+  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'PayOS' : 'Cash on delivery';
 
   @override
   Widget build(BuildContext context) {
-    final order = _order;
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_error != null || _order == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Order')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                const SizedBox(height: AppSpacing.md),
+                Text(_error ?? 'Order not found.', textAlign: TextAlign.center),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(label: 'Retry', onPressed: _load),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final order = _order!;
     final theme = Theme.of(context).textTheme;
     final currentIndex = _timeline.indexOf(order.status);
 
     return Scaffold(
-      appBar: AppBar(title: Text(order.id)),
+      appBar: AppBar(title: Text(order.code)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
@@ -65,40 +150,34 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
                     Expanded(child: Container(height: 2, color: i < currentIndex ? AppColors.primary : AppColors.border)),
                 ],
               ],
-            ),
+            )
+          else if (order.cancelReason != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('Cancelled: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Text('Shipping address', style: theme.titleSmall),
-          Text(order.shippingAddress, style: theme.bodyMedium),
-          if (order.shipment != null) ...[
+          Text(order.fullAddress, style: theme.bodyMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text('${order.receiverName} · ${order.receiverPhone}', style: theme.bodySmall),
+          if (order.carrierName != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 const Icon(Icons.local_shipping_outlined, size: 16, color: AppColors.mutedForeground),
                 const SizedBox(width: AppSpacing.xs),
-                Text('Carrier: ${order.shipment!.provider}', style: theme.bodySmall),
+                Text('Carrier: ${order.carrierName}${order.shippingService != null ? ' (${order.shippingService})' : ''}', style: theme.bodySmall),
               ],
             ),
-            if (order.shipment!.trackingCode != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  const Icon(Icons.qr_code, size: 16, color: AppColors.mutedForeground),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: Text('Tracking: ${order.shipment!.trackingCode}', style: theme.bodySmall)),
-                ],
-              ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              const Icon(Icons.payment_outlined, size: 16, color: AppColors.mutedForeground),
+              const SizedBox(width: AppSpacing.xs),
+              Text('Payment: $_paymentMethodLabel', style: theme.bodySmall),
             ],
-          ],
-          if (order.payment != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                const Icon(Icons.payment_outlined, size: 16, color: AppColors.mutedForeground),
-                const SizedBox(width: AppSpacing.xs),
-                Text('Payment: ${order.payment!.method} (${order.payment!.status})', style: theme.bodySmall),
-              ],
-            ),
-          ],
+          ),
           if (order.note.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             Row(
@@ -116,12 +195,27 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
               child: Row(
                 children: [
-                  Expanded(child: Text('${item.product.name} x${item.quantity}')),
-                  Text('${item.subtotal.toStringAsFixed(0)}₫'),
+                  Expanded(child: Text('${item.productName} (${item.unitName}) x${item.quantity}')),
+                  Text('${item.lineTotal.toStringAsFixed(0)}₫'),
                 ],
               ),
             ),
           const Divider(),
+          Row(
+            children: [
+              const Text('Products'),
+              const Spacer(),
+              Text('${order.productsPrice.toStringAsFixed(0)}₫'),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('Shipping fee'),
+              const Spacer(),
+              Text('${order.shippingFee.toStringAsFixed(0)}₫'),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
           Row(
             children: [
               Text('Total', style: theme.titleMedium),
@@ -131,10 +225,19 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
           ),
           const SizedBox(height: AppSpacing.xl),
           if (order.status.isCancellable)
-            AppButton(label: 'Cancel order', variant: AppButtonVariant.destructive, onPressed: _cancel),
-          if (order.status.canConfirmReceived) ...[
+            AppButton(
+              label: 'Cancel order',
+              variant: AppButtonVariant.destructive,
+              isLoading: _isActionInProgress,
+              onPressed: _isActionInProgress ? null : _cancel,
+            ),
+          if (order.canConfirmReceived) ...[
             const SizedBox(height: AppSpacing.sm),
-            AppButton(label: 'Confirm received', onPressed: _confirmReceived),
+            AppButton(
+              label: 'Confirm received',
+              isLoading: _isActionInProgress,
+              onPressed: _isActionInProgress ? null : _confirmReceived,
+            ),
           ],
         ],
       ),

@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import '../../../../core/network/dio_client.dart';
-import '../../domain/entities/notification.dart';
-import '../models/notification_model.dart';
-import '../models/notifications_response.dart';
+import '../network/dio_client.dart';
+import '../../features/notifications/domain/entities/notification.dart';
+import '../../features/notifications/data/models/notification_model.dart';
+import '../../features/notifications/data/models/notifications_response.dart';
 
 /// Class-based service for notifications. Mock-backed until a real backend
 /// exists — each method has a `// TODO` marking the real Dio call.

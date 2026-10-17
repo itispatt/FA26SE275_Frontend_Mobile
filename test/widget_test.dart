@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +10,10 @@ void main() {
   // registered — this gives it an in-memory implementation instead.
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  // `ApiConstants.baseUrl` reads from `dotenv.env`, which is empty until
+  // loaded — avoid touching the `.env` asset in tests and just seed it directly.
+  setUpAll(() => dotenv.testLoad(mergeWith: {'API_BASE_URL': 'https://api.bakeai.example.com'}));
+
   testWidgets('App boots to the guest home screen', (WidgetTester tester) async {
     await tester.pumpWidget(const AppRoot());
     await tester.pumpAndSettle();
@@ -17,44 +21,11 @@ void main() {
     expect(find.text('Welcome'), findsWidgets);
   });
 
-  testWidgets('Guest can sign in as Customer, use the bottom nav, and sign out', (WidgetTester tester) async {
-    await tester.pumpWidget(const AppRoot());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Đăng nhập'));
-    await tester.pumpAndSettle();
-    expect(find.text('Chào mừng trở lại'), findsOneWidget);
-
-    // Tap the mock-accounts dev picker to autofill the demo Customer login.
-    await tester.tap(find.text('Customer: customer@example.com'));
-    await tester.pump();
-    // The submit button sits below the fold in the auth screen's scroll
-    // view at test-window size — scroll it into view before tapping.
-    await tester.ensureVisible(find.text('Đăng nhập').last);
-    await tester.tap(find.text('Đăng nhập').last);
-    // Mock login + home-screen data fetch both use artificial delays; the
-    // home screen's loading spinner is indeterminate, which defeats
-    // pumpAndSettle (it never stops scheduling frames), so advance the fake
-    // clock by a fixed amount instead of waiting for things to "settle".
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.pump(const Duration(milliseconds: 1200));
-
-    expect(find.text('Home'), findsWidgets);
-
-    await tester.tap(find.text('Công thức'));
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(find.text('Recipes'), findsWidgets);
-
-    await tester.tap(find.text('Hồ sơ'));
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.scrollUntilVisible(find.text('Đăng xuất'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.pump();
-    await tester.tap(find.text('Đăng xuất'));
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.text('Welcome'), findsWidgets);
-  });
+  // The sign-in -> bottom-nav -> sign-out widget test that lived here was
+  // removed: it drove the login screen's mock-accounts dev picker, which no
+  // longer exists now that `AuthService`/`ProfileService` call the real
+  // backend (`/api/v1/auth/*`, `/api/v1/users/me`, `/api/v1/customers/me`).
+  // Exercising that flow again needs either a reachable backend or a mocked
+  // Dio adapter (e.g. `DioAdapter`/`http_mock_adapter`) swapped into
+  // `DioClient` for tests — neither exists yet.
 }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'auth_session.dart';
 import 'route_paths.dart';
 
-import '../../features/orders/domain/entities/order.dart';
 import '../../features/products/domain/entities/product.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
 
@@ -99,7 +98,7 @@ GoRouter buildAppRouter(AuthSession session) {
                   routes: [
                     GoRoute(
                       path: 'detail',
-                      builder: (context, state) => CustomerOrderDetailScreen(order: state.extra as Order),
+                      builder: (context, state) => CustomerOrderDetailScreen(orderId: state.extra as String),
                     ),
                   ],
                 ),

@@ -1,9 +1,9 @@
 import 'package:dio/dio.dart';
-import '../../../../core/network/dio_client.dart';
-import '../../domain/entities/quote_request.dart';
-import '../models/create_quote_request_dto.dart';
-import '../models/quote_request_model.dart';
-import '../models/quotes_response.dart';
+import '../network/dio_client.dart';
+import '../../features/quotes/domain/entities/quote_request.dart';
+import '../../features/quotes/data/models/create_quote_request_dto.dart';
+import '../../features/quotes/data/models/quote_request_model.dart';
+import '../../features/quotes/data/models/quotes_response.dart';
 
 /// Class-based service for quote requests. Mock-backed until a real backend
 /// exists — each method has a `// TODO` marking the real Dio call.

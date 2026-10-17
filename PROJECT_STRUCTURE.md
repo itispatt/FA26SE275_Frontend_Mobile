@@ -9,8 +9,9 @@ slotted in.
 - **Flutter** (Dart SDK `^3.12.2`)
 - **go_router `^18.0.1`** for declarative routing, including `StatefulShellRoute` for
   the customer bottom-nav/tab shell with preserved navigation state
-- **dio `^5.7.0`** as the HTTP client, ready for a real backend (see "Network layer"
-  below) — no service makes a real call yet; every service is mock-data-backed
+- **dio `^5.7.0`** as the HTTP client (see "API layer" below) — auth, profile,
+  products, and orders/shipping call the real backend; recipes/notifications/quotes
+  are still mock-data-backed, pending their turn to be wired up
 - **cupertino_icons** for iOS-style icons
 - No state-management package (Provider/Riverpod/Bloc) is installed — routing/auth
   state is driven by a hand-rolled `ChangeNotifier` (`AuthSession`) passed to
@@ -18,25 +19,41 @@ slotted in.
   (`CartController`). Both are exposed to the widget tree via `InheritedNotifier` scopes
   (`AuthScope`, `CartScope`).
 
-## Top-level layering pattern: feature-first Clean Architecture
+## Top-level layering pattern: feature-first UI + a shared API layer
 
-The app is organized **by feature**, and each feature is internally layered as
-**data / domain / presentation** (Clean Architecture), rather than the earlier
-"package by role" layout. Cross-cutting concerns (networking, theming, routing,
-constants) live in `core/`, and cross-feature reusable widgets live in `shared/`.
+The app is organized **by feature** for `domain`/`presentation` (and per-feature
+`data/models`), but every service that actually talks to the backend (the `Dio`
+calls) lives together in one shared layer: `core/api/`. This replaced an earlier
+per-feature `data/datasources/` split — API-calling code changes together (base
+URL, auth headers, error shape) far more often than any one feature's UI does, so
+keeping it in one place beats duplicating that plumbing per feature. Cross-cutting
+concerns (networking infra, theming, routing, constants) live in `core/`, and
+cross-feature reusable widgets live in `shared/`.
 
 ```
 lib/
 ├── main.dart                        # App entry point; builds AuthSession + CartController + GoRouter
 │
 ├── core/                             ── LAYER: cross-cutting infrastructure
+│   ├── api/                              # ── ALL backend-calling services, regardless of feature
+│   │   ├── auth_service.dart               # AuthService — real backend (/api/v1/auth/*, /users/me)
+│   │   ├── auth_exception.dart             # AuthException(key) — i18n-keyed, thrown by AuthService
+│   │   ├── profile_service.dart            # ProfileService — real backend (/users/me, /customers/me, /hobbies)
+│   │   ├── product_service.dart            # ProductService — real backend (/api/products, /api/product-categories)
+│   │   ├── order_service.dart              # OrderService — real backend (/api/v1/orders, customer-only)
+│   │   ├── shipping_service.dart           # ShippingService — real backend (/api/v1/shipping/* address+rates, checkout-only)
+│   │   ├── recipe_service.dart             # RecipeService — mock-backed (TODO markers for the real _dio call)
+│   │   ├── notification_service.dart       # NotificationService — mock-backed
+│   │   └── quote_service.dart              # QuoteService — mock-backed
 │   ├── network/
-│   │   ├── dio_client.dart             # DioClient singleton: Dio + BaseOptions + AuthInterceptor
-│   │   └── interceptors.dart            # AuthInterceptor: attaches JWT, clears it on 401
+│   │   ├── dio_client.dart             # DioClient singleton: Dio + BaseOptions + CookieManager + AuthInterceptor
+│   │   ├── interceptors.dart            # AuthInterceptor: attaches JWT, refresh-on-401, clears it on failure
+│   │   ├── api_error.dart               # backendErrorMessage() — pulls `message` out of a failed DioException
+│   │   └── auth_events.dart             # AuthEvents — forced-logout broadcast (401 with dead refresh)
 │   ├── storage/
 │   │   └── token_storage.dart           # SharedPreferences-backed JWT get/set/clear
 │   ├── constants/
-│   │   ├── api_constants.dart           # baseUrl + endpoint paths (referenced by each service's TODO)
+│   │   ├── api_constants.dart           # baseUrl (from .env) + endpoint paths, consumed by core/api/ services
 │   │   └── app_role.dart                # AppRole enum: guest, customer (cross-cutting; used by routing guard)
 │   ├── l10n/                            # EN/VI strings + LocaleController/LocaleScope
 │   ├── routing/
@@ -48,13 +65,9 @@ lib/
 │       ├── app_theme.dart                  # ThemeData assembly
 │       ├── app_colors.dart, app_radius.dart, app_spacing.dart, app_typography.dart
 │
-├── features/                         ── LAYER: package BY FEATURE
+├── features/                         ── LAYER: package BY FEATURE (UI + data shapes only — no services)
 │   ├── auth/                           # Guest/unauthenticated flows: login, register, OTP, forgot password
-│   │   ├── data/
-│   │   │   ├── models/                   # UserAccountModel, OtpPendingModel, Login/Register/VerifyOtp/ResetPassword DTOs
-│   │   │   └── datasources/
-│   │   │       ├── auth_service.dart        # AuthService — mock OTP state machine, DioClient.instance wired in
-│   │   │       └── auth_exception.dart      # AuthException(key) — i18n-keyed
+│   │   ├── data/models/                   # UserAccountModel, OtpPendingModel, Login/Register/VerifyOtp/ResetPassword DTOs
 │   │   ├── domain/entities/user_account.dart
 │   │   └── presentation/
 │   │       ├── pages/                     # guest_home, login, register, verify_email, forgot_password
@@ -65,39 +78,39 @@ lib/
 │   │   └── presentation/pages/customer_home_screen.dart
 │   │
 │   ├── recipes/                        # Recipe catalog, bakerstaff profiles, bookmarks, AI recipe-finder
-│   │   ├── data/{models,datasources}/     # RecipeModel/RecipesResponse/BakerStaffProfileModel, RecipeService
+│   │   ├── data/models/                   # RecipeModel/RecipesResponse/BakerStaffProfileModel
 │   │   ├── domain/entities/               # Recipe, BakerStaffProfile, Comment/Rating (shared nested types)
 │   │   └── presentation/pages/            # recipes list/detail, bakerstaff profile, bookmarks, 3 AI screens
 │   │
 │   ├── products/                       # Product catalog
-│   │   ├── data/{models,datasources}/     # ProductModel/ProductsResponse, ProductService
+│   │   ├── data/models/                   # ProductModel/ProductsResponse
 │   │   ├── domain/entities/product.dart
 │   │   └── presentation/pages/            # shop, product detail
 │   │
 │   ├── cart/                           # Local-only cart state (no backend concept until checkout creates an Order)
-│   │   ├── data/datasources/cart_controller.dart  # ChangeNotifier: add/update/remove/clear
+│   │   ├── data/datasources/cart_controller.dart  # ChangeNotifier: add/update/remove/clear — NOT an API service, stays here
 │   │   ├── domain/entities/cart.dart
 │   │   └── presentation/
 │   │       ├── cart_scope.dart             # InheritedNotifier exposing CartController
 │   │       └── pages/                      # cart, checkout (checkout creates the Order via OrderService)
 │   │
 │   ├── orders/                         # Order history/detail, checkout -> create, cancel/confirm-received
-│   │   ├── data/{models,datasources}/     # OrderModel/OrdersResponse/CreateOrderDTO, OrderService
-│   │   ├── domain/entities/order.dart
-│   │   └── presentation/pages/            # order history, order detail
+│   │   ├── data/models/                   # OrderModel/OrderSummaryModel/CreateOrderDTO
+│   │   ├── domain/entities/               # Order/OrderItem/OrderStatus, ShippingOption (AddressOption/ShippingRate for checkout)
+│   │   └── presentation/pages/            # order history (list of OrderSummaryModel), order detail (fetches by id)
 │   │
 │   ├── notifications/                  # In-app notifications, mark-as-read
-│   │   ├── data/{models,datasources}/     # NotificationModel/NotificationsResponse/UpdateNotificationDTO, NotificationService
+│   │   ├── data/models/                   # NotificationModel/NotificationsResponse/UpdateNotificationDTO
 │   │   ├── domain/entities/notification.dart
 │   │   └── presentation/pages/customer_notifications_screen.dart
 │   │
 │   ├── quotes/                         # Bulk quote requests for suppliers/bakery
-│   │   ├── data/{models,datasources}/     # QuoteRequestModel/QuotesResponse/CreateQuoteRequestDTO, QuoteService
+│   │   ├── data/models/                   # QuoteRequestModel/QuotesResponse/CreateQuoteRequestDTO
 │   │   ├── domain/entities/quote_request.dart
 │   │   └── presentation/pages/customer_request_quote_screen.dart
 │   │
 │   └── profile/                        # Customer's own account details (phone/address/skill level/hobbies)
-│       ├── data/{models,datasources}/     # CustomerProfileModel/UpdateProfileDTO, ProfileService
+│       ├── data/models/                   # CustomerProfileModel/UpdateProfileDTO
 │       ├── domain/entities/customer_profile.dart
 │       └── presentation/pages/customer_profile_screen.dart
 │
@@ -110,25 +123,60 @@ lib/
         └── placeholder_screen.dart      # Stand-in for not-yet-built screens
 ```
 
-Each `features/<feature>/` folder is self-contained: `data/` (models with
-`fromJson`/`toJson`, request DTOs, response wrappers, and a single class-based
-service per feature), `domain/entities/` (plain classes with no JSON — what the
-presentation layer actually imports), and `presentation/` (`pages/` + any
-feature-only `widgets/`).
+Each `features/<feature>/` folder holds only UI and data shapes: `data/models/`
+(models with `fromJson`/`toJson`, request DTOs, response wrappers), `domain/entities/`
+(plain classes with no JSON — what the presentation layer actually imports), and
+`presentation/` (`pages/` + any feature-only `widgets/`). The one exception is
+`cart/data/datasources/cart_controller.dart`, which is in-memory `ChangeNotifier`
+state, not a backend call, so it never moved to `core/api/`.
 
-## Network layer (`core/network/`, `core/storage/`, `core/constants/api_constants.dart`)
+## API layer (`core/api/`) and network infra (`core/network/`, `core/storage/`, `core/constants/api_constants.dart`)
 
-There is no real backend yet, so every feature service is **mock-data-backed**:
-each service holds its own seed data (moved out of the old single
-`core/mock/mock_catalog.dart`) and simulates latency with `Future.delayed`. Each
-service is still constructed with `final _dio = DioClient.instance.dio;` and every
-method has a `// TODO: replace with ... _dio ...` comment showing the real call to
-make — swapping a service from mock to a real API later is meant to be a
-same-shape, low-diff change, not a rewrite.
+Every service that calls the backend lives in `core/api/` as a single class-based
+service per feature (`AuthService`, `ProfileService`, `ProductService`,
+`OrderService`, `ShippingService`, `RecipeService`, `NotificationService`,
+`QuoteService`), each constructed with `final _dio = DioClient.instance.dio;`.
+`AuthService`, `ProfileService`, `ProductService`, `OrderService`, and
+`ShippingService` call the real backend already; `RecipeService`,
+`NotificationService`, and `QuoteService` are still **mock-data-backed** (seed
+data + `Future.delayed`, with a `// TODO: replace with ... _dio ...` comment per
+method) until their turn to be wired up — swapping one from mock to real is
+meant to be a same-shape, low-diff change, not a rewrite. Cross-feature
+composition between services (e.g. `OrderService`'s cancel/confirm paths) is a
+plain same-directory import now, not a
+`../../../other_feature/data/datasources/...` reach-across.
+
+`ProductService` (products + categories, `/api/products` + `/api/product-categories` —
+both missing the usual `/v1` segment, see `API_REFERENCE.md` anomaly 1) was wired to the
+real backend on 2026-10-17; `Product`'s `category` field changed from a fixed client-side
+enum to a backend-driven `categoryId`/`categoryName` pair resolved against
+`GET /api/product-categories`.
+
+`OrderService` (`/api/v1/orders`, customer-only — see `API_REFERENCE.md` section 25) and
+`ShippingService` (`/api/v1/shipping/*`, section 35) were wired to the real backend the
+same day. This forced three UI-level changes beyond the service layer, since the real
+`CreateOrderRequest` needs far more than the old mock DTO did:
+- `Cart`/`CartItem` now carry a selected `ProductUnit` per line (`CartController.addProduct`
+  defaults to the product's base unit when none is passed) — the backend's order items are
+  keyed by `productUnitId`, not `productId`.
+- `customer_checkout_screen.dart` gained a full province/district/ward picker
+  (`ShippingService.getCities/getDistricts/getWards`) and a shipping-rate picker
+  (`ShippingService.getRates`, re-queried whenever the ward or payment method changes) —
+  `shippingRateId` and the address codes are required fields on `CreateOrderRequest`.
+- `GET /orders/me` returns only an `OrderSummaryResponse` (id/code/status/total/createdAt),
+  not the full order — so `customer_order_history_screen.dart` renders `OrderSummaryModel`
+  rows and navigates by passing just the order `id`; `customer_order_detail_screen.dart`
+  takes an `orderId` and fetches the full `Order` itself via `OrderService.getById`, rather
+  than receiving one pre-built from the list (mirrors the real list/detail split, unlike the
+  old mock where the list screen already held full `Order` objects).
 
 `DioClient` is a singleton (`DioClient.instance.dio`) with `BaseOptions` pointed at
-`ApiConstants.baseUrl` and an `AuthInterceptor` registered (attaches the JWT from
-`TokenStorage`, clears it on a 401).
+`ApiConstants.baseUrl` (from `.env`) and two interceptors: `CookieManager` (carries
+the backend's HttpOnly `refresh_token` cookie) and `AuthInterceptor` (attaches the
+JWT from `TokenStorage`, refreshes once on a 401 and retries, force-logs-out if the
+retry also fails). `POST /auth/refresh` and `/auth/logout` additionally send the
+`X-Auth-Request: 1` header the backend requires for CSRF mitigation on cookie-based
+refresh.
 
 ## Role model
 
@@ -173,20 +221,23 @@ with a `ListenableBuilder` where they need to react to totals changing (e.g.
 
 ## Conventions to follow when adding a feature
 
-- **New feature**: add `features/<feature>/` with `data/{models,datasources}`,
-  `domain/entities/`, `presentation/{pages,widgets}` — follow an existing feature
-  (e.g. `features/recipes/`) as the concrete template.
+- **New feature**: add `features/<feature>/` with `data/models/`,
+  `domain/entities/`, `presentation/{pages,widgets}`, plus a new
+  `<feature>_service.dart` in `core/api/` — follow an existing feature (e.g.
+  `features/recipes/` + `core/api/recipe_service.dart`) as the concrete template.
 - **New screen for an existing feature**: add it under
   `features/<feature>/presentation/pages/`, register it as a new
   `StatefulShellBranch` (if it needs its own bottom-nav tab) or a nested `GoRoute`
   inside the existing shell route in `app_router.dart`, and add the path to
   `RoutePaths`.
 - **New data shape**: add a `<name>_model.dart` (with `fromJson`/`toJson`/`toEntity()`)
-  under `data/models/`, and a plain entity under `domain/entities/` — presentation
-  code should only ever see the entity/DTOs, never the model or a raw `Map`.
-- **New API call**: add a method to the feature's existing service class
-  (`data/datasources/<feature>_service.dart`), wrapped in try/catch, with a
-  `// TODO` comment showing the real `_dio` call for when a backend exists.
+  under `features/<feature>/data/models/`, and a plain entity under
+  `features/<feature>/domain/entities/` — presentation code should only ever see
+  the entity/DTOs, never the model or a raw `Map`.
+- **New API call**: add a method to the feature's existing service class in
+  `core/api/<feature>_service.dart`, wrapped in try/catch; if the feature isn't
+  wired to the real backend yet, add a `// TODO` comment showing the real `_dio`
+  call to swap in.
 - **New reusable widget** (used by 2+ features): put it in `shared/widgets/`; a
   widget used by only one feature belongs in that feature's
   `presentation/widgets/` instead (e.g. `features/auth/presentation/widgets/`).

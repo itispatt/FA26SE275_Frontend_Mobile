@@ -1,7 +1,16 @@
 import '../../domain/entities/product.dart';
 
-ProductCategory _categoryFromJson(String? value) {
-  return ProductCategory.values.firstWhere((c) => c.name == value, orElse: () => ProductCategory.other);
+/// Maps a backend `ProductUnitResponse{unitId, unitName, conversionFactor,
+/// base, sale, sellingPrice, status, weightGram}` onto the entity's
+/// [ProductUnit] shape — only the fields the presentation layer actually
+/// uses (`conversionFactor`/`weightGram`/`status` aren't shown anywhere yet).
+ProductUnit _unitFromJson(Map<String, dynamic> json) {
+  return ProductUnit(
+    id: json['unitId'] as String? ?? '',
+    name: json['unitName'] as String? ?? '',
+    price: (json['sellingPrice'] as num?)?.toDouble() ?? 0,
+    isDefault: json['base'] as bool? ?? false,
+  );
 }
 
 class ProductModel {
@@ -11,7 +20,8 @@ class ProductModel {
     required this.price,
     required this.stock,
     this.imageUrl,
-    this.category = ProductCategory.other,
+    this.categoryId,
+    this.categoryName,
     this.description = '',
     this.brand = '',
     this.storageGuide,
@@ -23,34 +33,40 @@ class ProductModel {
   final double price;
   final int stock;
   final String? imageUrl;
-  final ProductCategory category;
+  final String? categoryId;
+  final String? categoryName;
   final String description;
   final String brand;
   final String? storageGuide;
   final List<ProductUnit> units;
 
-  factory ProductModel.fromJson(Map<String, dynamic> json) {
+  /// Backend `ProductResponse` has no top-level `price` — it only exists per
+  /// unit — so [price] is derived here as the base unit's `sellingPrice`
+  /// (falling back to the first unit, or 0 for a unit-less product).
+  factory ProductModel.fromJson(Map<String, dynamic> json, {String? categoryName}) {
+    final units = (json['units'] as List? ?? const []).map((e) => _unitFromJson(e as Map<String, dynamic>)).toList();
+    final baseUnit = units.isEmpty ? null : units.firstWhere((u) => u.isDefault, orElse: () => units.first);
     return ProductModel(
-      id: json['id'] as String,
+      id: json['productId'] as String,
       name: json['name'] as String,
-      price: (json['price'] as num).toDouble(),
-      stock: (json['stock'] as num?)?.toInt() ?? 0,
-      imageUrl: json['imageUrl'] as String?,
-      category: _categoryFromJson(json['category'] as String?),
+      price: baseUnit?.price ?? 0,
+      stock: (json['stockQuantity'] as num?)?.toInt() ?? 0,
+      imageUrl: json['imgUrl'] as String?,
+      categoryId: json['categoryId'] as String?,
+      categoryName: categoryName,
       description: json['description'] as String? ?? '',
       brand: json['brand'] as String? ?? '',
       storageGuide: json['storageGuide'] as String?,
-      units: (json['units'] as List? ?? const []).map((e) => ProductUnit.fromJson(e as Map<String, dynamic>)).toList(),
+      units: units,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
+    'productId': id,
     'name': name,
-    'price': price,
-    'stock': stock,
-    'imageUrl': imageUrl,
-    'category': category.name,
+    'stockQuantity': stock,
+    'imgUrl': imageUrl,
+    'categoryId': categoryId,
     'description': description,
     'brand': brand,
     'storageGuide': storageGuide,
@@ -64,7 +80,8 @@ class ProductModel {
       price: product.price,
       stock: product.stock,
       imageUrl: product.imageUrl,
-      category: product.category,
+      categoryId: product.categoryId,
+      categoryName: product.categoryName,
       description: product.description,
       brand: product.brand,
       storageGuide: product.storageGuide,
@@ -79,7 +96,8 @@ class ProductModel {
       price: price,
       stock: stock,
       imageUrl: imageUrl,
-      category: category,
+      categoryId: categoryId,
+      categoryName: categoryName,
       description: description,
       brand: brand,
       storageGuide: storageGuide,

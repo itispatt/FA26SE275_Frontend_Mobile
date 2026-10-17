@@ -32,7 +32,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
 
   void _addToCart() {
     final product = widget.product;
-    CartScope.of(context).addProduct(product, quantity: _quantity);
+    CartScope.of(context).addProduct(product, quantity: _quantity, unit: _selectedUnit);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product.name} added to cart')));
   }
 
@@ -47,11 +47,19 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.shopping_bag_outlined, size: 40, color: AppColors.mutedForeground),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: product.imageUrl == null
+                  ? const _ProductImagePlaceholder()
+                  : Image.network(
+                      product.imageUrl!,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, progress) =>
+                          progress == null ? child : const _ProductImagePlaceholder(),
+                      errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
+                    ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -91,9 +99,16 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
             children: [
               _QuantityButton(icon: Icons.remove, onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null),
               SizedBox(width: 48, child: Text('$_quantity', textAlign: TextAlign.center, style: theme.titleMedium)),
-              _QuantityButton(icon: Icons.add, onPressed: () => setState(() => _quantity++)),
+              _QuantityButton(
+                icon: Icons.add,
+                onPressed: product.stock > 0 && _quantity >= product.stock ? null : () => setState(() => _quantity++),
+              ),
             ],
           ),
+          if (product.stock > 0 && _quantity >= product.stock) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('Max available stock reached.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+          ],
           const Divider(height: AppSpacing.lg),
           if (product.description.isNotEmpty) ...[
             Text('Description', style: theme.titleMedium),
@@ -155,6 +170,18 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProductImagePlaceholder extends StatelessWidget {
+  const _ProductImagePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.shopping_bag_outlined, size: 40, color: AppColors.mutedForeground),
     );
   }
 }

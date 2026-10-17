@@ -5,6 +5,18 @@ import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import 'app_card.dart';
 
+class _ProductCardPlaceholder extends StatelessWidget {
+  const _ProductCardPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground),
+    );
+  }
+}
+
 class ProductCard extends StatelessWidget {
   const ProductCard({super.key, required this.product, this.onTap, this.onAddToCart});
 
@@ -26,11 +38,13 @@ class ProductCard extends StatelessWidget {
             child: AspectRatio(
               aspectRatio: 4 / 3,
               child: product.imageUrl == null
-                  ? Container(
-                      color: AppColors.muted,
-                      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground),
-                    )
-                  : Image.network(product.imageUrl!, fit: BoxFit.cover),
+                  ? const _ProductCardPlaceholder()
+                  : Image.network(
+                      product.imageUrl!,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, progress) => progress == null ? child : const _ProductCardPlaceholder(),
+                      errorBuilder: (context, error, stackTrace) => const _ProductCardPlaceholder(),
+                    ),
             ),
           ),
           Padding(

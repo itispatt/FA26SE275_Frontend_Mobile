@@ -5,7 +5,7 @@ import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../data/datasources/auth_exception.dart';
+import '../../../../core/api/auth_exception.dart';
 import '../../data/models/register_dto.dart';
 import '../widgets/auth_scaffold.dart';
 
@@ -28,7 +28,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _acceptTerms = false;
   bool _isSubmitting = false;
   bool _submitted = false;
-  String? _formErrorKey;
+  String? _formError;
 
   @override
   void dispose() {
@@ -50,7 +50,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
-      _formErrorKey = null;
+      _formError = null;
     });
     if (_nameError != null || _emailError != null || _passwordError != null || _confirmError != null || _termsError != null) {
       return;
@@ -60,10 +60,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final router = GoRouter.of(context);
     setState(() => _isSubmitting = true);
     try {
-      await session.service.register(RegisterDTO(name: _name.text.trim(), email: _email.text.trim()));
+      await session.service.register(
+        RegisterDTO(name: _name.text.trim(), email: _email.text.trim(), password: _password.text),
+      );
       router.go(RoutePaths.verifyEmail);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _formErrorKey = error.key);
+      if (mounted) setState(() => _formError = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -128,8 +130,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Text(context.tr(_termsError!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          if (_formErrorKey != null) ...[
-            Text(context.tr(_formErrorKey!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_formError != null) ...[
+            Text(_formError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: AppSpacing.sm),
           ],
           AppButton(

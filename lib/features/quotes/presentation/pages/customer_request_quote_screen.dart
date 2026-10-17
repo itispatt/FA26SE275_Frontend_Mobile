@@ -5,9 +5,9 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
-import '../../../products/data/datasources/product_service.dart';
+import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
-import '../../data/datasources/quote_service.dart';
+import '../../../../core/api/quote_service.dart';
 import '../../data/models/create_quote_request_dto.dart';
 import '../../domain/entities/quote_request.dart';
 

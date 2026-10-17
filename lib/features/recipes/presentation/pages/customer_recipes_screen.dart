@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
-import '../../data/datasources/recipe_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
 
 class CustomerRecipesScreen extends StatefulWidget {

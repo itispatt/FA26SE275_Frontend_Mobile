@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../data/datasources/auth_exception.dart';
-import '../../data/datasources/auth_service.dart';
+import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
 
 /// Shared OTP step for sign-up and password reset: a 6-digit code field with
@@ -38,7 +37,7 @@ class _OtpVerificationState extends State<OtpVerification> {
   bool _isVerifying = false;
   bool _isResending = false;
   bool _submitted = false;
-  String? _errorKey;
+  String? _errorMessage;
   String? _infoKey;
 
   @override
@@ -67,7 +66,7 @@ class _OtpVerificationState extends State<OtpVerification> {
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
-      _errorKey = null;
+      _errorMessage = null;
       _infoKey = null;
     });
     if (_code.text.trim().length != 6) return;
@@ -76,7 +75,7 @@ class _OtpVerificationState extends State<OtpVerification> {
     try {
       await widget.onVerify(_code.text.trim());
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorKey = error.key);
+      if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isVerifying = false);
     }
@@ -85,7 +84,7 @@ class _OtpVerificationState extends State<OtpVerification> {
   Future<void> _resend() async {
     setState(() {
       _isResending = true;
-      _errorKey = null;
+      _errorMessage = null;
       _infoKey = null;
     });
     try {
@@ -97,7 +96,7 @@ class _OtpVerificationState extends State<OtpVerification> {
         });
       }
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorKey = error.key);
+      if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
@@ -125,9 +124,9 @@ class _OtpVerificationState extends State<OtpVerification> {
             errorText: _codeError != null ? context.tr(_codeError!) : null,
           ),
         ),
-        if (_errorKey != null) ...[
+        if (_errorMessage != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(context.tr(_errorKey!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],
         if (_infoKey != null) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -151,14 +150,6 @@ class _OtpVerificationState extends State<OtpVerification> {
           ),
         ),
         TextButton(onPressed: widget.onChangeEmail, child: Text(context.tr('verify.changeEmail'))),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          context.tr(
-            'verify.mockHint',
-            params: {'code': AuthService.mockOtp, 'expired': AuthService.expiredOtp},
-          ),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
       ],
     );
   }

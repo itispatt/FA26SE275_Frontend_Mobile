@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,7 +11,17 @@ import 'core/theme/app_theme.dart';
 import 'features/cart/data/datasources/cart_controller.dart';
 import 'features/cart/presentation/cart_scope.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Loads `.env` (gitignored — see `.env.example`) so a real/staging backend
+  // URL never has to be hardcoded in source. Optional: `ApiConstants.baseUrl`
+  // falls back to a per-platform dev loopback default when `.env` has no
+  // `API_BASE_URL` (or doesn't exist at all), so a fresh clone still runs.
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {
+    dotenv.testLoad(mergeWith: const {});
+  }
   runApp(const AppRoot());
 }
 

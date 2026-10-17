@@ -12,29 +12,40 @@ class CartController extends ChangeNotifier {
 
   Cart get cart => Cart(items: List.unmodifiable(_items), shippingFee: _items.isEmpty ? 0 : _shippingFee);
 
-  void addProduct(Product product, {int quantity = 1}) {
-    final index = _items.indexWhere((item) => item.product.id == product.id);
+  /// Lines are keyed by product **and** unit — the same product added with
+  /// a different unit (e.g. "1kg" vs "25kg") is a distinct line, since each
+  /// unit has its own price and maps to a different `productUnitId` at
+  /// checkout.
+  void addProduct(Product product, {int quantity = 1, ProductUnit? unit}) {
+    final resolvedUnit = unit ?? (product.units.isEmpty ? null : product.units.firstWhere((u) => u.isDefault, orElse: () => product.units.first));
+    final index = _items.indexWhere((item) => item.product.id == product.id && item.unit?.id == resolvedUnit?.id);
+    final maxQty = product.stock;
     if (index == -1) {
-      _items = [..._items, CartItem(product: product, quantity: quantity)];
+      final cappedQuantity = maxQty > 0 ? quantity.clamp(1, maxQty) : quantity;
+      _items = [..._items, CartItem(product: product, quantity: cappedQuantity, unit: resolvedUnit)];
     } else {
-      _items = [..._items]..[index] = _items[index].copyWith(quantity: _items[index].quantity + quantity);
+      final newQuantity = _items[index].quantity + quantity;
+      final cappedQuantity = maxQty > 0 ? newQuantity.clamp(1, maxQty) : newQuantity;
+      _items = [..._items]..[index] = _items[index].copyWith(quantity: cappedQuantity);
     }
     notifyListeners();
   }
 
-  void updateQuantity(String productId, int quantity) {
+  void updateQuantity(String productId, int quantity, {ProductUnit? unit}) {
     if (quantity <= 0) {
-      removeProduct(productId);
+      removeProduct(productId, unit: unit);
       return;
     }
-    final index = _items.indexWhere((item) => item.product.id == productId);
+    final index = _items.indexWhere((item) => item.product.id == productId && item.unit?.id == unit?.id);
     if (index == -1) return;
-    _items = [..._items]..[index] = _items[index].copyWith(quantity: quantity);
+    final maxQty = _items[index].product.stock;
+    final cappedQuantity = maxQty > 0 ? quantity.clamp(1, maxQty) : quantity;
+    _items = [..._items]..[index] = _items[index].copyWith(quantity: cappedQuantity);
     notifyListeners();
   }
 
-  void removeProduct(String productId) {
-    _items = _items.where((item) => item.product.id != productId).toList();
+  void removeProduct(String productId, {ProductUnit? unit}) {
+    _items = _items.where((item) => !(item.product.id == productId && item.unit?.id == unit?.id)).toList();
     notifyListeners();
   }
 

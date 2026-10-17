@@ -1,33 +1,71 @@
-/// Base URL and endpoint paths for the future real backend. No service makes
-/// a real HTTP call yet (every service is mock-data-backed) — these constants
-/// are referenced only in each service's `// TODO: call the real API` comment,
-/// so swapping a service from mock to Dio later is a one-line change.
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+/// Base URL and endpoint paths for the backend. Auth/users/customers/hobbies/
+/// products/product-categories/orders/shipping paths below are the real
+/// backend's (see `FE/API_REFERENCE.md` and the BE source) — every other
+/// service in this file is still mock-data-backed, so those paths remain
+/// placeholders until that feature's turn to be wired up.
 class ApiConstants {
   ApiConstants._();
 
-  static const baseUrl = 'https://api.bakeai.example.com/v1';
+  /// `.env`'s `API_BASE_URL` wins when set (required for a real/staging
+  /// backend, or a physical device — there's no way to auto-detect a dev
+  /// machine's LAN IP, so that case still needs a manual value). With no
+  /// override, falls back to `.env`'s `API_BASE_URL_ANDROID_EMULATOR` or
+  /// `API_BASE_URL_LOCAL`, picked by platform — see `.env.example` for why
+  /// those two addresses differ. No literal URL lives in source at all; a
+  /// missing key fails loudly instead of silently picking a baked-in value.
+  static String get baseUrl {
+    final override = dotenv.env['API_BASE_URL'];
+    if (override != null && override.isNotEmpty) return override;
 
-  static const login = '/auth/login';
-  static const register = '/auth/register';
-  static const verifyRegistration = '/auth/register/verify';
-  static const resendRegistrationCode = '/auth/register/resend';
-  static const requestPasswordReset = '/auth/password/forgot';
-  static const verifyPasswordResetCode = '/auth/password/verify';
-  static const resetPassword = '/auth/password/reset';
-  static const resendPasswordResetCode = '/auth/password/resend';
+    final key = (!kIsWeb && Platform.isAndroid) ? 'API_BASE_URL_ANDROID_EMULATOR' : 'API_BASE_URL_LOCAL';
+    final value = dotenv.env[key];
+    if (value == null || value.isEmpty) {
+      throw StateError('$key is not set. Copy .env.example to .env and fill it in.');
+    }
+    return value;
+  }
+
+  static const login = '/api/v1/auth/login';
+  static const register = '/api/v1/auth/register';
+  static const resendVerification = '/api/v1/auth/resend-verification';
+  static const verifyEmail = '/api/v1/auth/verify-email';
+  static const forgotPassword = '/api/v1/auth/forgot-password';
+  static const verifyPasswordResetCode = '/api/v1/auth/forgot-password/verify';
+  static const resetPassword = '/api/v1/auth/reset-password';
+  static const refresh = '/api/v1/auth/refresh';
+  static const logout = '/api/v1/auth/logout';
+
+  static const usersMe = '/api/v1/users/me';
+  static const usersMeAvatar = '/api/v1/users/me/avatar';
+
+  static const customersMe = '/api/v1/customers/me';
+  static const customersMeHobbies = '/api/v1/customers/me/hobbies';
+
+  static const hobbies = '/api/v1/hobbies';
 
   static const recipes = '/recipes';
   static const bakerStaffProfiles = '/baker-staff';
   static const recipeBookmarks = '/recipes/bookmarks';
 
-  static const products = '/products';
+  /// Real backend path — note no `/v1` segment, unlike every other module
+  /// (see `API_REFERENCE.md` anomaly 1).
+  static const products = '/api/products';
 
-  static const orders = '/orders';
+  /// Real backend path — same missing-`/v1` anomaly as [products].
+  static const productCategories = '/api/product-categories';
+
+  static const orders = '/api/v1/orders';
+  static const ordersMe = '/api/v1/orders/me';
+
+  static const shippingCities = '/api/v1/shipping/cities';
+  static const shippingRates = '/api/v1/shipping/rates';
 
   static const notifications = '/notifications';
 
   static const quotes = '/quotes';
-
-  static const profile = '/profile';
-  static const hobbies = '/profile/hobbies';
 }

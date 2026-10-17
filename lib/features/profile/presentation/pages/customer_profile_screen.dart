@@ -9,8 +9,8 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/language_switcher.dart';
-import '../../../recipes/data/datasources/recipe_service.dart';
-import '../../data/datasources/profile_service.dart';
+import '../../../../core/api/recipe_service.dart';
+import '../../../../core/api/profile_service.dart';
 import '../../data/models/update_profile_dto.dart';
 import '../../domain/entities/customer_profile.dart';
 
@@ -284,9 +284,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             AppButton(
               label: context.tr('profile.logout'),
               variant: AppButtonVariant.outline,
-              onPressed: () {
+              onPressed: () async {
+                await session.service.logout();
                 session.signOut();
-                context.go(RoutePaths.guestHome);
+                if (context.mounted) context.go(RoutePaths.guestHome);
               },
             ),
         ],
