@@ -9,8 +9,8 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../cart/presentation/cart_scope.dart';
-import '../../../products/data/datasources/product_service.dart';
-import '../../data/datasources/recipe_service.dart';
+import '../../../../core/api/product_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 

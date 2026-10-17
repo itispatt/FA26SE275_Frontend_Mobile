@@ -8,9 +8,9 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../cart/presentation/cart_scope.dart';
-import '../../../products/data/datasources/product_service.dart';
+import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
-import '../../../recipes/data/datasources/recipe_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../../recipes/domain/entities/recipe.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -28,6 +28,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   List<Recipe> _recipes = [];
   List<Product> _products = [];
   bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -42,14 +43,26 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 
   Future<void> _load() async {
-    final recipes = await _recipeService.getAll();
-    final products = await _productService.getAll();
-    if (!mounted) return;
     setState(() {
-      _recipes = recipes.data;
-      _products = products.data;
-      _isLoading = false;
+      _isLoading = true;
+      _error = null;
     });
+    try {
+      final recipes = await _recipeService.getAll();
+      final products = await _productService.getAll();
+      if (!mounted) return;
+      setState(() {
+        _recipes = recipes.data;
+        _products = products.data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Failed to load home: $e';
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _refresh() => _load();
@@ -77,6 +90,26 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Home')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                const SizedBox(height: AppSpacing.md),
+                Text(_error!, textAlign: TextAlign.center),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(label: 'Retry', onPressed: _load),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     final theme = Theme.of(context).textTheme;
@@ -180,6 +213,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 }
 
+class _ProductBannerPlaceholder extends StatelessWidget {
+  const _ProductBannerPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.shopping_bag_outlined, size: 24, color: AppColors.mutedForeground),
+    );
+  }
+}
+
 class _ProductBanner extends StatelessWidget {
   const _ProductBanner({required this.product});
 
@@ -195,11 +240,17 @@ class _ProductBanner extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Container(
+            child: SizedBox(
               width: 72,
               height: 72,
-              color: AppColors.muted,
-              child: const Icon(Icons.shopping_bag_outlined, size: 24, color: AppColors.mutedForeground),
+              child: product.imageUrl == null
+                  ? const _ProductBannerPlaceholder()
+                  : Image.network(
+                      product.imageUrl!,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, progress) => progress == null ? child : const _ProductBannerPlaceholder(),
+                      errorBuilder: (context, error, stackTrace) => const _ProductBannerPlaceholder(),
+                    ),
             ),
           ),
           const SizedBox(width: AppSpacing.md),

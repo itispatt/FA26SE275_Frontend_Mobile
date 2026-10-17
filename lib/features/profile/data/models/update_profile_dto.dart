@@ -1,4 +1,5 @@
 import '../../domain/entities/customer_profile.dart';
+import 'customer_profile_model.dart';
 
 /// Partial update for the customer profile — all fields optional since only
 /// what changed should be sent. [ProfileService.update] applies whichever
@@ -14,7 +15,7 @@ class UpdateProfileDTO {
   Map<String, dynamic> toJson() => {
     if (phone != null) 'phone': phone,
     if (address != null) 'address': address,
-    if (skillLevel != null) 'skillLevel': skillLevel!.name,
+    if (skillLevel != null) 'skillLevel': skillLevelToJson(skillLevel!),
     if (hobbyIds != null) 'hobbyIds': hobbyIds,
   };
 }

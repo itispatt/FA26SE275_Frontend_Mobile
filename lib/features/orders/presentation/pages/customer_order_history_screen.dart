@@ -4,7 +4,8 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
-import '../../data/datasources/order_service.dart';
+import '../../../../core/api/order_service.dart';
+import '../../data/models/order_model.dart';
 import '../../domain/entities/order.dart';
 
 class CustomerOrderHistoryScreen extends StatelessWidget {
@@ -22,9 +23,9 @@ class CustomerOrderHistoryScreen extends StatelessWidget {
             tabs: [
               Tab(text: 'All'),
               Tab(text: 'Pending'),
-              Tab(text: 'Processing'),
+              Tab(text: 'Confirmed'),
               Tab(text: 'Shipping'),
-              Tab(text: 'Completed'),
+              Tab(text: 'Delivered'),
               Tab(text: 'Cancelled'),
             ],
           ),
@@ -33,9 +34,9 @@ class CustomerOrderHistoryScreen extends StatelessWidget {
           children: [
             _OrderList(status: null),
             _OrderList(status: OrderStatus.pending),
-            _OrderList(status: OrderStatus.processing),
+            _OrderList(status: OrderStatus.confirmed),
             _OrderList(status: OrderStatus.shipping),
-            _OrderList(status: OrderStatus.completed),
+            _OrderList(status: OrderStatus.delivered),
             _OrderList(status: OrderStatus.cancelled),
           ],
         ),
@@ -55,8 +56,9 @@ class _OrderList extends StatefulWidget {
 
 class _OrderListState extends State<_OrderList> {
   final _orderService = OrderService();
-  List<Order> _orders = [];
+  List<OrderSummaryModel> _orders = [];
   bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -65,12 +67,24 @@ class _OrderListState extends State<_OrderList> {
   }
 
   Future<void> _load() async {
-    final response = await _orderService.getAll(status: widget.status);
-    if (!mounted) return;
     setState(() {
-      _orders = response.data;
-      _isLoading = false;
+      _isLoading = true;
+      _error = null;
     });
+    try {
+      final response = await _orderService.getSummaries(status: widget.status);
+      if (!mounted) return;
+      setState(() {
+        _orders = response;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Failed to load orders: $e';
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -79,6 +93,21 @@ class _OrderListState extends State<_OrderList> {
 
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, textAlign: TextAlign.center, style: theme.bodyMedium),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton(onPressed: _load, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
     }
     if (_orders.isEmpty) {
       return Center(child: Text('No orders here.', style: theme.bodyMedium));
@@ -91,14 +120,14 @@ class _OrderListState extends State<_OrderList> {
       itemBuilder: (context, index) {
         final order = _orders[index];
         return AppCard(
-          onTap: () => context.push(RoutePaths.customerOrderDetail, extra: order),
+          onTap: () => context.push(RoutePaths.customerOrderDetail, extra: order.id),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(order.id, style: theme.titleMedium),
+                    Text(order.code, style: theme.titleMedium),
                     Text('${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year}', style: theme.bodySmall),
                     const SizedBox(height: AppSpacing.xs),
                     Text('${order.total.toStringAsFixed(0)}₫', style: theme.titleSmall),

@@ -4,7 +4,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
-import '../../data/datasources/recipe_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/baker_staff_profile.dart';
 import '../../domain/entities/recipe.dart';
 

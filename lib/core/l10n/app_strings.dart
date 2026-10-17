@@ -23,7 +23,6 @@ const Map<String, String> _en = {
   'login.rememberMe': 'Remember me',
   'login.submit': 'Sign in',
   'login.submitting': 'Signing in…',
-  'login.mockAccounts': 'Mock accounts (password: 123456)',
   'login.noAccount': "Don't have an account?",
   'login.signUp': 'Sign up',
 
@@ -50,7 +49,6 @@ const Map<String, String> _en = {
   'verify.resending': 'Sending…',
   'verify.resent': 'A new code has been sent.',
   'verify.changeEmail': 'Change email',
-  'verify.mockHint': 'Mock mode: {code} = correct, {expired} = expired, anything else = invalid',
   'verify.successTitle': 'Email verified!',
   'verify.successDescription': 'Your email has been successfully verified.',
   'verify.continue': 'Continue',
@@ -86,6 +84,8 @@ const Map<String, String> _en = {
   'errors.otpTooManyAttempts': 'Too many incorrect attempts. Request a new code.',
   'errors.otpResendCooldown': 'Please wait before requesting another code.',
   'errors.noPendingRegistration': 'No request in progress. Please start again.',
+  'errors.notCustomerAccount': 'This account is not a customer account.',
+  'errors.network': 'Network error. Please check your connection and try again.',
 
   'nav.home': 'Home',
   'nav.recipes': 'Recipes',
@@ -112,7 +112,6 @@ const Map<String, String> _vi = {
   'login.rememberMe': 'Ghi nhớ đăng nhập',
   'login.submit': 'Đăng nhập',
   'login.submitting': 'Đang đăng nhập…',
-  'login.mockAccounts': 'Tài khoản mẫu (mật khẩu: 123456)',
   'login.noAccount': 'Chưa có tài khoản?',
   'login.signUp': 'Đăng ký',
 
@@ -139,7 +138,6 @@ const Map<String, String> _vi = {
   'verify.resending': 'Đang gửi…',
   'verify.resent': 'Đã gửi mã mới.',
   'verify.changeEmail': 'Đổi email',
-  'verify.mockHint': 'Chế độ mẫu: {code} = đúng, {expired} = hết hạn, mã khác = sai',
   'verify.successTitle': 'Đã xác minh email!',
   'verify.successDescription': 'Email của bạn đã được xác minh thành công.',
   'verify.continue': 'Tiếp tục',
@@ -175,6 +173,8 @@ const Map<String, String> _vi = {
   'errors.otpTooManyAttempts': 'Nhập sai quá nhiều lần. Hãy yêu cầu mã mới.',
   'errors.otpResendCooldown': 'Vui lòng đợi trước khi yêu cầu mã khác.',
   'errors.noPendingRegistration': 'Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.',
+  'errors.notCustomerAccount': 'Tài khoản này không phải tài khoản khách hàng.',
+  'errors.network': 'Lỗi kết nối. Vui lòng kiểm tra mạng và thử lại.',
 
   'nav.home': 'Trang chủ',
   'nav.recipes': 'Công thức',

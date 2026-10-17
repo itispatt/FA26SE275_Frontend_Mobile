@@ -3,9 +3,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../orders/data/datasources/order_service.dart';
-import '../../../recipes/data/datasources/recipe_service.dart';
-import '../../data/datasources/notification_service.dart';
+import '../../../../core/api/recipe_service.dart';
+import '../../../../core/api/notification_service.dart';
 import '../../domain/entities/notification.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
@@ -17,7 +16,6 @@ class CustomerNotificationsScreen extends StatefulWidget {
 
 class _CustomerNotificationsScreenState extends State<CustomerNotificationsScreen> {
   final _notificationService = NotificationService();
-  final _orderService = OrderService();
   final _recipeService = RecipeService();
   List<AppNotification> _notifications = [];
   bool _isLoading = true;
@@ -67,9 +65,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       case NotificationRefType.order:
       case NotificationRefType.shipment:
         if (refId != null) {
-          final order = await _orderService.getById(refId);
-          if (!mounted) return;
-          context.push(RoutePaths.customerOrderDetail, extra: order);
+          context.push(RoutePaths.customerOrderDetail, extra: refId);
         }
         break;
       case NotificationRefType.recipe:

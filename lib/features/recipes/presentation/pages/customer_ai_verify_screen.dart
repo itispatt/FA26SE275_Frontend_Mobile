@@ -3,7 +3,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../data/datasources/recipe_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
 
 /// Bonus AI feature: upload a photo of the finished dish, pick the recipe it

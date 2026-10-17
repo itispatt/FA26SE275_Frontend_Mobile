@@ -6,13 +6,14 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../domain/entities/user_account.dart';
 import '../../data/models/otp_pending_model.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_verification.dart';
 
-/// Sign-up step 2: verify the email with a mock OTP, then show a success
-/// state with a Continue button that enters the Customer area.
+/// Sign-up step 2: verify the email with the OTP the backend sent, then show
+/// a success state with a Continue button. The backend doesn't sign the
+/// user in here (no token is returned), so Continue goes to login, not
+/// Customer home — mirrors the web app's `VerifyEmail.tsx`.
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({super.key});
 
@@ -21,7 +22,7 @@ class VerifyEmailScreen extends StatefulWidget {
 }
 
 class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
-  UserAccount? _verifiedUser;
+  bool _verified = false;
   OtpPendingModel? _initialPending;
   bool _loaded = false;
 
@@ -44,9 +45,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) {
     final session = AuthScope.of(context);
-    final verified = _verifiedUser;
 
-    if (verified != null) {
+    if (_verified) {
       return AuthScaffold(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,10 +61,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             const SizedBox(height: AppSpacing.lg),
             AppButton(
               label: context.tr('verify.continue'),
-              onPressed: () {
-                session.signIn(verified);
-                context.go(RoutePaths.customerHome);
-              },
+              onPressed: () => context.go(RoutePaths.login),
             ),
           ],
         ),
@@ -79,8 +76,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         initialPending: pending,
         getPending: () => session.service.pendingRegistration,
         onVerify: (code) async {
-          final user = await session.service.verifyRegistration(code);
-          if (mounted) setState(() => _verifiedUser = user);
+          await session.service.verifyRegistration(code);
+          if (mounted) setState(() => _verified = true);
         },
         onResend: session.service.resendRegistrationCode,
         onChangeEmail: () {

@@ -5,7 +5,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/tag_input.dart';
-import '../../data/datasources/recipe_service.dart';
+import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
 
 class CustomerAiIngredientScreen extends StatefulWidget {

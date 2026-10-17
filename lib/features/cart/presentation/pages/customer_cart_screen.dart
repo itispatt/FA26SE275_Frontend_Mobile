@@ -76,9 +76,9 @@ class CustomerCartScreen extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final item = cart.items[index];
                     return Dismissible(
-                      key: ValueKey(item.product.id),
+                      key: ValueKey('${item.product.id}_${item.unit?.id}'),
                       direction: DismissDirection.endToStart,
-                      onDismissed: (_) => controller.removeProduct(item.product.id),
+                      onDismissed: (_) => controller.removeProduct(item.product.id, unit: item.unit),
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -92,18 +92,25 @@ class CustomerCartScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.product.name, style: theme.titleSmall),
-                                Text('${item.product.price.toStringAsFixed(0)}₫', style: theme.bodySmall),
+                                Text(
+                                  item.unit == null
+                                      ? '${item.unitPrice.toStringAsFixed(0)}₫'
+                                      : '${item.unit!.name} · ${item.unitPrice.toStringAsFixed(0)}₫',
+                                  style: theme.bodySmall,
+                                ),
                               ],
                             ),
                           ),
                           IconButton(
                             icon: const Icon(Icons.remove_circle_outline),
-                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity - 1),
+                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
                           ),
                           Text('${item.quantity}', style: theme.titleMedium),
                           IconButton(
                             icon: const Icon(Icons.add_circle_outline),
-                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity + 1),
+                            onPressed: item.product.stock > 0 && item.quantity >= item.product.stock
+                                ? null
+                                : () => controller.updateQuantity(item.product.id, item.quantity + 1, unit: item.unit),
                           ),
                           SizedBox(
                             width: 90,

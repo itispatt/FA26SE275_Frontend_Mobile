@@ -1,8 +1,14 @@
 import '../../domain/entities/customer_profile.dart';
 
-SkillLevel _skillLevelFromJson(String? value) {
-  return SkillLevel.values.firstWhere((s) => s.name == value, orElse: () => SkillLevel.beginner);
+/// The backend sends/accepts skill level as an upper-case string
+/// (`BEGINNER`/`INTERMEDIATE`/`ADVANCED`); the enum's Dart names are
+/// lower-case, so every wire boundary goes through these two helpers rather
+/// than `.name`/`SkillLevel.values.byName` directly.
+SkillLevel skillLevelFromJson(String? value) {
+  return SkillLevel.values.firstWhere((s) => s.name.toUpperCase() == value?.toUpperCase(), orElse: () => SkillLevel.beginner);
 }
+
+String skillLevelToJson(SkillLevel level) => level.name.toUpperCase();
 
 /// Data-layer model for a single hobby: owns `fromJson`/`toJson` and maps to
 /// the domain [Hobby] via [toEntity].
@@ -12,6 +18,9 @@ class HobbyModel {
   final String id;
   final String name;
 
+  // The public `/api/v1/hobbies` response also has `description`/`active`
+  // fields, but neither the domain [Hobby] entity nor the profile screen
+  // needs them (a customer's own hobby list only ever shows active ones).
   factory HobbyModel.fromJson(Map<String, dynamic> json) {
     return HobbyModel(id: json['id'] as String, name: json['name'] as String);
   }
@@ -40,7 +49,7 @@ class CustomerProfileModel {
     return CustomerProfileModel(
       phone: json['phone'] as String? ?? '',
       address: json['address'] as String? ?? '',
-      skillLevel: _skillLevelFromJson(json['skillLevel'] as String?),
+      skillLevel: skillLevelFromJson(json['skillLevel'] as String?),
       hobbies: (json['hobbies'] as List? ?? const []).map((e) => HobbyModel.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
@@ -48,7 +57,7 @@ class CustomerProfileModel {
   Map<String, dynamic> toJson() => {
     'phone': phone,
     'address': address,
-    'skillLevel': skillLevel.name,
+    'skillLevel': skillLevelToJson(skillLevel),
     'hobbies': hobbies.map((e) => e.toJson()).toList(),
   };
 

@@ -4,20 +4,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../data/datasources/auth_exception.dart';
-import '../../data/datasources/auth_service.dart';
+import '../../../../core/api/auth_exception.dart';
 import '../../data/models/login_dto.dart';
-import '../../data/models/user_account_model.dart';
 import '../widgets/auth_scaffold.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 const _rememberedEmailKey = 'remembered_email';
 
-/// Mirrors `src/pages/auth/Login.tsx`. Mock auth only: the listed demo
-/// accounts (password 123456) sign in as Customer.
+/// Mirrors `src/pages/auth/Login.tsx`.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -32,7 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = false;
   bool _isSubmitting = false;
   bool _submitted = false;
-  String? _formErrorKey;
+  String? _formError;
 
   @override
   void initState() {
@@ -80,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
-      _formErrorKey = null;
+      _formError = null;
     });
     if (_emailError != null || _passwordError != null) return;
 
@@ -93,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
       session.signIn(user);
       router.go(RoutePaths.customerHome);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _formErrorKey = error.key);
+      if (mounted) setState(() => _formError = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -149,21 +145,14 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
-          if (_formErrorKey != null) ...[
-            Text(context.tr(_formErrorKey!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_formError != null) ...[
+            Text(_formError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: AppSpacing.sm),
           ],
           AppButton(
             label: _isSubmitting ? context.tr('login.submitting') : context.tr('login.submit'),
             isLoading: _isSubmitting,
             onPressed: _isSubmitting ? null : _submit,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _MockAccounts(
-            onPick: (email) => setState(() {
-              _email.text = email;
-              _password.text = AuthService.mockPassword;
-            }),
           ),
           const SizedBox(height: AppSpacing.lg),
           Row(
@@ -181,42 +170,3 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-
-class _MockAccounts extends StatelessWidget {
-  const _MockAccounts({required this.onPick});
-
-  final ValueChanged<String> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.muted.withValues(alpha: 0.6),
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(context.tr('login.mockAccounts'), style: theme.labelMedium),
-          const SizedBox(height: AppSpacing.xs),
-          for (final account in AuthService.accounts)
-            InkWell(
-              onTap: () => onPick(account.email),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  '${_accountLabel(account)}: ${account.email}',
-                  style: theme.bodySmall?.copyWith(fontFamily: 'monospace'),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-String _accountLabel(UserAccountModel account) => 'Customer';

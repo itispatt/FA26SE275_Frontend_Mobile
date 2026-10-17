@@ -1,11 +1,11 @@
 import 'package:dio/dio.dart';
-import '../../../../core/network/dio_client.dart';
-import '../../domain/entities/baker_staff_profile.dart';
-import '../../domain/entities/comment.dart';
-import '../../domain/entities/recipe.dart';
-import '../models/baker_staff_profile_model.dart';
-import '../models/recipe_model.dart';
-import '../models/recipes_response.dart';
+import '../network/dio_client.dart';
+import '../../features/recipes/domain/entities/baker_staff_profile.dart';
+import '../../features/recipes/domain/entities/comment.dart';
+import '../../features/recipes/domain/entities/recipe.dart';
+import '../../features/recipes/data/models/baker_staff_profile_model.dart';
+import '../../features/recipes/data/models/recipe_model.dart';
+import '../../features/recipes/data/models/recipes_response.dart';
 
 /// Class-based service for the recipes/bakerstaff catalog. No real backend
 /// exists yet, so every method is backed by the seed data below instead of

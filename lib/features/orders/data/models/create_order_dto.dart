@@ -1,32 +1,54 @@
-/// Built from the cart at checkout; `OrderService.create` turns this into a
-/// persisted [Order].
+/// Built from the cart + checkout form; `OrderService.create` posts this
+/// straight to the backend's `CreateOrderRequest`.
 class CreateOrderItemDTO {
-  const CreateOrderItemDTO({required this.productId, required this.quantity, required this.unitPrice});
+  const CreateOrderItemDTO({required this.productUnitId, required this.quantity});
 
-  final String productId;
+  final String productUnitId;
   final int quantity;
-  final double unitPrice;
 
-  Map<String, dynamic> toJson() => {'productId': productId, 'quantity': quantity, 'unitPrice': unitPrice};
+  Map<String, dynamic> toJson() => {'productUnitId': productUnitId, 'quantity': quantity};
 }
 
 class CreateOrderDTO {
   const CreateOrderDTO({
     required this.items,
-    required this.shippingAddress,
     required this.paymentMethod,
+    required this.receiverName,
+    required this.receiverPhone,
+    required this.provinceCode,
+    required this.districtCode,
+    required this.wardCode,
+    required this.addressDetail,
+    required this.fullAddress,
+    required this.shippingRateId,
     this.note = '',
   });
 
   final List<CreateOrderItemDTO> items;
-  final String shippingAddress;
+
+  /// `'COD'` or `'PAYOS'`.
   final String paymentMethod;
+  final String receiverName;
+  final String receiverPhone;
+  final String provinceCode;
+  final String districtCode;
+  final String wardCode;
+  final String addressDetail;
+  final String fullAddress;
+  final String shippingRateId;
   final String note;
 
   Map<String, dynamic> toJson() => {
     'items': items.map((e) => e.toJson()).toList(),
-    'shippingAddress': shippingAddress,
     'paymentMethod': paymentMethod,
+    'receiverName': receiverName,
+    'receiverPhone': receiverPhone,
+    'provinceCode': provinceCode,
+    'districtCode': districtCode,
+    'wardCode': wardCode,
+    'addressDetail': addressDetail,
+    'fullAddress': fullAddress,
+    'shippingRateId': shippingRateId,
     'note': note,
   };
 }
