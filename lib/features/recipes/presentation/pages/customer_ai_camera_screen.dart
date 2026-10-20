@@ -23,7 +23,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     if (!mounted) return;
     setState(() {
       _isProcessing = false;
-      _detected = const ['Flour', 'Eggs', 'Butter'];
+      _detected = const ['Bột mì', 'Trứng', 'Bơ'];
     });
   }
 
@@ -31,7 +31,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan ingredients')),
+      appBar: AppBar(title: const Text('Quét nguyên liệu')),
       body: Padding(
         padding: const EdgeInsets.all(AppSpacing.base),
         child: Column(
@@ -53,7 +53,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
               children: [
                 Expanded(
                   child: AppButton(
-                    label: 'Camera',
+                    label: 'Máy ảnh',
                     variant: AppButtonVariant.outline,
                     icon: const Icon(Icons.camera_outlined, size: 18),
                     onPressed: _isProcessing ? null : _capture,
@@ -62,7 +62,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: AppButton(
-                    label: 'Gallery',
+                    label: 'Thư viện ảnh',
                     variant: AppButtonVariant.outline,
                     icon: const Icon(Icons.photo_library_outlined, size: 18),
                     onPressed: _isProcessing ? null : _capture,
@@ -72,11 +72,11 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
             ),
             if (_detected != null) ...[
               const SizedBox(height: AppSpacing.lg),
-              Text('Detected ingredients — edit if needed', style: theme.titleMedium),
+              Text('Nguyên liệu đã nhận diện — chỉnh sửa nếu cần', style: theme.titleMedium),
               const SizedBox(height: AppSpacing.sm),
               TagInput(tags: _detected!, onChanged: (tags) => setState(() => _detected = tags)),
               const SizedBox(height: AppSpacing.lg),
-              AppButton(label: 'Confirm', onPressed: () => Navigator.of(context).pop(_detected)),
+              AppButton(label: 'Xác nhận', onPressed: () => Navigator.of(context).pop(_detected)),
             ],
           ],
         ),

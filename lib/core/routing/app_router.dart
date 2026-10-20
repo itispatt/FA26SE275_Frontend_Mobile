@@ -74,6 +74,12 @@ GoRouter buildAppRouter(AuthSession session) {
               ],
             ),
           ]),
+          // AI Scan is the center hero tab, not a normal AppNavTab — see
+          // `AppBottomNav`. It stays a shell branch (rather than a pushed
+          // route) so the bottom nav remains mounted while it's active.
+          StatefulShellBranch(routes: [
+            GoRoute(path: RoutePaths.customerAiCamera, builder: (context, state) => const CustomerAiCameraScreen()),
+          ]),
           StatefulShellBranch(routes: [
             GoRoute(
               path: RoutePaths.customerShop,
@@ -87,39 +93,39 @@ GoRouter buildAppRouter(AuthSession session) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: RoutePaths.customerCart,
-              builder: (context, state) => const CustomerCartScreen(),
-              routes: [
-                GoRoute(path: 'checkout', builder: (context, state) => const CustomerCheckoutScreen()),
-                GoRoute(
-                  path: 'orders',
-                  builder: (context, state) => const CustomerOrderHistoryScreen(),
-                  routes: [
-                    GoRoute(
-                      path: 'detail',
-                      builder: (context, state) => CustomerOrderDetailScreen(orderId: state.extra as String),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(routes: [
             GoRoute(path: RoutePaths.customerProfile, builder: (context, state) => const CustomerProfileScreen()),
           ]),
         ],
       ),
 
+      // Cart is reached via the AppBar cart icon (pushed on top of the
+      // active tab), not a bottom-nav tab — see `CartIconButton`.
+      GoRoute(
+        path: RoutePaths.customerCart,
+        builder: (context, state) => const CustomerCartScreen(),
+        routes: [
+          GoRoute(path: 'checkout', builder: (context, state) => const CustomerCheckoutScreen()),
+          GoRoute(
+            path: 'orders',
+            builder: (context, state) => const CustomerOrderHistoryScreen(),
+            routes: [
+              GoRoute(
+                path: 'detail',
+                builder: (context, state) => CustomerOrderDetailScreen(orderId: state.extra as String),
+              ),
+            ],
+          ),
+        ],
+      ),
+
       GoRoute(path: RoutePaths.customerAiIngredients, builder: (context, state) => const CustomerAiIngredientScreen()),
-      GoRoute(path: RoutePaths.customerAiCamera, builder: (context, state) => const CustomerAiCameraScreen()),
       GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),
       GoRoute(path: RoutePaths.customerRequestQuote, builder: (context, state) => const CustomerRequestQuoteScreen()),
     ],
     errorBuilder: (context, state) => Scaffold(
-      body: Center(child: Text('Route not found: ${state.uri}')),
+      body: Center(child: Text('Không tìm thấy đường dẫn: ${state.uri}')),
     ),
   );
 }

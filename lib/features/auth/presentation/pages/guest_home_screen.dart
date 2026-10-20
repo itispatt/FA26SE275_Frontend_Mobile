@@ -11,7 +11,7 @@ class GuestHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Welcome')),
+      appBar: AppBar(title: const Text('Chào mừng')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -20,10 +20,10 @@ class GuestHomeScreen extends StatelessWidget {
             children: [
               const Icon(Icons.home_outlined, size: 40),
               const SizedBox(height: AppSpacing.md),
-              Text('Welcome', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+              Text('Chào mừng', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Browse recipes and discover the app before signing in.',
+                'Khám phá công thức và tìm hiểu ứng dụng trước khi đăng nhập.',
                 style: Theme.of(context).textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),

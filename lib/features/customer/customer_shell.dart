@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../shared/widgets/app_bottom_nav.dart';
 
-/// Customer tabs: Home, Recipes, Shop, Cart, Profile.
+/// Customer tabs around the AI Scan hero action: Home, Recipes, [AI Scan], Shop, Profile.
+/// Cart lives behind the AppBar cart icon instead of a tab — see [CustomerShell].
 const _customerTabs = [
   AppNavTab(icon: Icons.home_outlined, selectedIcon: Icons.home, labelKey: 'nav.home'),
   AppNavTab(icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book, labelKey: 'nav.recipes'),
   AppNavTab(icon: Icons.storefront_outlined, selectedIcon: Icons.storefront, labelKey: 'nav.shop'),
-  AppNavTab(icon: Icons.shopping_cart_outlined, selectedIcon: Icons.shopping_cart, labelKey: 'nav.cart'),
   AppNavTab(icon: Icons.person_outlined, selectedIcon: Icons.person, labelKey: 'nav.profile'),
 ];
 

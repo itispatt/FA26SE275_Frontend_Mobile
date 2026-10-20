@@ -24,17 +24,54 @@ class RecipeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: recipe.thumbnailUrl == null
-                  ? Container(
-                      color: AppColors.muted,
-                      child: const Icon(Icons.cake_outlined, size: 32, color: AppColors.mutedForeground),
-                    )
-                  : Image.network(recipe.thumbnailUrl!, fit: BoxFit.cover),
-            ),
+          Stack(
+            children: [
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: recipe.thumbnailUrl == null
+                      ? Container(
+                          color: AppColors.muted,
+                          child: const Icon(Icons.cake_outlined, size: 32, color: AppColors.mutedForeground),
+                        )
+                      : Image.network(
+                          recipe.thumbnailUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            color: AppColors.muted,
+                            child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
+                          ),
+                        ),
+                ),
+              ),
+              if (recipe.videoUrl != null)
+                const Positioned(
+                  right: AppSpacing.xs,
+                  top: AppSpacing.xs,
+                  child: Icon(Icons.play_circle_fill, color: Colors.white, size: 28),
+                ),
+              if (recipe.imageUrls.length > 1)
+                Positioned(
+                  left: AppSpacing.xs,
+                  bottom: AppSpacing.xs,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.photo_library, color: Colors.white, size: 12),
+                        const SizedBox(width: 2),
+                        Text('${recipe.imageUrls.length}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -59,11 +96,11 @@ class RecipeCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
-                    AppBadge(label: recipe.difficulty.name, variant: AppBadgeVariant.outline),
+                    AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
                     const SizedBox(width: AppSpacing.xs),
                     Icon(Icons.schedule, size: 14, color: AppColors.mutedForeground),
                     const SizedBox(width: 2),
-                    Text('${recipe.prepTimeMinutes + recipe.bakeTimeMinutes}m', style: theme.bodySmall),
+                    Text('${recipe.prepTimeMinutes + recipe.bakeTimeMinutes} phút', style: theme.bodySmall),
                   ],
                 ),
               ],

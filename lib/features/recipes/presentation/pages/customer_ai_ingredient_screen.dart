@@ -38,11 +38,11 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('What can I bake?')),
+      appBar: AppBar(title: const Text('Mình có thể làm món gì?')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
-          Text('Add the ingredients you have', style: theme.titleMedium),
+          Text('Thêm các nguyên liệu bạn có', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           TagInput(tags: _ingredients, onChanged: (tags) => setState(() => _ingredients = tags)),
           const SizedBox(height: AppSpacing.md),
@@ -50,7 +50,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
             children: [
               Expanded(
                 child: AppButton(
-                  label: 'Use camera',
+                  label: 'Dùng máy ảnh',
                   variant: AppButtonVariant.outline,
                   icon: const Icon(Icons.camera_alt_outlined, size: 18),
                   onPressed: () async {
@@ -62,7 +62,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: AppButton(
-                  label: _isSearching ? 'Searching…' : 'Find recipes',
+                  label: _isSearching ? 'Đang tìm…' : 'Tìm công thức',
                   isLoading: _isSearching,
                   onPressed: _isSearching ? null : _submit,
                 ),
@@ -71,7 +71,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           ),
           const SizedBox(height: AppSpacing.lg),
           if (_results != null) ...[
-            Text('Matching recipes (${_results!.length})', style: theme.titleMedium),
+            Text('Công thức phù hợp (${_results!.length})', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             for (final recipe in _results!)
               Padding(

@@ -49,7 +49,7 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Verify your bake')),
+      appBar: AppBar(title: const Text('Xác nhận thành quả')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
@@ -70,7 +70,7 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          Text('Which recipe did you follow?', style: theme.titleMedium),
+          Text('Bạn đã làm theo công thức nào?', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           for (final recipe in _recipes)
             RadioListTile<Recipe>(
@@ -82,14 +82,14 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
             ),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
-            label: _isVerifying ? 'Verifying…' : 'Verify',
+            label: _isVerifying ? 'Đang xác nhận…' : 'Xác nhận',
             isLoading: _isVerifying,
             onPressed: (_hasPhoto && _expectedRecipe != null && !_isVerifying) ? _verify : null,
           ),
           if (_matched != null) ...[
             const SizedBox(height: AppSpacing.lg),
             AppBadge(
-              label: _matched! ? 'Looks like a match!' : "Doesn't quite match",
+              label: _matched! ? 'Có vẻ khớp!' : 'Chưa khớp lắm',
               variant: _matched! ? AppBadgeVariant.primary : AppBadgeVariant.destructive,
               icon: _matched! ? Icons.check_circle_outline : Icons.error_outline,
             ),

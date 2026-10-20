@@ -2,6 +2,30 @@ import 'comment.dart';
 
 enum RecipeDifficulty { easy, medium, hard }
 
+/// Vietnamese display label for [RecipeDifficulty] — the enum values
+/// themselves stay in English since they're used for API/logic comparisons.
+extension RecipeDifficultyLabel on RecipeDifficulty {
+  String get label {
+    switch (this) {
+      case RecipeDifficulty.easy:
+        return 'Dễ';
+      case RecipeDifficulty.medium:
+        return 'Trung bình';
+      case RecipeDifficulty.hard:
+        return 'Khó';
+    }
+  }
+}
+
+/// Backend sends the enum name uppercase (`EASY`/`MEDIUM`/`HARD`), unlike the
+/// mock data's lowercase `RecipeDifficulty.name`.
+RecipeDifficulty recipeDifficultyFromApi(String? value) {
+  return RecipeDifficulty.values.firstWhere(
+    (d) => d.name.toUpperCase() == value,
+    orElse: () => RecipeDifficulty.easy,
+  );
+}
+
 /// Links to a Product (by id) so the UI can offer "Add to Cart" per
 /// ingredient — kept as a bare class (no JSON of its own) since it is never
 /// fetched/paginated independently of its parent [Recipe].
@@ -26,18 +50,23 @@ class RecipeIngredient {
 }
 
 class RecipeStep {
-  const RecipeStep({required this.stepNumber, required this.instruction, this.imageUrl, this.videoUrl});
+  const RecipeStep({required this.stepNumber, required this.instruction, this.imageUrls = const [], this.videoUrl});
 
   final int stepNumber;
   final String instruction;
-  final String? imageUrl;
+  final List<String> imageUrls;
   final String? videoUrl;
+
+  /// Convenience for widgets that only show one image (e.g. a list preview).
+  String? get imageUrl => imageUrls.isNotEmpty ? imageUrls.first : null;
 
   factory RecipeStep.fromJson(Map<String, dynamic> json) {
     return RecipeStep(
       stepNumber: (json['stepNumber'] as num).toInt(),
       instruction: json['instruction'] as String,
-      imageUrl: json['imageUrl'] as String?,
+      imageUrls: json['imageUrls'] != null
+          ? (json['imageUrls'] as List).map((e) => e as String).toList()
+          : [if (json['imageUrl'] != null) json['imageUrl'] as String],
       videoUrl: json['videoUrl'] as String?,
     );
   }
@@ -45,7 +74,7 @@ class RecipeStep {
   Map<String, dynamic> toJson() => {
     'stepNumber': stepNumber,
     'instruction': instruction,
-    'imageUrl': imageUrl,
+    'imageUrls': imageUrls,
     'videoUrl': videoUrl,
   };
 }
@@ -62,6 +91,8 @@ class Recipe {
     required this.prepTimeMinutes,
     required this.bakeTimeMinutes,
     this.thumbnailUrl,
+    this.imageUrls = const [],
+    this.videoUrl,
     this.category = '',
     this.bakerStaffId = '',
     this.bakerStaffName = '',
@@ -81,6 +112,11 @@ class Recipe {
   final int prepTimeMinutes;
   final int bakeTimeMinutes;
   final String? thumbnailUrl;
+
+  /// Full image gallery (search's `imageUrls`) — [thumbnailUrl] is just its
+  /// first entry, kept separate since list cards only ever show one image.
+  final List<String> imageUrls;
+  final String? videoUrl;
   final String category;
   final String bakerStaffId;
   final String bakerStaffName;
@@ -101,6 +137,8 @@ class Recipe {
       prepTimeMinutes: prepTimeMinutes,
       bakeTimeMinutes: bakeTimeMinutes,
       thumbnailUrl: thumbnailUrl,
+      imageUrls: imageUrls,
+      videoUrl: videoUrl,
       category: category,
       bakerStaffId: bakerStaffId,
       bakerStaffName: bakerStaffName,

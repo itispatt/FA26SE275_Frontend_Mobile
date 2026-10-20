@@ -10,6 +10,8 @@ ProductUnit _unitFromJson(Map<String, dynamic> json) {
     name: json['unitName'] as String? ?? '',
     price: (json['sellingPrice'] as num?)?.toDouble() ?? 0,
     isDefault: json['base'] as bool? ?? false,
+    isSale: json['sale'] as bool? ?? false,
+    weightGram: (json['weightGram'] as num?)?.toDouble(),
   );
 }
 
@@ -26,6 +28,8 @@ class ProductModel {
     this.brand = '',
     this.storageGuide,
     this.units = const [],
+    this.discountPercent = 0,
+    this.minStock = 0,
   });
 
   final String id;
@@ -39,6 +43,8 @@ class ProductModel {
   final String brand;
   final String? storageGuide;
   final List<ProductUnit> units;
+  final double discountPercent;
+  final int minStock;
 
   /// Backend `ProductResponse` has no top-level `price` — it only exists per
   /// unit — so [price] is derived here as the base unit's `sellingPrice`
@@ -58,6 +64,8 @@ class ProductModel {
       brand: json['brand'] as String? ?? '',
       storageGuide: json['storageGuide'] as String?,
       units: units,
+      discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
+      minStock: (json['minStock'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -71,6 +79,8 @@ class ProductModel {
     'brand': brand,
     'storageGuide': storageGuide,
     'units': units.map((e) => e.toJson()).toList(),
+    'discountPercent': discountPercent,
+    'minStock': minStock,
   };
 
   factory ProductModel.fromEntity(Product product) {
@@ -86,6 +96,8 @@ class ProductModel {
       brand: product.brand,
       storageGuide: product.storageGuide,
       units: product.units,
+      discountPercent: product.discountPercent,
+      minStock: product.minStock,
     );
   }
 
@@ -102,6 +114,8 @@ class ProductModel {
       brand: brand,
       storageGuide: storageGuide,
       units: units,
+      discountPercent: discountPercent,
+      minStock: minStock,
     );
   }
 }

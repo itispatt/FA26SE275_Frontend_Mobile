@@ -48,7 +48,10 @@ class ApiConstants {
 
   static const hobbies = '/api/v1/hobbies';
 
-  static const recipes = '/recipes';
+  /// Real backend path — see `BE`'s `RecipeController`.
+  static const recipes = '/api/v1/recipes';
+  static const recipeSearch = '$recipes/search';
+
   static const bakerStaffProfiles = '/baker-staff';
   static const recipeBookmarks = '/recipes/bookmarks';
 

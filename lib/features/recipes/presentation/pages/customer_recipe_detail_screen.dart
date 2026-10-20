@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
+import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
@@ -62,7 +64,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     final product = await _productService.getById(productId);
     if (!mounted) return;
     CartScope.of(context).addProduct(product);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product.name} added to cart')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
   @override
@@ -83,14 +85,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 if (!mounted) return;
                 setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
               },
-              tooltip: 'Bookmark',
+              tooltip: 'Lưu',
             ),
           ],
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Ingredients'),
-              Tab(text: 'Instructions'),
-              Tab(text: 'Reviews'),
+              Tab(text: 'Nguyên liệu'),
+              Tab(text: 'Hướng dẫn'),
+              Tab(text: 'Đánh giá'),
             ],
           ),
         ),
@@ -116,7 +118,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                     myRating: _myRating,
                     onRatingChanged: (value) => setState(() => _myRating = value),
                     onSubmit: () {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Review posted (mock)')));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá (giả lập)')));
                       _comment.clear();
                       setState(() => _myRating = 0);
                     },
@@ -142,20 +144,24 @@ class _RecipeSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (recipe.imageUrls.isNotEmpty || recipe.videoUrl != null) ...[
+          _RecipeGallery(recipe: recipe),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         Text(recipe.description, style: textTheme.bodyMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.xs,
           runSpacing: AppSpacing.xs,
           children: [
-            AppBadge(label: recipe.difficulty.name, variant: AppBadgeVariant.outline),
-            AppBadge(label: 'Prep ${recipe.prepTimeMinutes}m', variant: AppBadgeVariant.secondary, icon: Icons.schedule),
+            AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
+            AppBadge(label: 'Chuẩn bị ${recipe.prepTimeMinutes} phút', variant: AppBadgeVariant.secondary, icon: Icons.schedule),
             AppBadge(
-              label: 'Bake ${recipe.bakeTimeMinutes}m',
+              label: 'Nướng ${recipe.bakeTimeMinutes} phút',
               variant: AppBadgeVariant.secondary,
               icon: Icons.local_fire_department_outlined,
             ),
-            AppBadge(label: '${recipe.servings} servings', variant: AppBadgeVariant.secondary, icon: Icons.people_outline),
+            AppBadge(label: '${recipe.servings} phần ăn', variant: AppBadgeVariant.secondary, icon: Icons.people_outline),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -165,7 +171,7 @@ class _RecipeSummary extends StatelessWidget {
             children: [
               const CircleAvatar(radius: 16, backgroundColor: AppColors.muted, child: Icon(Icons.person, size: 18)),
               const SizedBox(width: AppSpacing.sm),
-              Text('By ${recipe.bakerStaffName}', style: textTheme.bodyMedium),
+              Text('Bởi ${recipe.bakerStaffName}', style: textTheme.bodyMedium),
               const Spacer(),
               RatingBar(value: recipe.rating.average),
               const SizedBox(width: 4),
@@ -174,6 +180,39 @@ class _RecipeSummary extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Shows the recipe's `videoUrl` as a real inline player (YouTube-style
+/// controls via Chewie) when present, otherwise falls back to a plain image
+/// carousel over the full `imageUrls` gallery.
+class _RecipeGallery extends StatelessWidget {
+  const _RecipeGallery({required this.recipe});
+
+  final Recipe recipe;
+
+  @override
+  Widget build(BuildContext context) {
+    if (recipe.videoUrl != null) {
+      return RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl);
+    }
+    return SizedBox(
+      height: 180,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: PageView.builder(
+          itemCount: recipe.imageUrls.length,
+          itemBuilder: (context, index) => Image.network(
+            recipe.imageUrls[index],
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(
+              color: AppColors.muted,
+              child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -201,7 +240,7 @@ class _IngredientsTab extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('Servings', style: theme.titleMedium),
+            Text('Số phần ăn', style: theme.titleMedium),
             const Spacer(),
             IconButton(
               icon: const Icon(Icons.remove_circle_outline),
@@ -229,14 +268,14 @@ class _IngredientsTab extends StatelessWidget {
                   TextButton.icon(
                     onPressed: () => onAddToCart(ingredient.productId!),
                     icon: const Icon(Icons.add_shopping_cart_outlined, size: 16),
-                    label: const Text('Add'),
+                    label: const Text('Thêm'),
                   ),
               ],
             ),
           ),
         if (recipe.tools.isNotEmpty) ...[
           const Divider(height: AppSpacing.lg),
-          Text('Tools', style: theme.titleMedium),
+          Text('Dụng cụ', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,
@@ -312,7 +351,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
               children: [
                 Text(recipe.rating.average.toStringAsFixed(1), style: theme.headlineMedium),
                 RatingBar(value: recipe.rating.average, size: 16),
-                Text('${rated.length} reviews', style: theme.bodySmall),
+                Text('${rated.length} đánh giá', style: theme.bodySmall),
               ],
             ),
             const SizedBox(width: AppSpacing.lg),
@@ -344,15 +383,15 @@ class _ReviewsTabState extends State<_ReviewsTab> {
           ],
         ),
         const Divider(height: AppSpacing.lg),
-        Text('Write a review', style: theme.titleMedium),
+        Text('Viết đánh giá', style: theme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         RatingBar(value: widget.myRating.toDouble(), size: 28, onChanged: widget.onRatingChanged),
         const SizedBox(height: AppSpacing.sm),
-        AppInput(controller: widget.commentController, label: 'Add a comment', maxLines: 3),
+        AppInput(controller: widget.commentController, label: 'Thêm bình luận', maxLines: 3),
         const SizedBox(height: AppSpacing.sm),
-        AppButton(label: 'Post review', onPressed: widget.onSubmit),
+        AppButton(label: 'Đăng đánh giá', onPressed: widget.onSubmit),
         const SizedBox(height: AppSpacing.lg),
-        Text('Comments (${recipe.comments.length})', style: theme.titleMedium),
+        Text('Bình luận (${recipe.comments.length})', style: theme.titleMedium),
         for (final comment in recipe.comments)
           _CommentTile(
             comment: comment,
@@ -361,7 +400,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
             replyingToId: _replyingToId,
             reply: _reply,
             onPostReply: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reply posted (mock)')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng phản hồi (giả lập)')));
               setState(() {
                 _replyingToId = null;
                 _reply.clear();
@@ -425,14 +464,14 @@ class _CommentTile extends StatelessWidget {
                 TextButton(
                   onPressed: () => onReplyTap(comment.id),
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
-                  child: const Text('Reply', style: TextStyle(fontSize: 12)),
+                  child: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
                 ),
                 if (replyingToId == comment.id) ...[
-                  TextField(controller: reply, decoration: const InputDecoration(hintText: 'Write a reply...'), maxLines: 2),
+                  TextField(controller: reply, decoration: const InputDecoration(hintText: 'Viết phản hồi...'), maxLines: 2),
                   const SizedBox(height: AppSpacing.xs),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: AppButton(label: 'Send', size: AppButtonSize.sm, onPressed: onPostReply),
+                    child: AppButton(label: 'Gửi', size: AppButtonSize.sm, onPressed: onPostReply),
                   ),
                 ],
               ],

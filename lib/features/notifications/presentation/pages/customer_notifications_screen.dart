@@ -90,9 +90,9 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Notifications ($_unreadCount)'),
+        title: Text('Thông báo ($_unreadCount)'),
         actions: [
-          TextButton(onPressed: _unreadCount == 0 ? null : _markAllRead, child: const Text('Mark all read')),
+          TextButton(onPressed: _unreadCount == 0 ? null : _markAllRead, child: const Text('Đánh dấu đã đọc tất cả')),
         ],
       ),
       body: _notifications.isEmpty
@@ -102,7 +102,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
                 children: [
                   const Icon(Icons.notifications_none, size: 40, color: AppColors.mutedForeground),
                   const SizedBox(height: AppSpacing.md),
-                  Text('No notifications', style: theme.bodyMedium),
+                  Text('Không có thông báo', style: theme.bodyMedium),
                 ],
               ),
             )

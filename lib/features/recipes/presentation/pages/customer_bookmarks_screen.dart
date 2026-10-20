@@ -49,7 +49,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Saved recipes (${_bookmarked.length})')),
+      appBar: AppBar(title: Text('Công thức đã lưu (${_bookmarked.length})')),
       body: _bookmarked.isEmpty
           ? Center(
               child: Column(
@@ -57,7 +57,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
                 children: [
                   const Icon(Icons.bookmark_border, size: 40, color: AppColors.mutedForeground),
                   const SizedBox(height: AppSpacing.md),
-                  Text('No saved recipes yet', style: theme.bodyMedium),
+                  Text('Chưa có công thức đã lưu', style: theme.bodyMedium),
                 ],
               ),
             )

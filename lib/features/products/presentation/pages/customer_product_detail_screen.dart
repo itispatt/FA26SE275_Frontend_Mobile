@@ -33,7 +33,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   void _addToCart() {
     final product = widget.product;
     CartScope.of(context).addProduct(product, quantity: _quantity, unit: _selectedUnit);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product.name} added to cart')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
   @override
@@ -72,12 +72,12 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
           Text('${_unitPrice.toStringAsFixed(0)}₫', style: theme.titleLarge?.copyWith(color: AppColors.primary)),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            product.inStock ? 'In stock (${product.stock} left)' : 'Out of stock',
+            product.inStock ? 'Còn hàng (còn ${product.stock})' : 'Hết hàng',
             style: theme.bodyMedium?.copyWith(color: product.inStock ? AppColors.accent : AppColors.destructive),
           ),
           if (product.units.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('Select unit', style: theme.labelLarge),
+            Text('Chọn đơn vị', style: theme.labelLarge),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,
@@ -93,7 +93,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Text('Quantity', style: theme.labelLarge),
+          Text('Số lượng', style: theme.labelLarge),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
@@ -107,17 +107,17 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
           ),
           if (product.stock > 0 && _quantity >= product.stock) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('Max available stock reached.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+            Text('Đã đạt số lượng tồn kho tối đa.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
           ],
           const Divider(height: AppSpacing.lg),
           if (product.description.isNotEmpty) ...[
-            Text('Description', style: theme.titleMedium),
+            Text('Mô tả', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(product.description, style: theme.bodyMedium),
             const SizedBox(height: AppSpacing.md),
           ],
           if (product.storageGuide != null) ...[
-            Text('Storage guide', style: theme.titleMedium),
+            Text('Hướng dẫn bảo quản', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(product.storageGuide!, style: theme.bodyMedium),
           ],
@@ -132,7 +132,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
             children: [
               Row(
                 children: [
-                  Text('Total:', style: theme.bodyMedium),
+                  Text('Tổng cộng:', style: theme.bodyMedium),
                   const Spacer(),
                   Text(
                     '${total.toStringAsFixed(0)}₫',
@@ -145,7 +145,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                 children: [
                   Expanded(
                     child: AppButton(
-                      label: 'Add to cart',
+                      label: 'Thêm vào giỏ hàng',
                       variant: AppButtonVariant.outline,
                       icon: const Icon(Icons.add_shopping_cart_outlined, size: 18),
                       onPressed: product.inStock ? _addToCart : null,
@@ -154,7 +154,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: AppButton(
-                      label: 'Buy now',
+                      label: 'Mua ngay',
                       icon: const Icon(Icons.flash_on, size: 18),
                       onPressed: product.inStock
                           ? () {

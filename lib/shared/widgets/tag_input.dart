@@ -63,7 +63,7 @@ class _TagInputState extends State<TagInput> {
             child: TextField(
               controller: _controller,
               decoration: InputDecoration(
-                hintText: widget.hintText ?? 'Add ingredient',
+                hintText: widget.hintText ?? 'Thêm nguyên liệu',
                 border: InputBorder.none,
                 isDense: true,
               ),

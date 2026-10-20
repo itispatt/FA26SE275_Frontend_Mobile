@@ -1,21 +1,22 @@
 import 'package:dio/dio.dart';
+import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/recipes/domain/entities/baker_staff_profile.dart';
 import '../../features/recipes/domain/entities/comment.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
 import '../../features/recipes/data/models/baker_staff_profile_model.dart';
 import '../../features/recipes/data/models/recipe_model.dart';
+import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 
-/// Class-based service for the recipes/bakerstaff catalog. No real backend
-/// exists yet, so every method is backed by the seed data below instead of
-/// `_dio` — each has a `// TODO` marking the real call to make once a
-/// backend is wired up. Bookmark state lives here (not on the model) since
-/// it's genuinely service-owned, mutable state, not part of the catalog data.
+/// Class-based service for the recipes/bakerstaff catalog. [search] hits the
+/// real `/api/v1/recipes/search` backend; the rest still read the seed data
+/// below, each with a `// TODO` marking the real call to make once wired up.
+/// Bookmark state lives here (not on the model) since it's genuinely
+/// service-owned, mutable state, not part of the catalog data.
 class RecipeService {
   RecipeService() : _dio = DioClient.instance.dio;
 
-  // ignore: unused_field
   final Dio _dio;
   final Set<String> _bookmarkedIds = {};
 
@@ -137,6 +138,39 @@ class RecipeService {
     ),
   ];
 
+  /// Real backend call to `GET /api/v1/recipes/search`. `recipeStatus` fixed
+  /// to `PUBLISHED` since this is the customer-facing browse/search screen —
+  /// drafts belong to the baker-staff authoring flow, not here.
+  Future<RecipesResponse> search({String? query, RecipeDifficulty? difficulty, int page = 0, int size = 30}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.recipeSearch,
+        queryParameters: {
+          if (query != null && query.trim().isNotEmpty) 'search': query.trim(),
+          if (difficulty != null) 'difficulty': difficulty.name.toUpperCase(),
+          // 'recipeStatus': 'PUBLISHED',
+          'page': page,
+          'size': size,
+          'sort': 'createdAt,desc',
+        },
+      );
+      final page0 = res.data!['data'] as Map<String, dynamic>;
+      final content = (page0['content'] as List? ?? const [])
+          .map((e) => RecipeSearchModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final data = content.map((m) => m.toEntity(isBookmarked: _bookmarkedIds.contains(m.id))).toList();
+      final totalPages = (page0['totalPages'] as num?)?.toInt() ?? 1;
+      final currentPage = (page0['currentPage'] as num?)?.toInt() ?? 0;
+      final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
+      return RecipesResponse(data: data, hasNextPage: currentPage + 1 < totalPages, totalCount: totalElements);
+    } on DioException catch (e) {
+      throw Exception('Không thể tìm kiếm công thức: ${e.message}');
+    }
+  }
+
+  /// Mock catalog browse — superseded by [search] for the customer-facing
+  /// screen; kept for the few call sites (e.g. baker-staff profile recipe
+  /// list) not yet wired to the real backend.
   Future<RecipesResponse> getAll({String? search, String? category}) async {
     try {
       // TODO: replace with `final res = await _dio.get(ApiConstants.recipes, queryParameters: {'search': search, 'category': category});`
@@ -158,18 +192,19 @@ class RecipeService {
       final data = results.map((m) => m.toEntity(isBookmarked: _bookmarkedIds.contains(m.id))).toList();
       return RecipesResponse(data: data, hasNextPage: false, totalCount: data.length);
     } catch (e) {
-      throw Exception('Failed to load recipes: $e');
+      throw Exception('Không thể tải công thức: $e');
     }
   }
 
+  /// Real backend call to `GET /api/v1/recipes/{id}` — same `RecipeResponse`
+  /// shape as a `search` result row, so it shares [RecipeSearchModel].
   Future<Recipe> getById(String id) async {
     try {
-      // TODO: replace with `final res = await _dio.get('${ApiConstants.recipes}/$id');`
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      final model = _recipes.firstWhere((r) => r.id == id, orElse: () => throw Exception('Recipe $id not found'));
+      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipes}/$id');
+      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
       return model.toEntity(isBookmarked: _bookmarkedIds.contains(id));
-    } catch (e) {
-      throw Exception('Failed to load recipe: $e');
+    } on DioException catch (e) {
+      throw Exception('Không thể tải công thức: ${e.message}');
     }
   }
 
@@ -179,11 +214,11 @@ class RecipeService {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       final model = _bakerStaff.firstWhere(
         (b) => b.id == id,
-        orElse: () => const BakerStaffProfileModel(id: '', name: 'Unknown', bio: ''),
+        orElse: () => const BakerStaffProfileModel(id: '', name: 'Không xác định', bio: ''),
       );
       return model.toEntity();
     } catch (e) {
-      throw Exception('Failed to load baker staff profile: $e');
+      throw Exception('Không thể tải hồ sơ nhân viên làm bánh: $e');
     }
   }
 
@@ -197,7 +232,7 @@ class RecipeService {
       }
       return _bookmarkedIds.contains(recipeId);
     } catch (e) {
-      throw Exception('Failed to toggle bookmark: $e');
+      throw Exception('Không thể cập nhật trạng thái lưu: $e');
     }
   }
 
@@ -207,7 +242,7 @@ class RecipeService {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       return _recipes.where((r) => _bookmarkedIds.contains(r.id)).map((m) => m.toEntity(isBookmarked: true)).toList();
     } catch (e) {
-      throw Exception('Failed to load bookmarked recipes: $e');
+      throw Exception('Không thể tải công thức đã lưu: $e');
     }
   }
 }

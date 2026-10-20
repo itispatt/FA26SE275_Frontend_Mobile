@@ -9,6 +9,8 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/language_switcher.dart';
+import '../../../../shared/widgets/cart_icon_button.dart';
+import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../data/models/update_profile_dto.dart';
@@ -78,7 +80,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       _profile = updated;
       _isEditing = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved (mock)')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ (giả lập)')));
   }
 
   void _cancelEdit() {
@@ -118,8 +120,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile'),
+        title: const Text('Hồ sơ'),
         actions: [
+          const BookmarkIconButton(),
+          const CartIconButton(),
           IconButton(
             icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
             onPressed: () => setState(() {
@@ -149,34 +153,34 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           Text(user?.name ?? '', style: theme.titleLarge, textAlign: TextAlign.center),
           Text(user?.email ?? '', style: theme.bodySmall, textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.lg),
-          Text('Basic info', style: theme.titleMedium),
+          Text('Thông tin cơ bản', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: _isEditing
                   ? [
-                      AppInput(controller: _phone, label: 'Phone', keyboardType: TextInputType.phone),
+                      AppInput(controller: _phone, label: 'Số điện thoại', keyboardType: TextInputType.phone),
                       const SizedBox(height: AppSpacing.sm),
-                      AppInput(controller: _address, label: 'Address', maxLines: 2),
+                      AppInput(controller: _address, label: 'Địa chỉ', maxLines: 2),
                     ]
                   : [
-                      _ReadOnlyField(icon: Icons.phone_outlined, label: 'Phone', value: _profile.phone),
+                      _ReadOnlyField(icon: Icons.phone_outlined, label: 'Số điện thoại', value: _profile.phone),
                       const Divider(),
-                      _ReadOnlyField(icon: Icons.location_on_outlined, label: 'Address', value: _profile.address),
+                      _ReadOnlyField(icon: Icons.location_on_outlined, label: 'Địa chỉ', value: _profile.address),
                     ],
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Baking skill level', style: theme.titleMedium),
+          Text('Trình độ làm bánh', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             child: _isEditing
                 ? SegmentedButton<SkillLevel>(
                     segments: const [
-                      ButtonSegment(value: SkillLevel.beginner, label: Text('Beginner')),
-                      ButtonSegment(value: SkillLevel.intermediate, label: Text('Intermediate')),
-                      ButtonSegment(value: SkillLevel.advanced, label: Text('Advanced')),
+                      ButtonSegment(value: SkillLevel.beginner, label: Text('Mới bắt đầu')),
+                      ButtonSegment(value: SkillLevel.intermediate, label: Text('Trung bình')),
+                      ButtonSegment(value: SkillLevel.advanced, label: Text('Nâng cao')),
                     ],
                     selected: {_skillLevel},
                     onSelectionChanged: (value) => setState(() => _skillLevel = value.first),
@@ -190,7 +194,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Hobbies', style: theme.titleMedium),
+          Text('Sở thích', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             child: Column(
@@ -209,7 +213,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 ),
                 if (_isEditing) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  Text('Add a hobby:', style: theme.bodySmall),
+                  Text('Thêm sở thích:', style: theme.bodySmall),
                   const SizedBox(height: AppSpacing.xs),
                   Wrap(
                     spacing: AppSpacing.xs,
@@ -229,7 +233,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Account', style: theme.titleMedium),
+          Text('Tài khoản', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             padding: EdgeInsets.zero,
@@ -237,35 +241,35 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.receipt_long_outlined),
-                  title: const Text('My orders'),
+                  title: const Text('Đơn hàng của tôi'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(RoutePaths.customerOrderHistory),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.bookmark_border),
-                  title: const Text('Saved recipes'),
+                  title: const Text('Công thức đã lưu'),
                   trailing: Text('$_bookmarkedCount'),
                   onTap: () => context.push(RoutePaths.customerBookmarks),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.notifications_outlined),
-                  title: const Text('Notifications'),
+                  title: const Text('Thông báo'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(RoutePaths.customerNotifications),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.request_quote_outlined),
-                  title: const Text('Request a quote'),
+                  title: const Text('Yêu cầu báo giá'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(RoutePaths.customerRequestQuote),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
-                  title: const Text('Settings'),
+                  title: const Text('Cài đặt'),
                   trailing: const LanguageSwitcher(),
                 ),
               ],
@@ -275,9 +279,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           if (_isEditing)
             Row(
               children: [
-                Expanded(child: AppButton(label: 'Cancel', variant: AppButtonVariant.outline, onPressed: _cancelEdit)),
+                Expanded(child: AppButton(label: 'Hủy', variant: AppButtonVariant.outline, onPressed: _cancelEdit)),
                 const SizedBox(width: AppSpacing.sm),
-                Expanded(child: AppButton(label: 'Save changes', onPressed: _save)),
+                Expanded(child: AppButton(label: 'Lưu thay đổi', onPressed: _save)),
               ],
             )
           else
@@ -298,11 +302,11 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   String _skillLevelLabel(SkillLevel level) {
     switch (level) {
       case SkillLevel.beginner:
-        return 'Beginner';
+        return 'Mới bắt đầu';
       case SkillLevel.intermediate:
-        return 'Intermediate';
+        return 'Trung bình';
       case SkillLevel.advanced:
-        return 'Advanced';
+        return 'Nâng cao';
     }
   }
 }

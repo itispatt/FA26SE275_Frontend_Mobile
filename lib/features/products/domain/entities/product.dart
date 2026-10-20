@@ -14,12 +14,21 @@ class ProductCategoryOption {
 /// sack"), each with its own price — never fetched independently of its
 /// parent product, so it stays a bare class here rather than a separate DTO.
 class ProductUnit {
-  const ProductUnit({required this.id, required this.name, required this.price, this.isDefault = false});
+  const ProductUnit({
+    required this.id,
+    required this.name,
+    required this.price,
+    this.isDefault = false,
+    this.isSale = false,
+    this.weightGram,
+  });
 
   final String id;
   final String name;
   final double price;
   final bool isDefault;
+  final bool isSale;
+  final double? weightGram;
 
   factory ProductUnit.fromJson(Map<String, dynamic> json) {
     return ProductUnit(
@@ -27,10 +36,19 @@ class ProductUnit {
       name: json['name'] as String,
       price: (json['price'] as num).toDouble(),
       isDefault: json['isDefault'] as bool? ?? false,
+      isSale: json['isSale'] as bool? ?? false,
+      weightGram: (json['weightGram'] as num?)?.toDouble(),
     );
   }
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'price': price, 'isDefault': isDefault};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'price': price,
+    'isDefault': isDefault,
+    'isSale': isSale,
+    'weightGram': weightGram,
+  };
 }
 
 class Product {
@@ -46,6 +64,8 @@ class Product {
     this.brand = '',
     this.storageGuide,
     this.units = const [],
+    this.discountPercent = 0,
+    this.minStock = 0,
   });
 
   final String id;
@@ -59,6 +79,19 @@ class Product {
   final String brand;
   final String? storageGuide;
   final List<ProductUnit> units;
+  final double discountPercent;
+  final int minStock;
 
   bool get inStock => stock > 0;
+
+  /// The unit shown on the product card / used by default at checkout:
+  /// the one flagged both `base` and `sale` on the backend, falling back to
+  /// the plain base unit, then the first unit.
+  ProductUnit? get defaultUnit {
+    if (units.isEmpty) return null;
+    for (final unit in units) {
+      if (unit.isDefault && unit.isSale) return unit;
+    }
+    return units.firstWhere((u) => u.isDefault, orElse: () => units.first);
+  }
 }

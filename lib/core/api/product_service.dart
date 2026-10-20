@@ -50,7 +50,7 @@ class ProductService {
       }
       return ProductsResponse(data: results, hasNextPage: false, totalCount: results.length);
     } catch (e) {
-      throw Exception('Failed to load products: $e');
+      throw Exception('Không thể tải sản phẩm: $e');
     }
   }
 
@@ -65,7 +65,7 @@ class ProductService {
       ).name;
       return ProductModel.fromJson(data, categoryName: categoryName.isEmpty ? null : categoryName).toEntity();
     } catch (e) {
-      throw Exception('Failed to load product: $e');
+      throw Exception('Không thể tải sản phẩm: $e');
     }
   }
 
@@ -82,7 +82,7 @@ class ProductService {
           )
           .toList();
     } catch (e) {
-      throw Exception('Failed to load product categories: $e');
+      throw Exception('Không thể tải danh mục sản phẩm: $e');
     }
   }
 }

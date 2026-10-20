@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/cart_icon_button.dart';
+import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
 
@@ -16,10 +20,11 @@ class CustomerRecipesScreen extends StatefulWidget {
 class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
   final _recipeService = RecipeService();
   final _search = TextEditingController();
-  String? _categoryFilter;
+  Timer? _debounce;
   RecipeDifficulty? _difficultyFilter;
   List<Recipe> _recipes = [];
   bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -29,30 +34,40 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final response = await _recipeService.getAll();
-    if (!mounted) return;
     setState(() {
-      _recipes = response.data;
-      _isLoading = false;
+      _isLoading = true;
+      _error = null;
     });
+    try {
+      final response = await _recipeService.search(query: _search.text, difficulty: _difficultyFilter);
+      if (!mounted) return;
+      setState(() {
+        _recipes = response.data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Không thể tải công thức. Kéo để thử lại.';
+        _isLoading = false;
+      });
+    }
   }
 
-  List<Recipe> get _filtered {
-    final query = _search.text.trim().toLowerCase();
-    return _recipes.where((recipe) {
-      final matchesQuery =
-          query.isEmpty ||
-          recipe.title.toLowerCase().contains(query) ||
-          recipe.ingredients.any((i) => i.name.toLowerCase().contains(query));
-      final matchesCategory = _categoryFilter == null || recipe.category == _categoryFilter;
-      final matchesDifficulty = _difficultyFilter == null || recipe.difficulty == _difficultyFilter;
-      return matchesQuery && matchesCategory && matchesDifficulty;
-    }).toList();
+  void _onSearchChanged() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _load);
+  }
+
+  void _setDifficultyFilter(RecipeDifficulty? difficulty) {
+    setState(() => _difficultyFilter = difficulty);
+    _load();
   }
 
   Future<void> _toggleBookmark(Recipe recipe) async {
@@ -67,22 +82,16 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    final categories = _recipes.map((r) => r.category).toSet().toList();
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Recipes')),
+      appBar: AppBar(title: const Text('Công thức'), actions: const [BookmarkIconButton(), CartIconButton()]),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.base),
             child: TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Search by name or ingredient', prefixIcon: Icon(Icons.search)),
-              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(hintText: 'Tìm công thức theo tên', prefixIcon: Icon(Icons.search)),
+              onChanged: (_) => _onSearchChanged(),
             ),
           ),
           SizedBox(
@@ -91,44 +100,66 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
               children: [
-                for (final category in categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: FilterChip(
-                      label: Text(category),
-                      selected: _categoryFilter == category,
-                      onSelected: (selected) => setState(() => _categoryFilter = selected ? category : null),
-                    ),
-                  ),
                 for (final difficulty in RecipeDifficulty.values)
                   Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.xs),
                     child: FilterChip(
-                      label: Text(difficulty.name),
+                      label: Text(difficulty.label),
                       selected: _difficultyFilter == difficulty,
-                      onSelected: (selected) => setState(() => _difficultyFilter = selected ? difficulty : null),
+                      onSelected: (selected) => _setDifficultyFilter(selected ? difficulty : null),
                     ),
                   ),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.all(AppSpacing.base),
-              itemCount: _filtered.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, index) {
-                final recipe = _filtered[index];
-                return RecipeCard(
-                  recipe: recipe,
-                  onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe),
-                  onBookmarkTap: () => _toggleBookmark(recipe),
-                );
-              },
-            ),
-          ),
+          Expanded(child: _buildBody()),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          children: [
+            SizedBox(
+              height: 300,
+              child: Center(child: Text(_error!, textAlign: TextAlign.center)),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_recipes.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          children: const [
+            SizedBox(height: 300, child: Center(child: Text('Không tìm thấy công thức nào'))),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(AppSpacing.base),
+        itemCount: _recipes.length,
+        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+        itemBuilder: (context, index) {
+          final recipe = _recipes[index];
+          return RecipeCard(
+            recipe: recipe,
+            onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe),
+            onBookmarkTap: () => _toggleBookmark(recipe),
+          );
+        },
       ),
     );
   }

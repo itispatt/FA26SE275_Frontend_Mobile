@@ -127,7 +127,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
     final itemsWithUnit = cart.items.where((item) => item.unit != null).toList();
     if (itemsWithUnit.length != cart.items.length) {
-      setState(() => _rateError = 'Some cart items are missing a unit — remove and re-add them.');
+      setState(() => _rateError = 'Một số sản phẩm trong giỏ hàng thiếu đơn vị tính — hãy xóa và thêm lại.');
       return;
     }
 
@@ -152,7 +152,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _rateError = 'Failed to load shipping rates: $e';
+        _rateError = 'Không thể tải phí vận chuyển: $e';
         _isLoadingRates = false;
       });
     }
@@ -170,7 +170,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
   Future<void> _confirm() async {
     if (_recipientName.text.trim().isEmpty || _recipientPhone.text.trim().isEmpty || _addressDetail.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill in recipient name, phone, and address detail.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên người nhận, số điện thoại và địa chỉ chi tiết.')));
       return;
     }
     final cart = CartScope.of(context).cart;
@@ -200,7 +200,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       context.go(RoutePaths.customerOrderHistory);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to place order: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đặt hàng không thành công: $e')));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -213,11 +213,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     final total = cart.subtotal + (_rate?.totalFee ?? 0);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Checkout')),
+      appBar: AppBar(title: const Text('Thanh toán')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
-          Text('Order summary', style: theme.titleMedium),
+          Text('Tóm tắt đơn hàng', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             child: Column(
@@ -236,21 +236,21 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                 const Divider(),
                 Row(
                   children: [
-                    const Text('Subtotal'),
+                    const Text('Tạm tính'),
                     const Spacer(),
                     Text('${cart.subtotal.toStringAsFixed(0)}₫'),
                   ],
                 ),
                 Row(
                   children: [
-                    const Text('Shipping'),
+                    const Text('Phí vận chuyển'),
                     const Spacer(),
                     Text(_rate == null ? '—' : '${_rate!.totalFee.toStringAsFixed(0)}₫'),
                   ],
                 ),
                 Row(
                   children: [
-                    const Text('Total'),
+                    const Text('Tổng cộng'),
                     const Spacer(),
                     Text('${total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
                   ],
@@ -259,58 +259,58 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Shipping details', style: theme.titleMedium),
+          Text('Thông tin giao hàng', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _recipientName, label: 'Recipient name', hintText: 'Full name'),
+          AppInput(controller: _recipientName, label: 'Tên người nhận', hintText: 'Họ và tên'),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _recipientPhone, label: 'Recipient phone', keyboardType: TextInputType.phone),
+          AppInput(controller: _recipientPhone, label: 'Số điện thoại người nhận', keyboardType: TextInputType.phone),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _city,
-            decoration: const InputDecoration(labelText: 'Province/City'),
+            decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
             items: [for (final c in _cities) DropdownMenuItem(value: c, child: Text(c.name))],
             onChanged: _onCitySelected,
           ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _district,
-            decoration: const InputDecoration(labelText: 'District'),
+            decoration: const InputDecoration(labelText: 'Quận/Huyện'),
             items: [for (final d in _districts) DropdownMenuItem(value: d, child: Text(d.name))],
             onChanged: _city == null ? null : _onDistrictSelected,
           ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _ward,
-            decoration: const InputDecoration(labelText: 'Ward'),
+            decoration: const InputDecoration(labelText: 'Phường/Xã'),
             items: [for (final w in _wards) DropdownMenuItem(value: w, child: Text(w.name))],
             onChanged: _district == null ? null : _onWardSelected,
           ),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _addressDetail, label: 'Address detail', hintText: 'Street, house number'),
+          AppInput(controller: _addressDetail, label: 'Địa chỉ chi tiết', hintText: 'Tên đường, số nhà'),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _note, label: 'Order note (optional)', hintText: 'Note for the delivery person', maxLines: 2),
+          AppInput(controller: _note, label: 'Ghi chú đơn hàng (không bắt buộc)', hintText: 'Ghi chú cho người giao hàng', maxLines: 2),
           const SizedBox(height: AppSpacing.lg),
-          Text('Payment method', style: theme.titleMedium),
+          Text('Phương thức thanh toán', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           for (final method in const ['COD', 'PAYOS'])
             RadioListTile<String>(
               value: method,
               groupValue: _paymentMethod,
-              title: Text(method == 'COD' ? 'Cash on delivery' : 'PayOS'),
+              title: Text(method == 'COD' ? 'Thanh toán khi nhận hàng' : 'PayOS'),
               onChanged: (value) => _onPaymentMethodChanged(value!),
               contentPadding: EdgeInsets.zero,
             ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Shipping method', style: theme.titleMedium),
+          Text('Phương thức vận chuyển', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           if (_ward == null)
-            Text('Select province, district, and ward to see shipping options.', style: theme.bodySmall)
+            Text('Chọn tỉnh/thành, quận/huyện và phường/xã để xem các phương thức vận chuyển.', style: theme.bodySmall)
           else if (_isLoadingRates)
             const Center(child: Padding(padding: EdgeInsets.all(AppSpacing.md), child: CircularProgressIndicator()))
           else if (_rateError != null)
             Text(_rateError!, style: theme.bodySmall?.copyWith(color: AppColors.destructive))
           else if (_rates.isEmpty)
-            Text('No shipping options available for this address.', style: theme.bodySmall)
+            Text('Không có phương thức vận chuyển nào cho địa chỉ này.', style: theme.bodySmall)
           else
             for (final rate in _rates)
               RadioListTile<ShippingRate>(
@@ -323,7 +323,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               ),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
-            label: _isSubmitting ? 'Placing order…' : 'Confirm order',
+            label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
             isLoading: _isSubmitting,
             onPressed: cart.items.isEmpty || !_canSubmit ? null : _confirm,
           ),

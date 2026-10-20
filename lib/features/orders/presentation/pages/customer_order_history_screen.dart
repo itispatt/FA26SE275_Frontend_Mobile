@@ -17,16 +17,16 @@ class CustomerOrderHistoryScreen extends StatelessWidget {
       length: 6,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('My orders'),
+          title: const Text('Đơn hàng của tôi'),
           bottom: const TabBar(
             isScrollable: true,
             tabs: [
-              Tab(text: 'All'),
-              Tab(text: 'Pending'),
-              Tab(text: 'Confirmed'),
-              Tab(text: 'Shipping'),
-              Tab(text: 'Delivered'),
-              Tab(text: 'Cancelled'),
+              Tab(text: 'Tất cả'),
+              Tab(text: 'Đang chờ xử lý'),
+              Tab(text: 'Đã xác nhận'),
+              Tab(text: 'Đang giao hàng'),
+              Tab(text: 'Đã giao hàng'),
+              Tab(text: 'Đã hủy'),
             ],
           ),
         ),
@@ -81,7 +81,7 @@ class _OrderListState extends State<_OrderList> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load orders: $e';
+        _error = 'Không thể tải danh sách đơn hàng: $e';
         _isLoading = false;
       });
     }
@@ -103,14 +103,14 @@ class _OrderListState extends State<_OrderList> {
             children: [
               Text(_error!, textAlign: TextAlign.center, style: theme.bodyMedium),
               const SizedBox(height: AppSpacing.md),
-              OutlinedButton(onPressed: _load, child: const Text('Retry')),
+              OutlinedButton(onPressed: _load, child: const Text('Thử lại')),
             ],
           ),
         ),
       );
     }
     if (_orders.isEmpty) {
-      return Center(child: Text('No orders here.', style: theme.bodyMedium));
+      return Center(child: Text('Chưa có đơn hàng nào ở đây.', style: theme.bodyMedium));
     }
 
     return ListView.separated(

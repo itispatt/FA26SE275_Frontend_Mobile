@@ -28,11 +28,30 @@ class StepCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(step.instruction, style: theme.bodyMedium),
-                if (step.imageUrl != null) ...[
+                if (step.imageUrls.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Image.network(step.imageUrl!, fit: BoxFit.cover),
+                  SizedBox(
+                    height: 100,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: step.imageUrls.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+                      itemBuilder: (context, index) => ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: Image.network(
+                          step.imageUrls[index],
+                          width: 100,
+                          height: 100,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            width: 100,
+                            height: 100,
+                            color: AppColors.muted,
+                            child: const Icon(Icons.broken_image_outlined, size: 20, color: AppColors.mutedForeground),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
                 if (step.videoUrl != null) ...[

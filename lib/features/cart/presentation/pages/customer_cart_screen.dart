@@ -16,24 +16,24 @@ class CustomerCartScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cart'),
+        title: const Text('Giỏ hàng'),
         actions: [
           ListenableBuilder(
             listenable: controller,
             builder: (context, _) => IconButton(
               icon: const Icon(Icons.delete_sweep_outlined),
-              tooltip: 'Clear cart',
+              tooltip: 'Xóa giỏ hàng',
               onPressed: controller.cart.items.isEmpty
                   ? null
                   : () async {
                       final confirmed = await showDialog<bool>(
                         context: context,
                         builder: (context) => AlertDialog(
-                          title: const Text('Clear cart?'),
-                          content: const Text('This removes all items from your cart.'),
+                          title: const Text('Xóa giỏ hàng?'),
+                          content: const Text('Hành động này sẽ xóa toàn bộ sản phẩm trong giỏ hàng của bạn.'),
                           actions: [
-                            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-                            TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Clear')),
+                            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Hủy')),
+                            TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xóa')),
                           ],
                         ),
                       );
@@ -43,7 +43,7 @@ class CustomerCartScreen extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.receipt_long_outlined),
-            tooltip: 'Order history',
+            tooltip: 'Lịch sử đơn hàng',
             onPressed: () => context.push(RoutePaths.customerOrderHistory),
           ),
         ],
@@ -59,9 +59,9 @@ class CustomerCartScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.shopping_cart_outlined, size: 40, color: AppColors.mutedForeground),
                   const SizedBox(height: AppSpacing.md),
-                  Text('Your cart is empty.', style: theme.bodyMedium),
+                  Text('Giỏ hàng của bạn đang trống.', style: theme.bodyMedium),
                   const SizedBox(height: AppSpacing.md),
-                  AppButton(label: 'Shop now', onPressed: () => context.go(RoutePaths.customerShop)),
+                  AppButton(label: 'Mua sắm ngay', onPressed: () => context.go(RoutePaths.customerShop)),
                 ],
               ),
             );
@@ -133,14 +133,14 @@ class CustomerCartScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text('Subtotal', style: theme.bodyMedium),
+                        Text('Tạm tính', style: theme.bodyMedium),
                         const Spacer(),
                         Text('${cart.subtotal.toStringAsFixed(0)}₫', style: theme.bodyMedium),
                       ],
                     ),
                     Row(
                       children: [
-                        Text('Shipping', style: theme.bodyMedium),
+                        Text('Phí vận chuyển', style: theme.bodyMedium),
                         const Spacer(),
                         Text('${cart.shippingFee.toStringAsFixed(0)}₫', style: theme.bodyMedium),
                       ],
@@ -148,13 +148,13 @@ class CustomerCartScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Row(
                       children: [
-                        Text('Total', style: theme.titleMedium),
+                        Text('Tổng cộng', style: theme.titleMedium),
                         const Spacer(),
                         Text('${cart.total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    AppButton(label: 'Place order', onPressed: () => context.push(RoutePaths.customerCheckout)),
+                    AppButton(label: 'Đặt hàng', onPressed: () => context.push(RoutePaths.customerCheckout)),
                   ],
                 ),
               ),

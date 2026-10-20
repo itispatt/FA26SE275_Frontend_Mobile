@@ -55,7 +55,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load order: $e';
+        _error = 'Không thể tải đơn hàng: $e';
         _isLoading = false;
       });
     }
@@ -73,7 +73,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to cancel order: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Hủy đơn hàng không thành công: $e')));
     }
   }
 
@@ -89,11 +89,11 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to confirm receipt: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Xác nhận đã nhận hàng không thành công: $e')));
     }
   }
 
-  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'PayOS' : 'Cash on delivery';
+  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'PayOS' : 'Thanh toán khi nhận hàng';
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +102,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     }
     if (_error != null || _order == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Order')),
+        appBar: AppBar(title: const Text('Đơn hàng')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -111,9 +111,9 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               children: [
                 const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
                 const SizedBox(height: AppSpacing.md),
-                Text(_error ?? 'Order not found.', textAlign: TextAlign.center),
+                Text(_error ?? 'Không tìm thấy đơn hàng.', textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Retry', onPressed: _load),
+                AppButton(label: 'Thử lại', onPressed: _load),
               ],
             ),
           ),
@@ -131,7 +131,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
         children: [
           Row(
             children: [
-              Text('Status', style: theme.titleMedium),
+              Text('Trạng thái', style: theme.titleMedium),
               const Spacer(),
               OrderStatusBadge(status: order.status),
             ],
@@ -153,10 +153,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
             )
           else if (order.cancelReason != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('Cancelled: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+            Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
           ],
           const SizedBox(height: AppSpacing.lg),
-          Text('Shipping address', style: theme.titleSmall),
+          Text('Địa chỉ giao hàng', style: theme.titleSmall),
           Text(order.fullAddress, style: theme.bodyMedium),
           const SizedBox(height: AppSpacing.xs),
           Text('${order.receiverName} · ${order.receiverPhone}', style: theme.bodySmall),
@@ -166,7 +166,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               children: [
                 const Icon(Icons.local_shipping_outlined, size: 16, color: AppColors.mutedForeground),
                 const SizedBox(width: AppSpacing.xs),
-                Text('Carrier: ${order.carrierName}${order.shippingService != null ? ' (${order.shippingService})' : ''}', style: theme.bodySmall),
+                Text('Đơn vị vận chuyển: ${order.carrierName}${order.shippingService != null ? ' (${order.shippingService})' : ''}', style: theme.bodySmall),
               ],
             ),
           ],
@@ -175,7 +175,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
             children: [
               const Icon(Icons.payment_outlined, size: 16, color: AppColors.mutedForeground),
               const SizedBox(width: AppSpacing.xs),
-              Text('Payment: $_paymentMethodLabel', style: theme.bodySmall),
+              Text('Thanh toán: $_paymentMethodLabel', style: theme.bodySmall),
             ],
           ),
           if (order.note.isNotEmpty) ...[
@@ -184,12 +184,12 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               children: [
                 const Icon(Icons.sticky_note_2_outlined, size: 16, color: AppColors.mutedForeground),
                 const SizedBox(width: AppSpacing.xs),
-                Expanded(child: Text('Note: ${order.note}', style: theme.bodySmall)),
+                Expanded(child: Text('Ghi chú: ${order.note}', style: theme.bodySmall)),
               ],
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          Text('Items', style: theme.titleSmall),
+          Text('Sản phẩm', style: theme.titleSmall),
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
@@ -203,14 +203,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
           const Divider(),
           Row(
             children: [
-              const Text('Products'),
+              const Text('Tiền hàng'),
               const Spacer(),
               Text('${order.productsPrice.toStringAsFixed(0)}₫'),
             ],
           ),
           Row(
             children: [
-              const Text('Shipping fee'),
+              const Text('Phí vận chuyển'),
               const Spacer(),
               Text('${order.shippingFee.toStringAsFixed(0)}₫'),
             ],
@@ -218,7 +218,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
           const SizedBox(height: AppSpacing.xs),
           Row(
             children: [
-              Text('Total', style: theme.titleMedium),
+              Text('Tổng cộng', style: theme.titleMedium),
               const Spacer(),
               Text('${order.total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
             ],
@@ -226,7 +226,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
           const SizedBox(height: AppSpacing.xl),
           if (order.status.isCancellable)
             AppButton(
-              label: 'Cancel order',
+              label: 'Hủy đơn hàng',
               variant: AppButtonVariant.destructive,
               isLoading: _isActionInProgress,
               onPressed: _isActionInProgress ? null : _cancel,
@@ -234,7 +234,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
           if (order.canConfirmReceived) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
-              label: 'Confirm received',
+              label: 'Xác nhận đã nhận hàng',
               isLoading: _isActionInProgress,
               onPressed: _isActionInProgress ? null : _confirmReceived,
             ),

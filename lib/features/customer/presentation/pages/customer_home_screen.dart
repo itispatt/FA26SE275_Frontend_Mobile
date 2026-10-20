@@ -7,6 +7,8 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/cart_icon_button.dart';
+import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
@@ -59,7 +61,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load home: $e';
+        _error = 'Không thể tải trang chủ: $e';
         _isLoading = false;
       });
     }
@@ -93,7 +95,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
     if (_error != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Home')),
+        appBar: AppBar(title: const Text('Trang chủ')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -104,7 +106,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 const SizedBox(height: AppSpacing.md),
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Retry', onPressed: _load),
+                AppButton(label: 'Thử lại', onPressed: _load),
               ],
             ),
           ),
@@ -116,7 +118,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final categories = _recipes.map((r) => r.category).where((c) => c.isNotEmpty).toSet().toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Home')),
+      appBar: AppBar(title: const Text('Trang chủ'), actions: const [BookmarkIconButton(), CartIconButton()]),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -124,7 +126,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           children: [
             TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Search recipes...', prefixIcon: Icon(Icons.search)),
+              decoration: const InputDecoration(hintText: 'Tìm kiếm công thức...', prefixIcon: Icon(Icons.search)),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -138,9 +140,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('What can I bake with this?', style: theme.titleMedium),
+                        Text('Mình có thể làm món gì với nguyên liệu này?', style: theme.titleMedium),
                         const SizedBox(height: AppSpacing.xs),
-                        Text('Tell us your ingredients and let AI suggest recipes.', style: theme.bodySmall),
+                        Text('Cho chúng tôi biết nguyên liệu của bạn để AI gợi ý công thức.', style: theme.bodySmall),
                       ],
                     ),
                   ),
@@ -149,7 +151,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Featured products', style: theme.titleMedium),
+            Text('Sản phẩm nổi bật', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               height: 96,
@@ -160,7 +162,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Categories', style: theme.titleMedium),
+            Text('Danh mục', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               height: 36,
@@ -170,7 +172,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.xs),
                     child: FilterChip(
-                      label: const Text('All'),
+                      label: const Text('Tất cả'),
                       selected: _categoryFilter == null,
                       onSelected: (_) => setState(() => _categoryFilter = null),
                     ),
@@ -188,14 +190,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Recommended for you', style: theme.titleLarge),
+            Text('Đề xuất cho bạn', style: theme.titleLarge),
             const SizedBox(height: AppSpacing.xs),
-            Text('Picks from our AI recommendation engine', style: theme.bodySmall),
+            Text('Lựa chọn từ công cụ đề xuất AI của chúng tôi', style: theme.bodySmall),
             const SizedBox(height: AppSpacing.md),
             if (_filtered.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                child: Center(child: Text('No recipes found', style: theme.bodyMedium)),
+                child: Center(child: Text('Không tìm thấy công thức nào', style: theme.bodyMedium)),
               )
             else
               for (final recipe in _filtered) ...[
@@ -269,11 +271,11 @@ class _ProductBanner extends StatelessWidget {
             ),
           ),
           AppButton(
-            label: 'Add',
+            label: 'Thêm',
             size: AppButtonSize.sm,
             onPressed: () {
               CartScope.of(context).addProduct(product);
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product.name} added to cart')));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
             },
           ),
         ],
