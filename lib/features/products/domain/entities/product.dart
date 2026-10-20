@@ -66,6 +66,7 @@ class Product {
     this.units = const [],
     this.discountPercent = 0,
     this.minStock = 0,
+    this.sku = '',
   });
 
   final String id;
@@ -81,6 +82,7 @@ class Product {
   final List<ProductUnit> units;
   final double discountPercent;
   final int minStock;
+  final String sku;
 
   bool get inStock => stock > 0;
 

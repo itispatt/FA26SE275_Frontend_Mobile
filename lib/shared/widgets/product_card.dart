@@ -170,7 +170,7 @@ class ProductCard extends StatelessWidget {
         ? ''
         : weightGram == null
         ? unit.name
-        : '${weightGram.round()}g/${unit.name}';
+        : '${weightGram.round()}${unit.name}';
 
     return Material(
       color: Colors.transparent,

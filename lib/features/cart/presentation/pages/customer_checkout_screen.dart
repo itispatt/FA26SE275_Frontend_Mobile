@@ -6,14 +6,22 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/shipping_service.dart';
 import '../../../orders/data/models/create_order_dto.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
+import '../../domain/entities/cart.dart';
 import '../cart_scope.dart';
 
 class CustomerCheckoutScreen extends StatefulWidget {
-  const CustomerCheckoutScreen({super.key});
+  const CustomerCheckoutScreen({super.key, this.buyNowItems});
+
+  /// When set (product detail's "Mua ngay"), checkout is for this single
+  /// ad-hoc line only — it bypasses the shared cart entirely: it isn't
+  /// added to [CartScope] before arriving here, and isn't cleared from it
+  /// on success, since it was never put there in the first place.
+  final List<CartItem>? buyNowItems;
 
   @override
   State<CustomerCheckoutScreen> createState() => _CustomerCheckoutScreenState();
@@ -62,12 +70,43 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     super.dispose();
   }
 
+  List<CartItem> get _items => widget.buyNowItems ?? CartScope.of(context).cart.items;
+
   void _onFormFieldChanged() => setState(() {});
 
   Future<void> _loadCities() async {
     final cities = await _shippingService.getCities();
     if (!mounted) return;
     setState(() => _cities = cities);
+    await _prefillFromDefaultAddress(cities);
+  }
+
+  Future<void> _prefillFromDefaultAddress(List<AddressOption> cities) async {
+    try {
+      final addresses = await CustomerAddressService().getAll();
+      if (addresses.isEmpty || !mounted) return;
+      final address = addresses.firstWhere((a) => a.defaultAddress, orElse: () => addresses.first);
+
+      final city = cities.firstWhere((c) => c.code == address.provinceCode, orElse: () => cities.first);
+      await _onCitySelected(city);
+      if (!mounted) return;
+
+      final district = _districts.firstWhere((d) => d.code == address.districtCode, orElse: () => _districts.first);
+      await _onDistrictSelected(district);
+      if (!mounted) return;
+
+      final ward = _wards.firstWhere((w) => w.code == address.wardCode, orElse: () => _wards.first);
+      _onWardSelected(ward);
+
+      setState(() {
+        _recipientName.text = address.receiverName;
+        _recipientPhone.text = address.receiverPhone;
+        _addressDetail.text = address.addressDetail;
+      });
+    } catch (_) {
+      // No saved address yet, or the lookup failed — leave the form blank
+      // for manual entry rather than blocking checkout on it.
+    }
   }
 
   Future<void> _onCitySelected(AddressOption? city) async {
@@ -119,14 +158,14 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   }
 
   Future<void> _loadRates() async {
-    final cart = CartScope.of(context).cart;
+    final items = _items;
     final city = _city;
     final district = _district;
     final ward = _ward;
-    if (city == null || district == null || ward == null || cart.items.isEmpty) return;
+    if (city == null || district == null || ward == null || items.isEmpty) return;
 
-    final itemsWithUnit = cart.items.where((item) => item.unit != null).toList();
-    if (itemsWithUnit.length != cart.items.length) {
+    final itemsWithUnit = items.where((item) => item.unit != null).toList();
+    if (itemsWithUnit.length != items.length) {
       setState(() => _rateError = 'Một số sản phẩm trong giỏ hàng thiếu đơn vị tính — hãy xóa và thêm lại.');
       return;
     }
@@ -173,7 +212,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên người nhận, số điện thoại và địa chỉ chi tiết.')));
       return;
     }
-    final cart = CartScope.of(context).cart;
+    final items = _items;
     final city = _city!;
     final district = _district!;
     final ward = _ward!;
@@ -181,7 +220,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
     setState(() => _isSubmitting = true);
     final dto = CreateOrderDTO(
-      items: [for (final item in cart.items) CreateOrderItemDTO(productUnitId: item.unit!.id, quantity: item.quantity)],
+      items: [for (final item in items) CreateOrderItemDTO(productUnitId: item.unit!.id, quantity: item.quantity)],
       paymentMethod: _paymentMethod,
       receiverName: _recipientName.text.trim(),
       receiverPhone: _recipientPhone.text.trim(),
@@ -196,7 +235,9 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     try {
       await _orderService.create(dto);
       if (!mounted) return;
-      CartScope.of(context).clear();
+      // Only the real shared cart gets cleared — a buy-now line was never
+      // added to it, so there's nothing to clear.
+      if (widget.buyNowItems == null) CartScope.of(context).clear();
       context.go(RoutePaths.customerOrderHistory);
     } catch (e) {
       if (!mounted) return;
@@ -208,9 +249,10 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cart = CartScope.of(context).cart;
+    final items = _items;
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.subtotal);
     final theme = Theme.of(context).textTheme;
-    final total = cart.subtotal + (_rate?.totalFee ?? 0);
+    final total = subtotal + (_rate?.totalFee ?? 0);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Thanh toán')),
@@ -223,7 +265,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final item in cart.items)
+                for (final item in items)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
@@ -238,7 +280,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                   children: [
                     const Text('Tạm tính'),
                     const Spacer(),
-                    Text('${cart.subtotal.toStringAsFixed(0)}₫'),
+                    Text('${subtotal.toStringAsFixed(0)}₫'),
                   ],
                 ),
                 Row(
@@ -325,7 +367,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
           AppButton(
             label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
             isLoading: _isSubmitting,
-            onPressed: cart.items.isEmpty || !_canSubmit ? null : _confirm,
+            onPressed: items.isEmpty || !_canSubmit ? null : _confirm,
           ),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../../../shared/widgets/product_card.dart';
 import '../../../../shared/widgets/cart_icon_button.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/product_service.dart';
+import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
 
 class CustomerShopScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class CustomerShopScreen extends StatefulWidget {
 class _CustomerShopScreenState extends State<CustomerShopScreen> {
   final _productService = ProductService();
   final _search = TextEditingController();
+  String _query = '';
   ProductCategoryOption? _categoryFilter;
   List<ProductCategoryOption> _categories = [];
   List<Product> _products = [];
@@ -62,13 +64,14 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   }
 
   List<Product> get _filtered {
-    final query = _search.text.trim().toLowerCase();
     return _products.where((product) {
-      final matchesQuery = query.isEmpty || product.name.toLowerCase().contains(query);
+      final matchesQuery = matchesSearch(product.name, _query);
       final matchesCategory = _categoryFilter == null || product.categoryId == _categoryFilter!.id;
       return matchesQuery && matchesCategory;
     }).toList();
   }
+
+  void _applySearch() => setState(() => _query = _search.text);
 
   @override
   Widget build(BuildContext context) {
@@ -104,8 +107,12 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
             padding: const EdgeInsets.all(AppSpacing.base),
             child: TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Tìm kiếm sản phẩm', prefixIcon: Icon(Icons.search)),
-              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Tìm kiếm sản phẩm',
+                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _applySearch, tooltip: 'Tìm kiếm'),
+              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
             ),
           ),
           SizedBox(

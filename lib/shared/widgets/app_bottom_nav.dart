@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import '../../core/l10n/locale_controller.dart';
 import '../../core/theme/app_colors.dart';
 
@@ -12,15 +11,23 @@ class AppNavTab {
   final String labelKey;
 }
 
-/// Bottom navigation shared by every role shell. [tabs] holds the 4 standard
-/// destinations (2 left, 2 right); the AI Scan action sits in the notch
-/// between them as an elevated circular button rather than a normal
-/// [AppNavTab]. It's still shell branch index [_aiScanIndex] (not a pushed
-/// route) so the bar stays mounted while that branch is active.
+/// Bottom navigation shared by every role shell — and reused as-is by any
+/// screen pushed *outside* the shell (e.g. cart) that still wants the same
+/// bar. [tabs] holds the 4 standard destinations (2 left, 2 right); the AI
+/// Scan action sits in the notch between them as an elevated circular
+/// button rather than a normal [AppNavTab]. Driven by [currentIndex] +
+/// [onTabSelected] (index 0/1 left tabs, 2 = AI Scan, 3/4 right tabs)
+/// rather than a `StatefulNavigationShell` directly, so a caller outside
+/// the shell can still render the identical bar and decide for itself how
+/// a tap should navigate (e.g. `context.go` back into the shell branch).
 class AppBottomNav extends StatelessWidget {
-  const AppBottomNav({super.key, required this.navigationShell, required this.tabs});
+  const AppBottomNav({super.key, required this.currentIndex, required this.onTabSelected, required this.tabs});
 
-  final StatefulNavigationShell navigationShell;
+  /// Index of the currently-highlighted destination, or any value outside
+  /// `0..4` (e.g. `-1`) to highlight none — used when this screen isn't
+  /// itself one of the 5 destinations.
+  final int currentIndex;
+  final ValueChanged<int> onTabSelected;
   final List<AppNavTab> tabs;
 
   static const _barHeight = 64.0;
@@ -63,11 +70,8 @@ class AppBottomNav extends StatelessWidget {
           Positioned(
             top: 0,
             child: _AiScanButton(
-              selected: navigationShell.currentIndex == _aiScanIndex,
-              onTap: () => navigationShell.goBranch(
-                _aiScanIndex,
-                initialLocation: navigationShell.currentIndex == _aiScanIndex,
-              ),
+              selected: currentIndex == _aiScanIndex,
+              onTap: () => onTabSelected(_aiScanIndex),
             ),
           ),
         ],
@@ -76,11 +80,11 @@ class AppBottomNav extends StatelessWidget {
   }
 
   Widget _navItem(BuildContext context, AppNavTab tab, int index) {
-    final selected = navigationShell.currentIndex == index;
+    final selected = currentIndex == index;
     final color = selected ? AppColors.primary : AppColors.mutedForeground;
     return Expanded(
       child: InkWell(
-        onTap: () => navigationShell.goBranch(index, initialLocation: index == navigationShell.currentIndex),
+        onTap: () => onTabSelected(index),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

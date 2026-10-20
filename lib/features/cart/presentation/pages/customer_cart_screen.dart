@@ -4,7 +4,28 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_bottom_nav.dart';
+import '../../../customer/customer_shell.dart';
 import '../cart_scope.dart';
+
+/// Maps an [AppBottomNav] tap (index 0/1 = Home/Recipes, 2 = AI Scan, 3/4 =
+/// Shop/Profile — same scheme as the shell's branch order) back into the
+/// shell, since cart is pushed outside it and has no `StatefulNavigationShell`
+/// of its own to call `goBranch` on.
+void _goToShellTab(BuildContext context, int index) {
+  switch (index) {
+    case 0:
+      context.go(RoutePaths.customerHome);
+    case 1:
+      context.go(RoutePaths.customerRecipes);
+    case 2:
+      context.go(RoutePaths.customerAiCamera);
+    case 3:
+      context.go(RoutePaths.customerShop);
+    case 4:
+      context.go(RoutePaths.customerProfile);
+  }
+}
 
 class CustomerCartScreen extends StatelessWidget {
   const CustomerCartScreen({super.key});
@@ -161,6 +182,14 @@ class CustomerCartScreen extends StatelessWidget {
             ],
           );
         },
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: AppBottomNav(
+          currentIndex: -1,
+          onTabSelected: (index) => _goToShellTab(context, index),
+          tabs: customerTabs,
+        ),
       ),
     );
   }

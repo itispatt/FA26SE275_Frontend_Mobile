@@ -30,6 +30,7 @@ class ProductModel {
     this.units = const [],
     this.discountPercent = 0,
     this.minStock = 0,
+    this.sku = '',
   });
 
   final String id;
@@ -45,6 +46,7 @@ class ProductModel {
   final List<ProductUnit> units;
   final double discountPercent;
   final int minStock;
+  final String sku;
 
   /// Backend `ProductResponse` has no top-level `price` — it only exists per
   /// unit — so [price] is derived here as the base unit's `sellingPrice`
@@ -66,6 +68,7 @@ class ProductModel {
       units: units,
       discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
       minStock: (json['minStock'] as num?)?.toInt() ?? 0,
+      sku: json['sku'] as String? ?? '',
     );
   }
 
@@ -81,6 +84,7 @@ class ProductModel {
     'units': units.map((e) => e.toJson()).toList(),
     'discountPercent': discountPercent,
     'minStock': minStock,
+    'sku': sku,
   };
 
   factory ProductModel.fromEntity(Product product) {
@@ -98,6 +102,7 @@ class ProductModel {
       units: product.units,
       discountPercent: product.discountPercent,
       minStock: product.minStock,
+      sku: product.sku,
     );
   }
 
@@ -116,6 +121,7 @@ class ProductModel {
       units: units,
       discountPercent: discountPercent,
       minStock: minStock,
+      sku: sku,
     );
   }
 }

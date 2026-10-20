@@ -15,6 +15,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../data/models/update_profile_dto.dart';
 import '../../domain/entities/customer_profile.dart';
+import 'customer_addresses_screen.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
@@ -244,6 +245,15 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   title: const Text('Đơn hàng của tôi'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(RoutePaths.customerOrderHistory),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: const Text('Địa chỉ giao hàng'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CustomerAddressesScreen()),
+                  ),
                 ),
                 const Divider(height: 1),
                 ListTile(

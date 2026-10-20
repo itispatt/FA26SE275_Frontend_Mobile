@@ -6,6 +6,7 @@ import 'route_paths.dart';
 
 import '../../features/products/domain/entities/product.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
+import '../../features/cart/domain/entities/cart.dart';
 
 import '../../features/auth/presentation/pages/guest_home_screen.dart';
 import '../../features/auth/presentation/pages/login_screen.dart';
@@ -104,7 +105,10 @@ GoRouter buildAppRouter(AuthSession session) {
         path: RoutePaths.customerCart,
         builder: (context, state) => const CustomerCartScreen(),
         routes: [
-          GoRoute(path: 'checkout', builder: (context, state) => const CustomerCheckoutScreen()),
+          GoRoute(
+            path: 'checkout',
+            builder: (context, state) => CustomerCheckoutScreen(buyNowItems: state.extra as List<CartItem>?),
+          ),
           GoRoute(
             path: 'orders',
             builder: (context, state) => const CustomerOrderHistoryScreen(),

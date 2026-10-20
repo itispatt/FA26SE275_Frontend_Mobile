@@ -13,6 +13,7 @@ import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/recipe_service.dart';
+import '../../../../core/utils/text_utils.dart';
 import '../../../recipes/domain/entities/recipe.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   final _recipeService = RecipeService();
   final _productService = ProductService();
   final _search = TextEditingController();
+  String _query = '';
   String? _categoryFilter;
   List<Recipe> _recipes = [];
   List<Product> _products = [];
@@ -70,13 +72,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Future<void> _refresh() => _load();
 
   List<Recipe> get _filtered {
-    final query = _search.text.trim().toLowerCase();
     return _recipes.where((recipe) {
-      final matchesQuery = query.isEmpty || recipe.title.toLowerCase().contains(query);
+      final matchesQuery = matchesSearch(recipe.title, _query);
       final matchesCategory = _categoryFilter == null || recipe.category == _categoryFilter;
       return matchesQuery && matchesCategory;
     }).toList();
   }
+
+  void _applySearch() => setState(() => _query = _search.text);
 
   Future<void> _toggleBookmark(Recipe recipe) async {
     final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
@@ -126,8 +129,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           children: [
             TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Tìm kiếm công thức...', prefixIcon: Icon(Icons.search)),
-              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Tìm kiếm công thức...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _applySearch),
+              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
             ),
             const SizedBox(height: AppSpacing.md),
             AppCard(

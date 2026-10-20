@@ -45,6 +45,7 @@ class ApiConstants {
 
   static const customersMe = '/api/v1/customers/me';
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
+  static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
   static const hobbies = '/api/v1/hobbies';
 

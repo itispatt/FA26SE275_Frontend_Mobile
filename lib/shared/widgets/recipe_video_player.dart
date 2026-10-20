@@ -1,5 +1,6 @@
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:video_player/video_player.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
@@ -55,6 +56,11 @@ class _RecipeVideoPlayerState extends State<RecipeVideoPlayer> {
             bufferedColor: AppColors.muted,
             backgroundColor: Colors.white24,
           ),
+          deviceOrientationsOnEnterFullScreen: const [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ],
+          deviceOrientationsAfterFullScreen: const [DeviceOrientation.portraitUp],
         );
         _isLoading = false;
       });

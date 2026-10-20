@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
@@ -20,7 +18,6 @@ class CustomerRecipesScreen extends StatefulWidget {
 class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
   final _recipeService = RecipeService();
   final _search = TextEditingController();
-  Timer? _debounce;
   RecipeDifficulty? _difficultyFilter;
   List<Recipe> _recipes = [];
   bool _isLoading = true;
@@ -34,7 +31,6 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -60,10 +56,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
     }
   }
 
-  void _onSearchChanged() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), _load);
-  }
+  void _applySearch() => _load();
 
   void _setDifficultyFilter(RecipeDifficulty? difficulty) {
     setState(() => _difficultyFilter = difficulty);
@@ -90,8 +83,13 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
             padding: const EdgeInsets.all(AppSpacing.base),
             child: TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Tìm công thức theo tên', prefixIcon: Icon(Icons.search)),
-              onChanged: (_) => _onSearchChanged(),
+              decoration: InputDecoration(
+                hintText: 'Tìm công thức theo tên',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _applySearch),
+              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
             ),
           ),
           SizedBox(
