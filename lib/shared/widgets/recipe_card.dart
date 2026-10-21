@@ -5,6 +5,7 @@ import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
+import 'rating_bar.dart';
 
 class RecipeCard extends StatelessWidget {
   RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, bool? isBookmarked})
@@ -94,13 +95,43 @@ class RecipeCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(recipe.description, style: theme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: AppSpacing.sm),
+                AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
+                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
-                    AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
-                    const SizedBox(width: AppSpacing.xs),
-                    Icon(Icons.schedule, size: 14, color: AppColors.mutedForeground),
-                    const SizedBox(width: 2),
-                    Text('${recipe.prepTimeMinutes + recipe.bakeTimeMinutes} phút', style: theme.bodySmall),
+                    _InfoStat(icon: Icons.schedule, label: '${recipe.prepTimeMinutes} phút', caption: 'Chuẩn bị'),
+                    _InfoDivider(),
+                    _InfoStat(
+                      icon: Icons.local_fire_department_outlined,
+                      label: '${recipe.bakeTimeMinutes} phút',
+                      caption: 'Nướng',
+                    ),
+                    _InfoDivider(),
+                    _InfoStat(icon: Icons.people_outline, label: '${recipe.servings}', caption: 'Phần ăn'),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    if (recipe.rating.count > 0) ...[
+                      RatingBar(value: recipe.rating.average, size: 14),
+                      const SizedBox(width: 4),
+                      Text('${recipe.rating.average.toStringAsFixed(1)} (${recipe.rating.count})', style: theme.bodySmall),
+                    ] else
+                      Text('Chưa có đánh giá', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                    if (recipe.bakerStaffName.isNotEmpty) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      Text('·', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          recipe.bakerStaffName,
+                          style: theme.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -109,5 +140,46 @@ class RecipeCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// One labeled stat (prep/bake time, servings) in the card's info strip —
+/// icon + value on top, small caption underneath, so the three stats read as
+/// distinct facts instead of a run-on line of text.
+class _InfoStat extends StatelessWidget {
+  const _InfoStat({required this.icon, required this.label, required this.caption});
+
+  final IconData icon;
+  final String label;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Expanded(
+      child: Column(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: AppColors.primary),
+              const SizedBox(width: 4),
+              Text(label, style: theme.labelMedium),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(caption, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11)),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoDivider extends StatelessWidget {
+  const _InfoDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(height: 28, width: 1, color: AppColors.muted);
   }
 }

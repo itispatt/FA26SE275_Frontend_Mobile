@@ -148,7 +148,7 @@ class RecipeService {
         queryParameters: {
           if (query != null && query.trim().isNotEmpty) 'search': query.trim(),
           if (difficulty != null) 'difficulty': difficulty.name.toUpperCase(),
-          // 'recipeStatus': 'PUBLISHED',
+          'recipeStatus': 'PUBLISHED',
           'page': page,
           'size': size,
           'sort': 'createdAt,desc',

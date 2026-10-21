@@ -98,15 +98,17 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
         ),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.base),
-              child: _RecipeSummary(recipe: recipe, textTheme: theme),
-            ),
+            if (recipe.videoUrl != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.base, AppSpacing.base, 0),
+                child: RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl),
+              ),
             Expanded(
               child: TabBarView(
                 children: [
                   _IngredientsTab(
                     recipe: recipe,
+                    textTheme: theme,
                     servings: _servings,
                     onServingsChanged: (value) => setState(() => _servings = value),
                     onAddToCart: _addIngredientToCart,
@@ -133,22 +135,50 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   }
 }
 
-class _RecipeSummary extends StatelessWidget {
-  const _RecipeSummary({required this.recipe, required this.textTheme});
+class _IngredientsTab extends StatelessWidget {
+  const _IngredientsTab({
+    required this.recipe,
+    required this.textTheme,
+    required this.servings,
+    required this.onServingsChanged,
+    required this.onAddToCart,
+  });
 
   final Recipe recipe;
   final TextTheme textTheme;
+  final int servings;
+  final ValueChanged<int> onServingsChanged;
+  final ValueChanged<String> onAddToCart;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final theme = textTheme;
+    final factor = recipe.servings < 1 ? 1.0 : servings / recipe.servings;
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        if (recipe.imageUrls.isNotEmpty || recipe.videoUrl != null) ...[
-          _RecipeGallery(recipe: recipe),
+        if (recipe.videoUrl == null && recipe.imageUrls.isNotEmpty) ...[
+          SizedBox(
+            height: 180,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: PageView.builder(
+                itemCount: recipe.imageUrls.length,
+                itemBuilder: (context, index) => Image.network(
+                  recipe.imageUrls[index],
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    color: AppColors.muted,
+                    child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
+                  ),
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: AppSpacing.sm),
         ],
-        Text(recipe.description, style: textTheme.bodyMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+        Text(recipe.description, style: theme.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.xs,
@@ -171,73 +201,17 @@ class _RecipeSummary extends StatelessWidget {
             children: [
               const CircleAvatar(radius: 16, backgroundColor: AppColors.muted, child: Icon(Icons.person, size: 18)),
               const SizedBox(width: AppSpacing.sm),
-              Text('Bởi ${recipe.bakerStaffName}', style: textTheme.bodyMedium),
+              Text('Bởi ${recipe.bakerStaffName}', style: theme.bodyMedium),
               const Spacer(),
               RatingBar(value: recipe.rating.average),
               const SizedBox(width: 4),
-              Text('(${recipe.rating.count})', style: textTheme.bodySmall),
+              Text('(${recipe.rating.count})', style: theme.bodySmall),
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// Shows the recipe's `videoUrl` as a real inline player (YouTube-style
-/// controls via Chewie) when present, otherwise falls back to a plain image
-/// carousel over the full `imageUrls` gallery.
-class _RecipeGallery extends StatelessWidget {
-  const _RecipeGallery({required this.recipe});
-
-  final Recipe recipe;
-
-  @override
-  Widget build(BuildContext context) {
-    if (recipe.videoUrl != null) {
-      return RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl);
-    }
-    return SizedBox(
-      height: 180,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: PageView.builder(
-          itemCount: recipe.imageUrls.length,
-          itemBuilder: (context, index) => Image.network(
-            recipe.imageUrls[index],
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => Container(
-              color: AppColors.muted,
-              child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IngredientsTab extends StatelessWidget {
-  const _IngredientsTab({
-    required this.recipe,
-    required this.servings,
-    required this.onServingsChanged,
-    required this.onAddToCart,
-  });
-
-  final Recipe recipe;
-  final int servings;
-  final ValueChanged<int> onServingsChanged;
-  final ValueChanged<String> onAddToCart;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final factor = recipe.servings < 1 ? 1.0 : servings / recipe.servings;
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.base),
-      children: [
+        const Divider(height: AppSpacing.lg),
+        Text('Nguyên liệu', style: theme.titleLarge),
+        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Text('Số phần ăn', style: theme.titleMedium),
@@ -295,10 +269,15 @@ class _InstructionsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final steps = [...recipe.steps]..sort((a, b) => a.stepNumber.compareTo(b.stepNumber));
+
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        for (final step in recipe.steps)
+        Text('Hướng dẫn thực hiện', style: theme.titleLarge),
+        const SizedBox(height: AppSpacing.sm),
+        for (final step in steps)
           Padding(padding: const EdgeInsets.only(bottom: AppSpacing.sm), child: StepCard(step: step)),
       ],
     );
