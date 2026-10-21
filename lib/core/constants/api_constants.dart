@@ -54,7 +54,11 @@ class ApiConstants {
   static const recipeSearch = '$recipes/search';
 
   static const bakerStaffProfiles = '/baker-staff';
-  static const recipeBookmarks = '/recipes/bookmarks';
+
+  /// Real backend paths — see `BE`'s `RecipeBookmarkController` /
+  /// `RecipeRatingController`.
+  static const recipeBookmarks = '/api/v1/recipe-bookmarks';
+  static const recipeRatings = '/api/v1/recipe-ratings';
 
   /// Real backend path — note no `/v1` segment, unlike every other module
   /// (see `API_REFERENCE.md` anomaly 1).

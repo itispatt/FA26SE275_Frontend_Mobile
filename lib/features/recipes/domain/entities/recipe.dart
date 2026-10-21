@@ -128,7 +128,7 @@ class Recipe {
   final Rating rating;
   final bool isBookmarked;
 
-  Recipe copyWith({bool? isBookmarked}) {
+  Recipe copyWith({bool? isBookmarked, Rating? rating}) {
     return Recipe(
       id: id,
       title: title,
@@ -147,7 +147,7 @@ class Recipe {
       ingredients: ingredients,
       steps: steps,
       comments: comments,
-      rating: rating,
+      rating: rating ?? this.rating,
       isBookmarked: isBookmarked ?? this.isBookmarked,
     );
   }

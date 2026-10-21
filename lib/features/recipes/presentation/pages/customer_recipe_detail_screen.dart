@@ -44,6 +44,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   final _recipeService = RecipeService();
   final _comment = TextEditingController();
   int _myRating = 0;
+  Map<int, int> _ratingBreakdown = const {};
   late int _servings;
   late Recipe _recipe;
 
@@ -52,6 +53,27 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     super.initState();
     _recipe = widget.recipe;
     _servings = _recipe.servings < 1 ? 1 : _recipe.servings;
+    _loadRating();
+  }
+
+  /// The recipe passed in from the list card has a default/unset [Recipe.rating]
+  /// (the search endpoint doesn't return one) — fetch the real average/count/
+  /// breakdown and the signed-in customer's own score from `/recipe-ratings`.
+  Future<void> _loadRating() async {
+    try {
+      final results = await Future.wait([_recipeService.getRatingStats(_recipe.id), _recipeService.getMyRating(_recipe.id)]);
+      if (!mounted) return;
+      final stats = results[0] as RecipeRatingStats;
+      final mine = results[1] as MyRecipeRating?;
+      setState(() {
+        _recipe = _recipe.copyWith(rating: stats.rating);
+        _ratingBreakdown = stats.breakdown;
+        _myRating = mine?.score ?? 0;
+      });
+    } catch (_) {
+      // Keep whatever rating the recipe already carried; not worth failing
+      // the whole screen over.
+    }
   }
 
   @override
@@ -65,6 +87,23 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     if (!mounted) return;
     CartScope.of(context).addProduct(product);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
+  }
+
+  Future<void> _submitRating() async {
+    if (_myRating < 1) return;
+    try {
+      await _recipeService.submitRating(_recipe.id, _myRating);
+      final stats = await _recipeService.getRatingStats(_recipe.id);
+      if (!mounted) return;
+      setState(() {
+        _recipe = _recipe.copyWith(rating: stats.rating);
+        _ratingBreakdown = stats.breakdown;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override
@@ -81,9 +120,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
             IconButton(
               icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
               onPressed: () async {
-                final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
-                if (!mounted) return;
-                setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
+                try {
+                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+                  if (!mounted) return;
+                  setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                }
               },
               tooltip: 'Lưu',
             ),
@@ -116,14 +160,11 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                   _InstructionsTab(recipe: recipe),
                   _ReviewsTab(
                     recipe: recipe,
+                    ratingBreakdown: _ratingBreakdown,
                     commentController: _comment,
                     myRating: _myRating,
                     onRatingChanged: (value) => setState(() => _myRating = value),
-                    onSubmit: () {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá (giả lập)')));
-                      _comment.clear();
-                      setState(() => _myRating = 0);
-                    },
+                    onSubmit: _submitRating,
                   ),
                 ],
               ),
@@ -287,6 +328,7 @@ class _InstructionsTab extends StatelessWidget {
 class _ReviewsTab extends StatefulWidget {
   const _ReviewsTab({
     required this.recipe,
+    required this.ratingBreakdown,
     required this.commentController,
     required this.myRating,
     required this.onRatingChanged,
@@ -294,6 +336,10 @@ class _ReviewsTab extends StatefulWidget {
   });
 
   final Recipe recipe;
+
+  /// Score (1-5) -> how many ratings had that score, from
+  /// [RecipeService.getRatingStats] — the backend has no breakdown endpoint.
+  final Map<int, int> ratingBreakdown;
   final TextEditingController commentController;
   final int myRating;
   final ValueChanged<int> onRatingChanged;
@@ -317,8 +363,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final recipe = widget.recipe;
-    final rated = recipe.comments.where((c) => c.stars > 0).toList();
-    final breakdown = List.generate(5, (i) => rated.where((c) => c.stars == 5 - i).length);
+    final ratingCount = recipe.rating.count;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -330,29 +375,29 @@ class _ReviewsTabState extends State<_ReviewsTab> {
               children: [
                 Text(recipe.rating.average.toStringAsFixed(1), style: theme.headlineMedium),
                 RatingBar(value: recipe.rating.average, size: 16),
-                Text('${rated.length} đánh giá', style: theme.bodySmall),
+                Text('$ratingCount đánh giá', style: theme.bodySmall),
               ],
             ),
             const SizedBox(width: AppSpacing.lg),
             Expanded(
               child: Column(
                 children: [
-                  for (var i = 0; i < 5; i++)
+                  for (var star = 5; star >= 1; star--)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
-                          Text('${5 - i}', style: theme.bodySmall),
+                          Text('$star', style: theme.bodySmall),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: LinearProgressIndicator(
-                              value: rated.isEmpty ? 0 : breakdown[i] / rated.length,
+                              value: ratingCount == 0 ? 0 : (widget.ratingBreakdown[star] ?? 0) / ratingCount,
                               color: AppColors.secondary,
                               backgroundColor: AppColors.muted,
                             ),
                           ),
                           const SizedBox(width: AppSpacing.xs),
-                          Text('${breakdown[i]}', style: theme.bodySmall),
+                          Text('${widget.ratingBreakdown[star] ?? 0}', style: theme.bodySmall),
                         ],
                       ),
                     ),

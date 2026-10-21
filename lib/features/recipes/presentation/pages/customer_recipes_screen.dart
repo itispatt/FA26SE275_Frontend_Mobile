@@ -64,13 +64,18 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
   }
 
   Future<void> _toggleBookmark(Recipe recipe) async {
-    final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
-    if (!mounted) return;
-    setState(() {
-      _recipes = [
-        for (final r in _recipes) if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
-      ];
-    });
+    try {
+      final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+      if (!mounted) return;
+      setState(() {
+        _recipes = [
+          for (final r in _recipes) if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override

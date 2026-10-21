@@ -82,13 +82,14 @@ class RecipeCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: Text(recipe.title, style: theme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    GestureDetector(
-                      onTap: onBookmarkTap,
-                      child: Icon(
-                        isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                        size: 20,
-                        color: AppColors.primary,
-                      ),
+                    IconButton(
+                      onPressed: onBookmarkTap,
+                      icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border, color: AppColors.primary),
+                      iconSize: 20,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                      tooltip: isBookmarked ? 'Bỏ lưu' : 'Lưu',
                     ),
                   ],
                 ),
@@ -158,17 +159,21 @@ class _InfoStat extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Expanded(
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: AppColors.primary),
-              const SizedBox(width: 4),
-              Text(label, style: theme.labelMedium),
-            ],
+          Icon(icon, size: 16, color: AppColors.primary),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, style: theme.labelMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           const SizedBox(height: 2),
-          Text(caption, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11)),
+          Text(
+            caption,
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );

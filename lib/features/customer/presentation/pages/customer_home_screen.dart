@@ -52,7 +52,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _error = null;
     });
     try {
-      final recipes = await _recipeService.getAll();
+      // `search()` (the real `/api/v1/recipes/search` backend), not the mock
+      // `getAll()` catalog — bookmarking/rating a mock recipe (fake ids like
+      // `r1`) always failed against the real `/recipe-bookmarks` /
+      // `/recipe-ratings` endpoints since that recipe doesn't actually exist
+      // server-side.
+      final recipes = await _recipeService.search();
       final products = await _productService.getAll();
       if (!mounted) return;
       setState(() {
@@ -82,13 +87,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   void _applySearch() => setState(() => _query = _search.text);
 
   Future<void> _toggleBookmark(Recipe recipe) async {
-    final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
-    if (!mounted) return;
-    setState(() {
-      _recipes = [
-        for (final r in _recipes) if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
-      ];
-    });
+    try {
+      final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+      if (!mounted) return;
+      setState(() {
+        _recipes = [
+          for (final r in _recipes) if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override
