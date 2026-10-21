@@ -107,7 +107,7 @@ GoRouter buildAppRouter(AuthSession session) {
         routes: [
           GoRoute(
             path: 'checkout',
-            builder: (context, state) => CustomerCheckoutScreen(buyNowItems: state.extra as List<CartItem>?),
+            builder: (context, state) => CustomerCheckoutScreen(request: state.extra as CheckoutRequest?),
           ),
           GoRoute(
             path: 'orders',

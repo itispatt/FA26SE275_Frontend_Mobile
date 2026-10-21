@@ -141,7 +141,9 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 crossAxisCount: 2,
                 mainAxisSpacing: AppSpacing.md,
                 crossAxisSpacing: AppSpacing.md,
-                childAspectRatio: 0.62,
+                // Tall enough for a 2-line product name + brand + price
+                // row without the card's bottom padding overflowing.
+                childAspectRatio: 0.58,
               ),
               itemCount: _filtered.length,
               itemBuilder: (context, index) {

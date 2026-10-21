@@ -11,17 +11,19 @@ import '../../../../core/api/order_service.dart';
 import '../../../../core/api/shipping_service.dart';
 import '../../../orders/data/models/create_order_dto.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
+import '../../../profile/domain/entities/customer_address.dart';
+import '../../../profile/presentation/pages/customer_addresses_screen.dart';
 import '../../domain/entities/cart.dart';
 import '../cart_scope.dart';
 
 class CustomerCheckoutScreen extends StatefulWidget {
-  const CustomerCheckoutScreen({super.key, this.buyNowItems});
+  const CustomerCheckoutScreen({super.key, this.request});
 
-  /// When set (product detail's "Mua ngay"), checkout is for this single
-  /// ad-hoc line only — it bypasses the shared cart entirely: it isn't
-  /// added to [CartScope] before arriving here, and isn't cleared from it
-  /// on success, since it was never put there in the first place.
-  final List<CartItem>? buyNowItems;
+  /// What to order — the subset ticked on the cart screen, or a single
+  /// ad-hoc "Mua ngay" line. `null` only if this route is somehow reached
+  /// without one (e.g. a stale deep link); falls back to the full shared
+  /// cart so the screen doesn't just show nothing.
+  final CheckoutRequest? request;
 
   @override
   State<CustomerCheckoutScreen> createState() => _CustomerCheckoutScreenState();
@@ -43,6 +45,9 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   AddressOption? _city;
   AddressOption? _district;
   AddressOption? _ward;
+
+  List<CustomerAddress> _savedAddresses = [];
+  String? _selectedAddressId;
 
   List<ShippingRate> _rates = [];
   ShippingRate? _rate;
@@ -70,7 +75,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     super.dispose();
   }
 
-  List<CartItem> get _items => widget.buyNowItems ?? CartScope.of(context).cart.items;
+  List<CartItem> get _items => widget.request?.items ?? CartScope.of(context).cart.items;
+  bool get _isBuyNow => widget.request?.isBuyNow ?? false;
 
   void _onFormFieldChanged() => setState(() {});
 
@@ -78,34 +84,63 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     final cities = await _shippingService.getCities();
     if (!mounted) return;
     setState(() => _cities = cities);
-    await _prefillFromDefaultAddress(cities);
+    await _loadSavedAddresses(cities);
   }
 
-  Future<void> _prefillFromDefaultAddress(List<AddressOption> cities) async {
+  Future<void> _loadSavedAddresses(List<AddressOption> cities) async {
     try {
       final addresses = await CustomerAddressService().getAll();
-      if (addresses.isEmpty || !mounted) return;
-      final address = addresses.firstWhere((a) => a.defaultAddress, orElse: () => addresses.first);
-
-      final city = cities.firstWhere((c) => c.code == address.provinceCode, orElse: () => cities.first);
-      await _onCitySelected(city);
       if (!mounted) return;
-
-      final district = _districts.firstWhere((d) => d.code == address.districtCode, orElse: () => _districts.first);
-      await _onDistrictSelected(district);
-      if (!mounted) return;
-
-      final ward = _wards.firstWhere((w) => w.code == address.wardCode, orElse: () => _wards.first);
-      _onWardSelected(ward);
-
-      setState(() {
-        _recipientName.text = address.receiverName;
-        _recipientPhone.text = address.receiverPhone;
-        _addressDetail.text = address.addressDetail;
-      });
+      setState(() => _savedAddresses = addresses);
+      if (addresses.isEmpty) return;
+      final defaultAddress = addresses.firstWhere((a) => a.defaultAddress, orElse: () => addresses.first);
+      await _applyAddress(defaultAddress, cities: cities);
     } catch (_) {
       // No saved address yet, or the lookup failed — leave the form blank
       // for manual entry rather than blocking checkout on it.
+    }
+  }
+
+  /// Autofills the shipping form from a saved [address] — resolving its
+  /// province/district/ward codes against the cascading dropdowns (fetching
+  /// each level in turn, same as picking them by hand) and marking it as
+  /// the active selection.
+  Future<void> _applyAddress(CustomerAddress address, {List<AddressOption>? cities}) async {
+    final cityOptions = cities ?? _cities;
+    final city = cityOptions.where((c) => c.code == address.provinceCode).firstOrNull;
+    if (city == null) return;
+    await _onCitySelected(city);
+    if (!mounted) return;
+
+    final district = _districts.where((d) => d.code == address.districtCode).firstOrNull;
+    if (district != null) {
+      await _onDistrictSelected(district);
+      if (!mounted) return;
+      final ward = _wards.where((w) => w.code == address.wardCode).firstOrNull;
+      if (ward != null) _onWardSelected(ward);
+    }
+
+    setState(() {
+      _selectedAddressId = address.id;
+      _recipientName.text = address.receiverName;
+      _recipientPhone.text = address.receiverPhone;
+      _addressDetail.text = address.addressDetail;
+    });
+  }
+
+  Future<void> _openAddressPicker() async {
+    final picked = await Navigator.of(context).push<CustomerAddress>(
+      MaterialPageRoute(
+        builder: (_) => CustomerAddressesScreen(selectable: true, selectedAddressId: _selectedAddressId),
+      ),
+    );
+    if (picked != null) {
+      await _applyAddress(picked);
+    } else {
+      // The picker screen itself can add/edit addresses even when nothing
+      // was picked to return with — refresh in case the list changed.
+      final addresses = await CustomerAddressService().getAll();
+      if (mounted) setState(() => _savedAddresses = addresses);
     }
   }
 
@@ -235,9 +270,10 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     try {
       await _orderService.create(dto);
       if (!mounted) return;
-      // Only the real shared cart gets cleared — a buy-now line was never
-      // added to it, so there's nothing to clear.
-      if (widget.buyNowItems == null) CartScope.of(context).clear();
+      // A buy-now line was never added to the shared cart, so there's
+      // nothing to remove from it; a cart-selection order removes just the
+      // lines that were ordered, leaving anything left unchecked in place.
+      if (!_isBuyNow) CartScope.of(context).removeItems(items);
       context.go(RoutePaths.customerOrderHistory);
     } catch (e) {
       if (!mounted) return;
@@ -302,6 +338,44 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           Text('Thông tin giao hàng', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Builder(
+            builder: (context) {
+              final selected = _savedAddresses.where((a) => a.id == _selectedAddressId).firstOrNull;
+              return AppCard(
+                onTap: _openAddressPicker,
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: selected == null
+                          ? Text(
+                              _savedAddresses.isEmpty ? 'Chưa có địa chỉ đã lưu' : 'Chọn địa chỉ nhận hàng',
+                              style: theme.bodyMedium,
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${selected.receiverName} · ${selected.receiverPhone}',
+                                  style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                Text(selected.fullAddress, style: theme.bodySmall),
+                              ],
+                            ),
+                    ),
+                    const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Hoặc chỉnh sửa thông tin giao hàng bên dưới',
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+          ),
           const SizedBox(height: AppSpacing.sm),
           AppInput(controller: _recipientName, label: 'Tên người nhận', hintText: 'Họ và tên'),
           const SizedBox(height: AppSpacing.sm),
@@ -373,4 +447,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       ),
     );
   }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

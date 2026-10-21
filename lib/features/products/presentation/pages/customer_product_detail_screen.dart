@@ -44,7 +44,10 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
     // (or be affected by) whatever the user already has in their cart.
     context.push(
       RoutePaths.customerCheckout,
-      extra: [CartItem(product: product, quantity: _quantity, unit: _selectedUnit)],
+      extra: CheckoutRequest(
+        items: [CartItem(product: product, quantity: _quantity, unit: _selectedUnit)],
+        isBuyNow: true,
+      ),
     );
   }
 

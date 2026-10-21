@@ -173,9 +173,19 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.base),
               children: [
-                AppInput(controller: _receiverName, label: 'Tên người nhận', hintText: 'Họ và tên'),
+                AppInput(
+                  controller: _receiverName,
+                  label: 'Tên người nhận',
+                  hintText: 'Họ và tên',
+                  onChanged: (_) => setState(() {}),
+                ),
                 const SizedBox(height: AppSpacing.sm),
-                AppInput(controller: _receiverPhone, label: 'Số điện thoại', keyboardType: TextInputType.phone),
+                AppInput(
+                  controller: _receiverPhone,
+                  label: 'Số điện thoại',
+                  keyboardType: TextInputType.phone,
+                  onChanged: (_) => setState(() {}),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<AddressOption>(
                   initialValue: _city,
@@ -198,7 +208,12 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
                   onChanged: _district == null ? null : (w) => setState(() => _ward = w),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                AppInput(controller: _addressDetail, label: 'Địa chỉ chi tiết', hintText: 'Tên đường, số nhà'),
+                AppInput(
+                  controller: _addressDetail,
+                  label: 'Địa chỉ chi tiết',
+                  hintText: 'Tên đường, số nhà',
+                  onChanged: (_) => setState(() {}),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

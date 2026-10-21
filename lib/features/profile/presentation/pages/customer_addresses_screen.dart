@@ -8,11 +8,21 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../domain/entities/customer_address.dart';
 import 'customer_address_form_screen.dart';
 
-/// Lists the customer's saved delivery addresses (max 5, one default) and
-/// lets them add/edit/delete and switch the default — backed by
-/// `/api/v1/customers/me/addresses`.
+/// Lists the customer's saved delivery addresses (max 5, one default) —
+/// backed by `/api/v1/customers/me/addresses`. Doubles as:
+/// - the management screen opened from Profile (add/edit/delete/set
+///   default), when [selectable] is false (the default), and
+/// - a picker opened from checkout ("Chọn địa chỉ nhận hàng"), when
+///   [selectable] is true — tapping a row (outside "Sửa"/delete) pops
+///   this screen with that [CustomerAddress], mirroring a typical
+///   checkout-address picker (radio per row, "Sửa" to edit, a delete
+///   button, "+ Thêm địa chỉ mới" at the bottom; just no "set default"
+///   action in this mode).
 class CustomerAddressesScreen extends StatefulWidget {
-  const CustomerAddressesScreen({super.key});
+  const CustomerAddressesScreen({super.key, this.selectable = false, this.selectedAddressId});
+
+  final bool selectable;
+  final String? selectedAddressId;
 
   @override
   State<CustomerAddressesScreen> createState() => _CustomerAddressesScreenState();
@@ -96,8 +106,9 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final selectable = widget.selectable;
     return Scaffold(
-      appBar: AppBar(title: const Text('Địa chỉ giao hàng')),
+      appBar: AppBar(title: Text(selectable ? 'Chọn địa chỉ nhận hàng' : 'Địa chỉ giao hàng')),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -114,48 +125,73 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: AppCard(
+                      onTap: selectable ? () => Navigator.of(context).pop(address) : null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (selectable) ...[
+                                Icon(
+                                  (widget.selectedAddressId ?? _addresses.firstWhere((a) => a.defaultAddress, orElse: () => _addresses.first).id) == address.id
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_unchecked,
+                                  size: 20,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                              ],
                               Expanded(
                                 child: Text(
                                   '${address.receiverName} · ${address.receiverPhone}',
                                   style: theme.titleSmall,
                                 ),
                               ),
-                              if (address.defaultAddress)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                                  ),
-                                  child: const Text(
-                                    'Mặc định',
-                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(address.fullAddress, style: theme.bodyMedium),
-                          const SizedBox(height: AppSpacing.sm),
-                          Row(
-                            children: [
-                              if (!address.defaultAddress)
-                                TextButton(onPressed: () => _setDefault(address), child: const Text('Đặt mặc định')),
-                              const Spacer(),
-                              IconButton(
-                                icon: const Icon(Icons.edit_outlined, size: 20),
+                              TextButton(
                                 onPressed: () => _openForm(address: address),
+                                child: const Text('Sửa'),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.destructive),
+                                tooltip: 'Xóa địa chỉ',
                                 onPressed: () => _delete(address),
                               ),
                             ],
+                          ),
+                          Padding(
+                            padding: EdgeInsets.only(left: selectable ? 28 : 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(address.fullAddress, style: theme.bodyMedium),
+                                if (address.defaultAddress) ...[
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                                    ),
+                                    child: const Text(
+                                      'Mặc định',
+                                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                ],
+                                if (!selectable && !address.defaultAddress) ...[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton(
+                                      onPressed: () => _setDefault(address),
+                                      child: const Text('Đặt mặc định'),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ],
                       ),

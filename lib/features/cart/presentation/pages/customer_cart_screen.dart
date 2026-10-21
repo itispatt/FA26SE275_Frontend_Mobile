@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
+import '../../domain/entities/cart.dart';
 import '../cart_scope.dart';
 
 /// Maps an [AppBottomNav] tap (index 0/1 = Home/Recipes, 2 = AI Scan, 3/4 =
@@ -27,8 +29,20 @@ void _goToShellTab(BuildContext context, int index) {
   }
 }
 
-class CustomerCartScreen extends StatelessWidget {
+class CustomerCartScreen extends StatefulWidget {
   const CustomerCartScreen({super.key});
+
+  @override
+  State<CustomerCartScreen> createState() => _CustomerCartScreenState();
+}
+
+class _CustomerCartScreenState extends State<CustomerCartScreen> {
+  /// Ticked lines, keyed by `productId_unitId` — nothing is selected by
+  /// default, mirroring the reference UI (order total starts at 0 until
+  /// the customer picks what to buy).
+  final Set<String> _selectedKeys = {};
+
+  String _keyOf(CartItem item) => '${item.product.id}_${item.unit?.id}';
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +101,17 @@ class CustomerCartScreen extends StatelessWidget {
               ),
             );
           }
+
+          // Drop selections for lines no longer in the cart (removed via
+          // swipe or quantity reaching 0) so a stale key never lingers.
+          final validKeys = cart.items.map(_keyOf).toSet();
+          _selectedKeys.retainWhere(validKeys.contains);
+          final selectedItems = cart.items.where((item) => _selectedKeys.contains(_keyOf(item))).toList();
+          final allSelected = _selectedKeys.length == cart.items.length;
+          final subtotal = selectedItems.fold<double>(0, (sum, item) => sum + item.subtotal);
+          final shippingFee = controller.shippingFeeFor(selectedItems);
+          final total = subtotal + shippingFee;
+
           return Column(
             children: [
               Expanded(
@@ -96,10 +121,15 @@ class CustomerCartScreen extends StatelessWidget {
                   separatorBuilder: (_, _) => const Divider(),
                   itemBuilder: (context, index) {
                     final item = cart.items[index];
+                    final key = _keyOf(item);
+                    final selected = _selectedKeys.contains(key);
                     return Dismissible(
-                      key: ValueKey('${item.product.id}_${item.unit?.id}'),
+                      key: ValueKey(key),
                       direction: DismissDirection.endToStart,
-                      onDismissed: (_) => controller.removeProduct(item.product.id, unit: item.unit),
+                      onDismissed: (_) {
+                        _selectedKeys.remove(key);
+                        controller.removeProduct(item.product.id, unit: item.unit);
+                      },
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -108,11 +138,45 @@ class CustomerCartScreen extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
+                          Checkbox(
+                            value: selected,
+                            onChanged: (value) => setState(() {
+                              if (value ?? false) {
+                                _selectedKeys.add(key);
+                              } else {
+                                _selectedKeys.remove(key);
+                              }
+                            }),
+                          ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: SizedBox(
+                              width: 56,
+                              height: 56,
+                              child: item.product.imageUrl == null
+                                  ? const _CartItemImagePlaceholder()
+                                  : Image.network(
+                                      item.product.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: (context, child, progress) =>
+                                          progress == null ? child : const _CartItemImagePlaceholder(),
+                                      errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(item.product.name, style: theme.titleSmall),
+                                if (item.product.brand.isNotEmpty)
+                                  Text(
+                                    item.product.brand,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+                                  ),
+                                Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                                 Text(
                                   item.unit == null
                                       ? '${item.unitPrice.toStringAsFixed(0)}₫'
@@ -147,50 +211,100 @@ class CustomerCartScreen extends StatelessWidget {
                   },
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.base),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Text('Tạm tính', style: theme.bodyMedium),
-                        const Spacer(),
-                        Text('${cart.subtotal.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.base),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (selectedItems.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Text('Tạm tính', style: theme.bodyMedium),
+                            const Spacer(),
+                            Text('${subtotal.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Text('Phí vận chuyển', style: theme.bodyMedium),
+                            const Spacer(),
+                            Text('${shippingFee.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
                       ],
-                    ),
-                    Row(
-                      children: [
-                        Text('Phí vận chuyển', style: theme.bodyMedium),
-                        const Spacer(),
-                        Text('${cart.shippingFee.toStringAsFixed(0)}₫', style: theme.bodyMedium),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      children: [
-                        Text('Tổng cộng', style: theme.titleMedium),
-                        const Spacer(),
-                        Text('${cart.total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    AppButton(label: 'Đặt hàng', onPressed: () => context.push(RoutePaths.customerCheckout)),
-                  ],
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: allSelected,
+                            onChanged: (value) => setState(() {
+                              if (value ?? false) {
+                                _selectedKeys
+                                  ..clear()
+                                  ..addAll(validKeys);
+                              } else {
+                                _selectedKeys.clear();
+                              }
+                            }),
+                          ),
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              if (allSelected) {
+                                _selectedKeys.clear();
+                              } else {
+                                _selectedKeys
+                                  ..clear()
+                                  ..addAll(validKeys);
+                              }
+                            }),
+                            child: Text('Tất cả', style: theme.bodyMedium),
+                          ),
+                          const Spacer(),
+                          Text('Tổng cộng', style: theme.titleMedium),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            '${total.toStringAsFixed(0)}₫',
+                            style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        label: 'Đặt hàng (${selectedItems.length})',
+                        onPressed: selectedItems.isEmpty
+                            ? null
+                            : () => context.push(
+                                RoutePaths.customerCheckout,
+                                extra: CheckoutRequest(items: selectedItems),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           );
         },
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: AppBottomNav(
-          currentIndex: -1,
-          onTabSelected: (index) => _goToShellTab(context, index),
-          tabs: customerTabs,
-        ),
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: -1,
+        onTabSelected: (index) => _goToShellTab(context, index),
+        tabs: customerTabs,
       ),
+    );
+  }
+}
+
+class _CartItemImagePlaceholder extends StatelessWidget {
+  const _CartItemImagePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.shopping_bag_outlined, size: 20, color: AppColors.mutedForeground),
     );
   }
 }
