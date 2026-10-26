@@ -12,6 +12,11 @@ class CartController extends ChangeNotifier {
 
   Cart get cart => Cart(items: List.unmodifiable(_items), shippingFee: _items.isEmpty ? 0 : _shippingFee);
 
+  /// Shipping fee for an arbitrary (e.g. ticked-only) subset of [_items],
+  /// such as the cart screen's selection — same flat fee, waived when
+  /// nothing's selected.
+  double shippingFeeFor(List<CartItem> items) => items.isEmpty ? 0 : _shippingFee;
+
   /// Lines are keyed by product **and** unit — the same product added with
   /// a different unit (e.g. "1kg" vs "25kg") is a distinct line, since each
   /// unit has its own price and maps to a different `productUnitId` at
@@ -46,6 +51,15 @@ class CartController extends ChangeNotifier {
 
   void removeProduct(String productId, {ProductUnit? unit}) {
     _items = _items.where((item) => !(item.product.id == productId && item.unit?.id == unit?.id)).toList();
+    notifyListeners();
+  }
+
+  /// Removes exactly the given (product, unit) lines — used after an order
+  /// is placed for a ticked subset of the cart, leaving anything the
+  /// customer left unchecked in place.
+  void removeItems(List<CartItem> items) {
+    final keys = items.map((item) => (item.product.id, item.unit?.id)).toSet();
+    _items = _items.where((item) => !keys.contains((item.product.id, item.unit?.id))).toList();
     notifyListeners();
   }
 

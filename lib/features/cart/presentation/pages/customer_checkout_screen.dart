@@ -6,14 +6,24 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/shipping_service.dart';
 import '../../../orders/data/models/create_order_dto.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
+import '../../../profile/domain/entities/customer_address.dart';
+import '../../../profile/presentation/pages/customer_addresses_screen.dart';
+import '../../domain/entities/cart.dart';
 import '../cart_scope.dart';
 
 class CustomerCheckoutScreen extends StatefulWidget {
-  const CustomerCheckoutScreen({super.key});
+  const CustomerCheckoutScreen({super.key, this.request});
+
+  /// What to order — the subset ticked on the cart screen, or a single
+  /// ad-hoc "Mua ngay" line. `null` only if this route is somehow reached
+  /// without one (e.g. a stale deep link); falls back to the full shared
+  /// cart so the screen doesn't just show nothing.
+  final CheckoutRequest? request;
 
   @override
   State<CustomerCheckoutScreen> createState() => _CustomerCheckoutScreenState();
@@ -35,6 +45,9 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   AddressOption? _city;
   AddressOption? _district;
   AddressOption? _ward;
+
+  List<CustomerAddress> _savedAddresses = [];
+  String? _selectedAddressId;
 
   List<ShippingRate> _rates = [];
   ShippingRate? _rate;
@@ -62,12 +75,73 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     super.dispose();
   }
 
+  List<CartItem> get _items => widget.request?.items ?? CartScope.of(context).cart.items;
+  bool get _isBuyNow => widget.request?.isBuyNow ?? false;
+
   void _onFormFieldChanged() => setState(() {});
 
   Future<void> _loadCities() async {
     final cities = await _shippingService.getCities();
     if (!mounted) return;
     setState(() => _cities = cities);
+    await _loadSavedAddresses(cities);
+  }
+
+  Future<void> _loadSavedAddresses(List<AddressOption> cities) async {
+    try {
+      final addresses = await CustomerAddressService().getAll();
+      if (!mounted) return;
+      setState(() => _savedAddresses = addresses);
+      if (addresses.isEmpty) return;
+      final defaultAddress = addresses.firstWhere((a) => a.defaultAddress, orElse: () => addresses.first);
+      await _applyAddress(defaultAddress, cities: cities);
+    } catch (_) {
+      // No saved address yet, or the lookup failed — leave the form blank
+      // for manual entry rather than blocking checkout on it.
+    }
+  }
+
+  /// Autofills the shipping form from a saved [address] — resolving its
+  /// province/district/ward codes against the cascading dropdowns (fetching
+  /// each level in turn, same as picking them by hand) and marking it as
+  /// the active selection.
+  Future<void> _applyAddress(CustomerAddress address, {List<AddressOption>? cities}) async {
+    final cityOptions = cities ?? _cities;
+    final city = cityOptions.where((c) => c.code == address.provinceCode).firstOrNull;
+    if (city == null) return;
+    await _onCitySelected(city);
+    if (!mounted) return;
+
+    final district = _districts.where((d) => d.code == address.districtCode).firstOrNull;
+    if (district != null) {
+      await _onDistrictSelected(district);
+      if (!mounted) return;
+      final ward = _wards.where((w) => w.code == address.wardCode).firstOrNull;
+      if (ward != null) _onWardSelected(ward);
+    }
+
+    setState(() {
+      _selectedAddressId = address.id;
+      _recipientName.text = address.receiverName;
+      _recipientPhone.text = address.receiverPhone;
+      _addressDetail.text = address.addressDetail;
+    });
+  }
+
+  Future<void> _openAddressPicker() async {
+    final picked = await Navigator.of(context).push<CustomerAddress>(
+      MaterialPageRoute(
+        builder: (_) => CustomerAddressesScreen(selectable: true, selectedAddressId: _selectedAddressId),
+      ),
+    );
+    if (picked != null) {
+      await _applyAddress(picked);
+    } else {
+      // The picker screen itself can add/edit addresses even when nothing
+      // was picked to return with — refresh in case the list changed.
+      final addresses = await CustomerAddressService().getAll();
+      if (mounted) setState(() => _savedAddresses = addresses);
+    }
   }
 
   Future<void> _onCitySelected(AddressOption? city) async {
@@ -119,15 +193,15 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   }
 
   Future<void> _loadRates() async {
-    final cart = CartScope.of(context).cart;
+    final items = _items;
     final city = _city;
     final district = _district;
     final ward = _ward;
-    if (city == null || district == null || ward == null || cart.items.isEmpty) return;
+    if (city == null || district == null || ward == null || items.isEmpty) return;
 
-    final itemsWithUnit = cart.items.where((item) => item.unit != null).toList();
-    if (itemsWithUnit.length != cart.items.length) {
-      setState(() => _rateError = 'Some cart items are missing a unit — remove and re-add them.');
+    final itemsWithUnit = items.where((item) => item.unit != null).toList();
+    if (itemsWithUnit.length != items.length) {
+      setState(() => _rateError = 'Một số sản phẩm trong giỏ hàng thiếu đơn vị tính — hãy xóa và thêm lại.');
       return;
     }
 
@@ -152,7 +226,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _rateError = 'Failed to load shipping rates: $e';
+        _rateError = 'Không thể tải phí vận chuyển: $e';
         _isLoadingRates = false;
       });
     }
@@ -170,10 +244,10 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
   Future<void> _confirm() async {
     if (_recipientName.text.trim().isEmpty || _recipientPhone.text.trim().isEmpty || _addressDetail.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill in recipient name, phone, and address detail.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên người nhận, số điện thoại và địa chỉ chi tiết.')));
       return;
     }
-    final cart = CartScope.of(context).cart;
+    final items = _items;
     final city = _city!;
     final district = _district!;
     final ward = _ward!;
@@ -181,7 +255,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
     setState(() => _isSubmitting = true);
     final dto = CreateOrderDTO(
-      items: [for (final item in cart.items) CreateOrderItemDTO(productUnitId: item.unit!.id, quantity: item.quantity)],
+      items: [for (final item in items) CreateOrderItemDTO(productUnitId: item.unit!.id, quantity: item.quantity)],
       paymentMethod: _paymentMethod,
       receiverName: _recipientName.text.trim(),
       receiverPhone: _recipientPhone.text.trim(),
@@ -196,11 +270,14 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     try {
       await _orderService.create(dto);
       if (!mounted) return;
-      CartScope.of(context).clear();
+      // A buy-now line was never added to the shared cart, so there's
+      // nothing to remove from it; a cart-selection order removes just the
+      // lines that were ordered, leaving anything left unchecked in place.
+      if (!_isBuyNow) CartScope.of(context).removeItems(items);
       context.go(RoutePaths.customerOrderHistory);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to place order: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đặt hàng không thành công: $e')));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -208,22 +285,23 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cart = CartScope.of(context).cart;
+    final items = _items;
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.subtotal);
     final theme = Theme.of(context).textTheme;
-    final total = cart.subtotal + (_rate?.totalFee ?? 0);
+    final total = subtotal + (_rate?.totalFee ?? 0);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Checkout')),
+      appBar: AppBar(title: const Text('Thanh toán')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
-          Text('Order summary', style: theme.titleMedium),
+          Text('Tóm tắt đơn hàng', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final item in cart.items)
+                for (final item in items)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
@@ -236,21 +314,21 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                 const Divider(),
                 Row(
                   children: [
-                    const Text('Subtotal'),
+                    const Text('Tạm tính'),
                     const Spacer(),
-                    Text('${cart.subtotal.toStringAsFixed(0)}₫'),
+                    Text('${subtotal.toStringAsFixed(0)}₫'),
                   ],
                 ),
                 Row(
                   children: [
-                    const Text('Shipping'),
+                    const Text('Phí vận chuyển'),
                     const Spacer(),
                     Text(_rate == null ? '—' : '${_rate!.totalFee.toStringAsFixed(0)}₫'),
                   ],
                 ),
                 Row(
                   children: [
-                    const Text('Total'),
+                    const Text('Tổng cộng'),
                     const Spacer(),
                     Text('${total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
                   ],
@@ -259,58 +337,96 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Shipping details', style: theme.titleMedium),
+          Text('Thông tin giao hàng', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _recipientName, label: 'Recipient name', hintText: 'Full name'),
+          Builder(
+            builder: (context) {
+              final selected = _savedAddresses.where((a) => a.id == _selectedAddressId).firstOrNull;
+              return AppCard(
+                onTap: _openAddressPicker,
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: selected == null
+                          ? Text(
+                              _savedAddresses.isEmpty ? 'Chưa có địa chỉ đã lưu' : 'Chọn địa chỉ nhận hàng',
+                              style: theme.bodyMedium,
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${selected.receiverName} · ${selected.receiverPhone}',
+                                  style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                Text(selected.fullAddress, style: theme.bodySmall),
+                              ],
+                            ),
+                    ),
+                    const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+                  ],
+                ),
+              );
+            },
+          ),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _recipientPhone, label: 'Recipient phone', keyboardType: TextInputType.phone),
+          Text(
+            'Hoặc chỉnh sửa thông tin giao hàng bên dưới',
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppInput(controller: _recipientName, label: 'Tên người nhận', hintText: 'Họ và tên'),
+          const SizedBox(height: AppSpacing.sm),
+          AppInput(controller: _recipientPhone, label: 'Số điện thoại người nhận', keyboardType: TextInputType.phone),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _city,
-            decoration: const InputDecoration(labelText: 'Province/City'),
+            decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
             items: [for (final c in _cities) DropdownMenuItem(value: c, child: Text(c.name))],
             onChanged: _onCitySelected,
           ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _district,
-            decoration: const InputDecoration(labelText: 'District'),
+            decoration: const InputDecoration(labelText: 'Quận/Huyện'),
             items: [for (final d in _districts) DropdownMenuItem(value: d, child: Text(d.name))],
             onChanged: _city == null ? null : _onDistrictSelected,
           ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<AddressOption>(
             initialValue: _ward,
-            decoration: const InputDecoration(labelText: 'Ward'),
+            decoration: const InputDecoration(labelText: 'Phường/Xã'),
             items: [for (final w in _wards) DropdownMenuItem(value: w, child: Text(w.name))],
             onChanged: _district == null ? null : _onWardSelected,
           ),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _addressDetail, label: 'Address detail', hintText: 'Street, house number'),
+          AppInput(controller: _addressDetail, label: 'Địa chỉ chi tiết', hintText: 'Tên đường, số nhà'),
           const SizedBox(height: AppSpacing.sm),
-          AppInput(controller: _note, label: 'Order note (optional)', hintText: 'Note for the delivery person', maxLines: 2),
+          AppInput(controller: _note, label: 'Ghi chú đơn hàng (không bắt buộc)', hintText: 'Ghi chú cho người giao hàng', maxLines: 2),
           const SizedBox(height: AppSpacing.lg),
-          Text('Payment method', style: theme.titleMedium),
+          Text('Phương thức thanh toán', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           for (final method in const ['COD', 'PAYOS'])
             RadioListTile<String>(
               value: method,
               groupValue: _paymentMethod,
-              title: Text(method == 'COD' ? 'Cash on delivery' : 'PayOS'),
+              title: Text(method == 'COD' ? 'Thanh toán khi nhận hàng' : 'PayOS'),
               onChanged: (value) => _onPaymentMethodChanged(value!),
               contentPadding: EdgeInsets.zero,
             ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Shipping method', style: theme.titleMedium),
+          Text('Phương thức vận chuyển', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           if (_ward == null)
-            Text('Select province, district, and ward to see shipping options.', style: theme.bodySmall)
+            Text('Chọn tỉnh/thành, quận/huyện và phường/xã để xem các phương thức vận chuyển.', style: theme.bodySmall)
           else if (_isLoadingRates)
             const Center(child: Padding(padding: EdgeInsets.all(AppSpacing.md), child: CircularProgressIndicator()))
           else if (_rateError != null)
             Text(_rateError!, style: theme.bodySmall?.copyWith(color: AppColors.destructive))
           else if (_rates.isEmpty)
-            Text('No shipping options available for this address.', style: theme.bodySmall)
+            Text('Không có phương thức vận chuyển nào cho địa chỉ này.', style: theme.bodySmall)
           else
             for (final rate in _rates)
               RadioListTile<ShippingRate>(
@@ -323,12 +439,16 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               ),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
-            label: _isSubmitting ? 'Placing order…' : 'Confirm order',
+            label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
             isLoading: _isSubmitting,
-            onPressed: cart.items.isEmpty || !_canSubmit ? null : _confirm,
+            onPressed: items.isEmpty || !_canSubmit ? null : _confirm,
           ),
         ],
       ),
     );
   }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

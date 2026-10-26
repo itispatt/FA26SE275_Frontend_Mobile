@@ -16,19 +16,19 @@ class QuoteService {
   final List<QuoteRequestModel> _quotes = [
     QuoteRequestModel(
       id: 'q1',
-      content: 'I need a bulk quote for a wedding event with 200 guests.',
+      content: 'Tôi cần báo giá số lượng lớn cho một tiệc cưới với 200 khách.',
       status: QuoteStatus.responded,
       createdAt: DateTime.now().subtract(const Duration(days: 14)),
-      details: const [QuoteDetailModel(productId: 'p1', productName: 'Bread Flour 1kg', quantity: 50)],
+      details: const [QuoteDetailModel(productId: 'p1', productName: 'Bột mì làm bánh mì 1kg', quantity: 50)],
     ),
     QuoteRequestModel(
       id: 'q2',
-      content: 'Need a monthly supply quote for a small bakery.',
+      content: 'Cần báo giá cung cấp hàng tháng cho một tiệm bánh nhỏ.',
       status: QuoteStatus.pending,
       createdAt: DateTime.now().subtract(const Duration(days: 2)),
       details: const [
-        QuoteDetailModel(productId: 'p3', productName: 'Caster Sugar 1kg', quantity: 20),
-        QuoteDetailModel(productId: 'p2', productName: 'Cake Flour 1kg', quantity: 30),
+        QuoteDetailModel(productId: 'p3', productName: 'Đường cát 1kg', quantity: 20),
+        QuoteDetailModel(productId: 'p2', productName: 'Bột làm bánh 1kg', quantity: 30),
       ],
     ),
   ];
@@ -41,7 +41,7 @@ class QuoteService {
       final data = _quotes.map((m) => m.toEntity()).toList();
       return QuotesResponse(data: data, hasNextPage: false, totalCount: data.length);
     } catch (e) {
-      throw Exception('Failed to load quote requests: $e');
+      throw Exception('Không thể tải yêu cầu báo giá: $e');
     }
   }
 
@@ -62,7 +62,7 @@ class QuoteService {
       _quotes.insert(0, model);
       return model.toEntity();
     } catch (e) {
-      throw Exception('Failed to create quote request: $e');
+      throw Exception('Không thể tạo yêu cầu báo giá: $e');
     }
   }
 }

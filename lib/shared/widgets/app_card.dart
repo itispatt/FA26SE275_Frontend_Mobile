@@ -12,6 +12,20 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
 
+  /// Shared across every [AppCard] instance (most cards push a route on tap)
+  /// so a fast double-tap doesn't fire [onTap] twice before the first
+  /// navigation lands — go_router/Navigator then builds two pages with the
+  /// same key and hits a `'!keyReservation.contains(key)'` assertion.
+  static DateTime? _lastTapAt;
+
+  void _handleTap() {
+    final now = DateTime.now();
+    final last = _lastTapAt;
+    if (last != null && now.difference(last) < const Duration(milliseconds: 500)) return;
+    _lastTapAt = now;
+    onTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final card = Container(
@@ -34,7 +48,7 @@ class AppCard extends StatelessWidget {
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.xl),
       child: InkWell(
-        onTap: onTap,
+        onTap: _handleTap,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         child: card,
       ),

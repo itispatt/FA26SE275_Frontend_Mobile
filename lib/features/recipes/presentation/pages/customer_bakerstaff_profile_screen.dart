@@ -70,7 +70,7 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Recipes by ${profile.name}', style: theme.titleMedium),
+          Text('Công thức của ${profile.name}', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           for (final recipe in _recipes)
             Padding(

@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for all API/network calls, including streaming recipe videos
+         from Cloudflare R2, in release builds (debug/profile variants already
+         declare this for Flutter tooling). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="fa26se275_mobile"
         android:name="${applicationName}"

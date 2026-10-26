@@ -6,6 +6,7 @@ import 'route_paths.dart';
 
 import '../../features/products/domain/entities/product.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
+import '../../features/cart/domain/entities/cart.dart';
 
 import '../../features/auth/presentation/pages/guest_home_screen.dart';
 import '../../features/auth/presentation/pages/login_screen.dart';
@@ -59,51 +60,16 @@ GoRouter buildAppRouter(AuthSession session) {
             GoRoute(path: RoutePaths.customerHome, builder: (context, state) => const CustomerHomeScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: RoutePaths.customerRecipes,
-              builder: (context, state) => const CustomerRecipesScreen(),
-              routes: [
-                GoRoute(
-                  path: 'detail',
-                  builder: (context, state) => CustomerRecipeDetailScreen(recipe: state.extra as Recipe),
-                ),
-                GoRoute(
-                  path: 'baker',
-                  builder: (context, state) => CustomerBakerStaffProfileScreen(bakerStaffId: state.extra as String),
-                ),
-              ],
-            ),
+            GoRoute(path: RoutePaths.customerRecipes, builder: (context, state) => const CustomerRecipesScreen()),
+          ]),
+          // AI Scan is the center hero tab, not a normal AppNavTab — see
+          // `AppBottomNav`. It stays a shell branch (rather than a pushed
+          // route) so the bottom nav remains mounted while it's active.
+          StatefulShellBranch(routes: [
+            GoRoute(path: RoutePaths.customerAiCamera, builder: (context, state) => const CustomerAiCameraScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: RoutePaths.customerShop,
-              builder: (context, state) => const CustomerShopScreen(),
-              routes: [
-                GoRoute(
-                  path: 'product',
-                  builder: (context, state) => CustomerProductDetailScreen(product: state.extra as Product),
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: RoutePaths.customerCart,
-              builder: (context, state) => const CustomerCartScreen(),
-              routes: [
-                GoRoute(path: 'checkout', builder: (context, state) => const CustomerCheckoutScreen()),
-                GoRoute(
-                  path: 'orders',
-                  builder: (context, state) => const CustomerOrderHistoryScreen(),
-                  routes: [
-                    GoRoute(
-                      path: 'detail',
-                      builder: (context, state) => CustomerOrderDetailScreen(orderId: state.extra as String),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            GoRoute(path: RoutePaths.customerShop, builder: (context, state) => const CustomerShopScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: RoutePaths.customerProfile, builder: (context, state) => const CustomerProfileScreen()),
@@ -111,15 +77,57 @@ GoRouter buildAppRouter(AuthSession session) {
         ],
       ),
 
+      // Cart is reached via the AppBar cart icon (pushed on top of the
+      // active tab), not a bottom-nav tab — see `CartIconButton`.
+      GoRoute(
+        path: RoutePaths.customerCart,
+        builder: (context, state) => const CustomerCartScreen(),
+        routes: [
+          GoRoute(
+            path: 'checkout',
+            builder: (context, state) => CustomerCheckoutScreen(request: state.extra as CheckoutRequest?),
+          ),
+          GoRoute(
+            path: 'orders',
+            builder: (context, state) => const CustomerOrderHistoryScreen(),
+            routes: [
+              GoRoute(
+                path: 'detail',
+                builder: (context, state) => CustomerOrderDetailScreen(orderId: state.extra as String),
+              ),
+            ],
+          ),
+        ],
+      ),
+
       GoRoute(path: RoutePaths.customerAiIngredients, builder: (context, state) => const CustomerAiIngredientScreen()),
-      GoRoute(path: RoutePaths.customerAiCamera, builder: (context, state) => const CustomerAiCameraScreen()),
       GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),
       GoRoute(path: RoutePaths.customerRequestQuote, builder: (context, state) => const CustomerRequestQuoteScreen()),
+
+      // Top-level (not nested under the Recipes/Shop shell branches): each is
+      // reached from screens outside its "owning" tab too (home, bookmarks,
+      // notifications, ...). Nesting them under a StatefulShellBranch's own
+      // GoRoute made go_router re-synthesize that branch's already-mounted
+      // IndexedStack page when pushed from elsewhere, producing two pages
+      // with the same key and crashing with
+      // `'!keyReservation.contains(key)'`.
+      GoRoute(
+        path: RoutePaths.customerRecipeDetail,
+        builder: (context, state) => CustomerRecipeDetailScreen(recipe: state.extra as Recipe),
+      ),
+      GoRoute(
+        path: RoutePaths.customerBakerStaffProfile,
+        builder: (context, state) => CustomerBakerStaffProfileScreen(bakerStaffId: state.extra as String),
+      ),
+      GoRoute(
+        path: RoutePaths.customerProductDetail,
+        builder: (context, state) => CustomerProductDetailScreen(product: state.extra as Product),
+      ),
     ],
     errorBuilder: (context, state) => Scaffold(
-      body: Center(child: Text('Route not found: ${state.uri}')),
+      body: Center(child: Text('Không tìm thấy đường dẫn: ${state.uri}')),
     ),
   );
 }

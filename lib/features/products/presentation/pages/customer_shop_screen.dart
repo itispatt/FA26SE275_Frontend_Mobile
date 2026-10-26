@@ -5,8 +5,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/product_card.dart';
-import '../../../cart/presentation/cart_scope.dart';
+import '../../../../shared/widgets/cart_icon_button.dart';
+import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/product_service.dart';
+import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
 
 class CustomerShopScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class CustomerShopScreen extends StatefulWidget {
 class _CustomerShopScreenState extends State<CustomerShopScreen> {
   final _productService = ProductService();
   final _search = TextEditingController();
+  String _query = '';
   ProductCategoryOption? _categoryFilter;
   List<ProductCategoryOption> _categories = [];
   List<Product> _products = [];
@@ -54,20 +57,21 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load products: $e';
+        _error = 'Không thể tải sản phẩm: $e';
         _isLoading = false;
       });
     }
   }
 
   List<Product> get _filtered {
-    final query = _search.text.trim().toLowerCase();
     return _products.where((product) {
-      final matchesQuery = query.isEmpty || product.name.toLowerCase().contains(query);
+      final matchesQuery = matchesSearch(product.name, _query);
       final matchesCategory = _categoryFilter == null || product.categoryId == _categoryFilter!.id;
       return matchesQuery && matchesCategory;
     }).toList();
   }
+
+  void _applySearch() => setState(() => _query = _search.text);
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +80,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     }
     if (_error != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Shop')),
+        appBar: AppBar(title: const Text('Cửa hàng')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -87,7 +91,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 const SizedBox(height: AppSpacing.md),
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Retry', onPressed: _load),
+                AppButton(label: 'Thử lại', onPressed: _load),
               ],
             ),
           ),
@@ -96,15 +100,19 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Shop')),
+      appBar: AppBar(title: const Text('Cửa hàng'), actions: const [BookmarkIconButton(), CartIconButton()]),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.base),
             child: TextField(
               controller: _search,
-              decoration: const InputDecoration(hintText: 'Search products', prefixIcon: Icon(Icons.search)),
-              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Tìm kiếm sản phẩm',
+                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _applySearch, tooltip: 'Tìm kiếm'),
+              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
             ),
           ),
           SizedBox(
@@ -133,7 +141,9 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 crossAxisCount: 2,
                 mainAxisSpacing: AppSpacing.md,
                 crossAxisSpacing: AppSpacing.md,
-                childAspectRatio: 0.68,
+                // Tall enough for a 2-line product name + brand + price
+                // row without the card's bottom padding overflowing.
+                childAspectRatio: 0.58,
               ),
               itemCount: _filtered.length,
               itemBuilder: (context, index) {
@@ -141,10 +151,6 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 return ProductCard(
                   product: product,
                   onTap: () => context.push(RoutePaths.customerProductDetail, extra: product),
-                  onAddToCart: () {
-                    CartScope.of(context).addProduct(product);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product.name} added to cart')));
-                  },
                 );
               },
             ),

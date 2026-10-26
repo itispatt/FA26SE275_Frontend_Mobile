@@ -15,19 +15,19 @@ class OrderStatusBadge extends StatelessWidget {
   String get _label {
     switch (status) {
       case OrderStatus.awaitingPayment:
-        return 'Awaiting payment';
+        return 'Chờ thanh toán';
       case OrderStatus.pending:
-        return 'Pending';
+        return 'Đang chờ xử lý';
       case OrderStatus.confirmed:
-        return 'Confirmed';
+        return 'Đã xác nhận';
       case OrderStatus.readyToShip:
-        return 'Ready to ship';
+        return 'Sẵn sàng giao';
       case OrderStatus.shipping:
-        return 'Shipping';
+        return 'Đang giao hàng';
       case OrderStatus.delivered:
-        return 'Delivered';
+        return 'Đã giao hàng';
       case OrderStatus.cancelled:
-        return 'Cancelled';
+        return 'Đã hủy';
     }
   }
 

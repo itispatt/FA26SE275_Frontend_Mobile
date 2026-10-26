@@ -14,6 +14,31 @@ class Rating {
   Map<String, dynamic> toJson() => {'average': average, 'count': count};
 }
 
+/// [Rating] plus a 1-5 star breakdown (count of ratings at each score) —
+/// everything [RecipeService.getRatingStats] computes from one fetch of a
+/// recipe's `RecipeRating` rows, since the backend has no aggregate endpoint.
+class RecipeRatingStats {
+  const RecipeRatingStats({required this.rating, required this.breakdown});
+
+  final Rating rating;
+
+  /// Score (1-5) -> how many ratings had that score.
+  final Map<int, int> breakdown;
+
+  static const empty = RecipeRatingStats(rating: Rating(average: 0, count: 0), breakdown: {});
+}
+
+/// The signed-in customer's own `RecipeRating` row for a recipe, if any —
+/// carries the rating's id so [RecipeService.submitRating] can PUT an update
+/// instead of POSTing a duplicate (the backend rejects a second rating for
+/// the same recipe/customer pair).
+class MyRecipeRating {
+  const MyRecipeRating({required this.id, required this.score});
+
+  final String id;
+  final int score;
+}
+
 class Comment {
   const Comment({
     required this.id,

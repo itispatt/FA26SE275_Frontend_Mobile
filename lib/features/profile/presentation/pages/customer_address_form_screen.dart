@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+import '../../../../core/api/customer_address_service.dart';
+import '../../../../core/api/shipping_service.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
+import '../../../orders/domain/entities/shipping_option.dart';
+import '../../data/models/customer_address_dto.dart';
+import '../../domain/entities/customer_address.dart';
+
+/// Add/edit a saved delivery address. Pops with `true` on success so the
+/// list screen knows to reload.
+class CustomerAddressFormScreen extends StatefulWidget {
+  const CustomerAddressFormScreen({super.key, this.address});
+
+  /// `null` creates a new address; otherwise edits this one.
+  final CustomerAddress? address;
+
+  @override
+  State<CustomerAddressFormScreen> createState() => _CustomerAddressFormScreenState();
+}
+
+class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
+  final _addressService = CustomerAddressService();
+  final _shippingService = ShippingService();
+  final _receiverName = TextEditingController();
+  final _receiverPhone = TextEditingController();
+  final _addressDetail = TextEditingController();
+
+  List<AddressOption> _cities = [];
+  List<AddressOption> _districts = [];
+  List<AddressOption> _wards = [];
+  AddressOption? _city;
+  AddressOption? _district;
+  AddressOption? _ward;
+  bool _defaultAddress = false;
+  bool _isLoading = true;
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final address = widget.address;
+    if (address != null) {
+      _receiverName.text = address.receiverName;
+      _receiverPhone.text = address.receiverPhone;
+      _addressDetail.text = address.addressDetail;
+      _defaultAddress = address.defaultAddress;
+    }
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _receiverName.dispose();
+    _receiverPhone.dispose();
+    _addressDetail.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final cities = await _shippingService.getCities();
+    if (!mounted) return;
+    setState(() => _cities = cities);
+
+    final address = widget.address;
+    if (address == null) {
+      setState(() => _isLoading = false);
+      return;
+    }
+    final city = cities.where((c) => c.code == address.provinceCode).firstOrNull;
+    if (city != null) {
+      final districts = await _shippingService.getDistricts(city.code);
+      if (!mounted) return;
+      final district = districts.where((d) => d.code == address.districtCode).firstOrNull;
+      List<AddressOption> wards = [];
+      AddressOption? ward;
+      if (district != null) {
+        wards = await _shippingService.getWards(district.code);
+        if (!mounted) return;
+        ward = wards.where((w) => w.code == address.wardCode).firstOrNull;
+      }
+      setState(() {
+        _city = city;
+        _districts = districts;
+        _district = district;
+        _wards = wards;
+        _ward = ward;
+      });
+    }
+    setState(() => _isLoading = false);
+  }
+
+  Future<void> _onCitySelected(AddressOption? city) async {
+    setState(() {
+      _city = city;
+      _district = null;
+      _ward = null;
+      _districts = [];
+      _wards = [];
+    });
+    if (city == null) return;
+    final districts = await _shippingService.getDistricts(city.code);
+    if (!mounted) return;
+    setState(() => _districts = districts);
+  }
+
+  Future<void> _onDistrictSelected(AddressOption? district) async {
+    setState(() {
+      _district = district;
+      _ward = null;
+      _wards = [];
+    });
+    if (district == null) return;
+    final wards = await _shippingService.getWards(district.code);
+    if (!mounted) return;
+    setState(() => _wards = wards);
+  }
+
+  bool get _canSave =>
+      !_isSaving &&
+      _receiverName.text.trim().isNotEmpty &&
+      _receiverPhone.text.trim().isNotEmpty &&
+      _city != null &&
+      _district != null &&
+      _ward != null &&
+      _addressDetail.text.trim().isNotEmpty;
+
+  Future<void> _save() async {
+    final city = _city!;
+    final district = _district!;
+    final ward = _ward!;
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    final dto = CustomerAddressDTO(
+      receiverName: _receiverName.text.trim(),
+      receiverPhone: _receiverPhone.text.trim(),
+      provinceCode: city.code,
+      districtCode: district.code,
+      wardCode: ward.code,
+      addressDetail: _addressDetail.text.trim(),
+      fullAddress: '${_addressDetail.text.trim()}, ${ward.name}, ${district.name}, ${city.name}',
+      defaultAddress: _defaultAddress,
+    );
+    try {
+      final existing = widget.address;
+      if (existing == null) {
+        await _addressService.create(dto);
+      } else {
+        await _addressService.update(existing.id, dto);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Không thể lưu địa chỉ: $e';
+        _isSaving = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.address != null;
+    return Scaffold(
+      appBar: AppBar(title: Text(isEditing ? 'Sửa địa chỉ' : 'Thêm địa chỉ mới')),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              children: [
+                AppInput(
+                  controller: _receiverName,
+                  label: 'Tên người nhận',
+                  hintText: 'Họ và tên',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppInput(
+                  controller: _receiverPhone,
+                  label: 'Số điện thoại',
+                  keyboardType: TextInputType.phone,
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<AddressOption>(
+                  initialValue: _city,
+                  decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
+                  items: [for (final c in _cities) DropdownMenuItem(value: c, child: Text(c.name))],
+                  onChanged: _onCitySelected,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<AddressOption>(
+                  initialValue: _district,
+                  decoration: const InputDecoration(labelText: 'Quận/Huyện'),
+                  items: [for (final d in _districts) DropdownMenuItem(value: d, child: Text(d.name))],
+                  onChanged: _city == null ? null : _onDistrictSelected,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<AddressOption>(
+                  initialValue: _ward,
+                  decoration: const InputDecoration(labelText: 'Phường/Xã'),
+                  items: [for (final w in _wards) DropdownMenuItem(value: w, child: Text(w.name))],
+                  onChanged: _district == null ? null : (w) => setState(() => _ward = w),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppInput(
+                  controller: _addressDetail,
+                  label: 'Địa chỉ chi tiết',
+                  hintText: 'Tên đường, số nhà',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Đặt làm địa chỉ mặc định'),
+                  value: _defaultAddress,
+                  onChanged: (value) => setState(() => _defaultAddress = value),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                AppButton(
+                  label: _isSaving ? 'Đang lưu…' : 'Lưu địa chỉ',
+                  isLoading: _isSaving,
+                  onPressed: _canSave ? _save : null,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
+}

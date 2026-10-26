@@ -26,18 +26,29 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
   }
 
   Future<void> _load() async {
-    final bookmarked = await _recipeService.getBookmarked();
-    if (!mounted) return;
-    setState(() {
-      _bookmarked = bookmarked;
-      _isLoading = false;
-    });
+    try {
+      final bookmarked = await _recipeService.getBookmarked();
+      if (!mounted) return;
+      setState(() {
+        _bookmarked = bookmarked;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   Future<void> _removeBookmark(Recipe recipe) async {
-    await _recipeService.toggleBookmark(recipe.id);
-    if (!mounted) return;
-    setState(() => _bookmarked = _bookmarked.where((r) => r.id != recipe.id).toList());
+    try {
+      await _recipeService.toggleBookmark(recipe.id);
+      if (!mounted) return;
+      setState(() => _bookmarked = _bookmarked.where((r) => r.id != recipe.id).toList());
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override
@@ -49,7 +60,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Saved recipes (${_bookmarked.length})')),
+      appBar: AppBar(title: Text('Công thức đã lưu (${_bookmarked.length})')),
       body: _bookmarked.isEmpty
           ? Center(
               child: Column(
@@ -57,19 +68,14 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
                 children: [
                   const Icon(Icons.bookmark_border, size: 40, color: AppColors.mutedForeground),
                   const SizedBox(height: AppSpacing.md),
-                  Text('No saved recipes yet', style: theme.bodyMedium),
+                  Text('Chưa có công thức đã lưu', style: theme.bodyMedium),
                 ],
               ),
             )
-          : GridView.builder(
+          : ListView.separated(
               padding: const EdgeInsets.all(AppSpacing.base),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: AppSpacing.md,
-                crossAxisSpacing: AppSpacing.md,
-                childAspectRatio: 0.78,
-              ),
               itemCount: _bookmarked.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
               itemBuilder: (context, index) {
                 final recipe = _bookmarked[index];
                 return RecipeCard(

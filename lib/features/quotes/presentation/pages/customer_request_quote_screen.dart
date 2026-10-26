@@ -62,7 +62,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
           controller: scrollController,
           padding: const EdgeInsets.all(AppSpacing.base),
           children: [
-            Text('Select a product', style: Theme.of(context).textTheme.titleLarge),
+            Text('Chọn sản phẩm', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.md),
             for (final product in _products)
               ListTile(
@@ -91,7 +91,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   Future<void> _submit() async {
     if (_content.text.trim().isEmpty || _selectedItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a description and at least one product.')),
+        const SnackBar(content: Text('Vui lòng nhập mô tả và chọn ít nhất một sản phẩm.')),
       );
       return;
     }
@@ -104,7 +104,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     );
     final created = await _quoteService.create(dto);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Quote request sent')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã gửi yêu cầu báo giá')));
     setState(() {
       _quotes = [created, ..._quotes];
       _showForm = false;
@@ -121,7 +121,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Request a quote'),
+        title: const Text('Yêu cầu báo giá'),
         actions: [
           IconButton(
             icon: Icon(_showForm ? Icons.close : Icons.add),
@@ -142,7 +142,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
           children: [
             const Icon(Icons.request_quote_outlined, size: 40, color: AppColors.mutedForeground),
             const SizedBox(height: AppSpacing.md),
-            Text('No quote requests yet', style: theme.bodyMedium),
+            Text('Chưa có yêu cầu báo giá nào', style: theme.bodyMedium),
           ],
         ),
       );
@@ -160,10 +160,10 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
             children: [
               Row(
                 children: [
-                  Text('Request #${quote.id}', style: theme.titleMedium),
+                  Text('Yêu cầu #${quote.id}', style: theme.titleMedium),
                   const Spacer(),
                   AppBadge(
-                    label: quote.status == QuoteStatus.responded ? 'Responded' : 'Pending',
+                    label: quote.status == QuoteStatus.responded ? 'Đã phản hồi' : 'Đang chờ',
                     variant: quote.status == QuoteStatus.responded ? AppBadgeVariant.primary : AppBadgeVariant.outline,
                   ),
                 ],
@@ -192,16 +192,16 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        Text('New request', style: theme.titleLarge),
+        Text('Yêu cầu mới', style: theme.titleLarge),
         const SizedBox(height: AppSpacing.md),
         AppInput(
           controller: _content,
-          label: 'Describe your request',
-          hintText: 'e.g. I need a bulk quote for...',
+          label: 'Mô tả yêu cầu của bạn',
+          hintText: 'Ví dụ: Tôi cần báo giá số lượng lớn cho...',
           maxLines: 4,
         ),
         const SizedBox(height: AppSpacing.md),
-        Text('Products', style: theme.titleMedium),
+        Text('Sản phẩm', style: theme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         if (_selectedItems.isEmpty)
           Container(
@@ -210,7 +210,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               border: Border.all(color: AppColors.border),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text('No products selected yet', style: theme.bodySmall),
+            child: Text('Chưa chọn sản phẩm nào', style: theme.bodySmall),
           )
         else
           for (final item in _selectedItems)
@@ -250,19 +250,19 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                 ],
               ),
             ),
-        TextButton.icon(onPressed: _pickProduct, icon: const Icon(Icons.add), label: const Text('Add product')),
+        TextButton.icon(onPressed: _pickProduct, icon: const Icon(Icons.add), label: const Text('Thêm sản phẩm')),
         const SizedBox(height: AppSpacing.lg),
         Row(
           children: [
             Expanded(
               child: AppButton(
-                label: 'Cancel',
+                label: 'Hủy',
                 variant: AppButtonVariant.outline,
                 onPressed: () => setState(() => _showForm = false),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(child: AppButton(label: 'Send request', onPressed: _submit)),
+            Expanded(child: AppButton(label: 'Gửi yêu cầu', onPressed: _submit)),
           ],
         ),
       ],

@@ -15,28 +15,28 @@ class NotificationService {
   final List<NotificationModel> _notifications = [
     NotificationModel(
       id: 'n1',
-      content: 'Order ORD-1001 is on its way!',
+      content: 'Đơn hàng ORD-1001 đang được giao!',
       createdAt: DateTime.now().subtract(const Duration(hours: 2)),
       refType: NotificationRefType.order,
       refId: 'ORD-1001',
     ),
     NotificationModel(
       id: 'n2',
-      content: 'Recipe "Classic Sourdough Loaf" was just updated.',
+      content: 'Công thức "Classic Sourdough Loaf" vừa được cập nhật.',
       createdAt: DateTime.now().subtract(const Duration(hours: 5)),
       refType: NotificationRefType.recipe,
       refId: 'r1',
     ),
     NotificationModel(
       id: 'n3',
-      content: 'Your quote request has been responded to.',
+      content: 'Yêu cầu báo giá của bạn đã được phản hồi.',
       createdAt: DateTime.now().subtract(const Duration(days: 1)),
       refType: NotificationRefType.system,
       isRead: true,
     ),
     NotificationModel(
       id: 'n4',
-      content: 'Shipment GOSHIP2026092012001 was delivered.',
+      content: 'Kiện hàng GOSHIP2026092012001 đã được giao thành công.',
       createdAt: DateTime.now().subtract(const Duration(days: 6)),
       refType: NotificationRefType.shipment,
       refId: 'ORD-1000',
@@ -51,7 +51,7 @@ class NotificationService {
       final data = _notifications.map((m) => m.toEntity()).toList();
       return NotificationsResponse(data: data, hasNextPage: false, totalCount: data.length);
     } catch (e) {
-      throw Exception('Failed to load notifications: $e');
+      throw Exception('Không thể tải thông báo: $e');
     }
   }
 
@@ -59,12 +59,12 @@ class NotificationService {
     try {
       // TODO: replace with `await _dio.patch('${ApiConstants.notifications}/$id', data: const UpdateNotificationDTO(isRead: true).toJson());`
       final index = _notifications.indexWhere((n) => n.id == id);
-      if (index == -1) throw Exception('Notification $id not found');
+      if (index == -1) throw Exception('Không tìm thấy thông báo $id');
       final updated = _notifications[index].copyWith(isRead: true);
       _notifications[index] = updated;
       return updated.toEntity();
     } catch (e) {
-      throw Exception('Failed to update notification: $e');
+      throw Exception('Không thể cập nhật thông báo: $e');
     }
   }
 }

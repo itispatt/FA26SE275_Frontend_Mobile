@@ -1,23 +1,43 @@
 import 'package:dio/dio.dart';
+import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/recipes/domain/entities/baker_staff_profile.dart';
 import '../../features/recipes/domain/entities/comment.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
 import '../../features/recipes/data/models/baker_staff_profile_model.dart';
 import '../../features/recipes/data/models/recipe_model.dart';
+import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 
-/// Class-based service for the recipes/bakerstaff catalog. No real backend
-/// exists yet, so every method is backed by the seed data below instead of
-/// `_dio` — each has a `// TODO` marking the real call to make once a
-/// backend is wired up. Bookmark state lives here (not on the model) since
+/// Class-based service for the recipes/bakerstaff catalog. [search] hits the
+/// real `/api/v1/recipes/search` backend, and bookmarks/ratings hit
+/// `/api/v1/recipe-bookmarks` and `/api/v1/recipe-ratings` (see BE's
+/// `RecipeBookmarkController` / `RecipeRatingController`); the rest still
+/// read the seed data below, each with a `// TODO` marking the real call to
+/// make once wired up. Bookmark state lives here (not on the model) since
 /// it's genuinely service-owned, mutable state, not part of the catalog data.
+///
+/// Singleton (mirrors [DioClient]) — every screen does `RecipeService()`
+/// expecting one shared instance; before this was a plain constructor, each
+/// screen got its own `_bookmarkIdByRecipe` cache, so a bookmark toggled on
+/// one screen wouldn't show as bookmarked on another until that other
+/// screen's cache happened to be reloaded from scratch.
 class RecipeService {
-  RecipeService() : _dio = DioClient.instance.dio;
+  factory RecipeService() => instance;
 
-  // ignore: unused_field
+  RecipeService._internal() : _dio = DioClient.instance.dio;
+
+  static final RecipeService instance = RecipeService._internal();
+
   final Dio _dio;
-  final Set<String> _bookmarkedIds = {};
+
+  /// recipeId -> that bookmark row's id, for the signed-in customer. Lazily
+  /// filled by [_ensureBookmarksLoaded] from `GET .../user/{customerId}`
+  /// (there's no "is this recipe bookmarked by me" endpoint), then kept in
+  /// sync by [toggleBookmark] so repeat lookups don't re-hit the network.
+  final Map<String, String> _bookmarkIdByRecipe = {};
+  bool _bookmarksLoaded = false;
+  String? _customerId;
 
   final List<BakerStaffProfileModel> _bakerStaff = const [
     BakerStaffProfileModel(
@@ -137,6 +157,40 @@ class RecipeService {
     ),
   ];
 
+  /// Real backend call to `GET /api/v1/recipes/search`. `recipeStatus` fixed
+  /// to `PUBLISHED` since this is the customer-facing browse/search screen —
+  /// drafts belong to the baker-staff authoring flow, not here.
+  Future<RecipesResponse> search({String? query, RecipeDifficulty? difficulty, int page = 0, int size = 30}) async {
+    try {
+      await _ensureBookmarksLoaded();
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.recipeSearch,
+        queryParameters: {
+          if (query != null && query.trim().isNotEmpty) 'search': query.trim(),
+          if (difficulty != null) 'difficulty': difficulty.name.toUpperCase(),
+          'recipeStatus': 'PUBLISHED',
+          'page': page,
+          'size': size,
+          'sort': 'createdAt,desc',
+        },
+      );
+      final page0 = res.data!['data'] as Map<String, dynamic>;
+      final content = (page0['content'] as List? ?? const [])
+          .map((e) => RecipeSearchModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final data = content.map((m) => m.toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(m.id))).toList();
+      final totalPages = (page0['totalPages'] as num?)?.toInt() ?? 1;
+      final currentPage = (page0['currentPage'] as num?)?.toInt() ?? 0;
+      final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
+      return RecipesResponse(data: data, hasNextPage: currentPage + 1 < totalPages, totalCount: totalElements);
+    } on DioException catch (e) {
+      throw Exception('Không thể tìm kiếm công thức: ${e.message}');
+    }
+  }
+
+  /// Mock catalog browse — superseded by [search] for the customer-facing
+  /// screen; kept for the few call sites (e.g. baker-staff profile recipe
+  /// list) not yet wired to the real backend.
   Future<RecipesResponse> getAll({String? search, String? category}) async {
     try {
       // TODO: replace with `final res = await _dio.get(ApiConstants.recipes, queryParameters: {'search': search, 'category': category});`
@@ -155,21 +209,25 @@ class RecipeService {
       if (category != null) {
         results = results.where((r) => r.category == category).toList();
       }
-      final data = results.map((m) => m.toEntity(isBookmarked: _bookmarkedIds.contains(m.id))).toList();
+      await _ensureBookmarksLoaded();
+      final data = results.map((m) => m.toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(m.id))).toList();
       return RecipesResponse(data: data, hasNextPage: false, totalCount: data.length);
     } catch (e) {
-      throw Exception('Failed to load recipes: $e');
+      throw Exception('Không thể tải công thức: $e');
     }
   }
 
+  /// Real backend call to `GET /api/v1/recipes/{id}` — same `RecipeResponse`
+  /// shape as a `search` result row, so it shares [RecipeSearchModel].
   Future<Recipe> getById(String id) async {
     try {
-      // TODO: replace with `final res = await _dio.get('${ApiConstants.recipes}/$id');`
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      final model = _recipes.firstWhere((r) => r.id == id, orElse: () => throw Exception('Recipe $id not found'));
-      return model.toEntity(isBookmarked: _bookmarkedIds.contains(id));
-    } catch (e) {
-      throw Exception('Failed to load recipe: $e');
+      await _ensureBookmarksLoaded();
+      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipes}/$id');
+      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
+      final stats = await getRatingStats(id);
+      return model.toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(id)).copyWith(rating: stats.rating);
+    } on DioException catch (e) {
+      throw Exception('Không thể tải công thức: ${e.message}');
     }
   }
 
@@ -179,35 +237,166 @@ class RecipeService {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       final model = _bakerStaff.firstWhere(
         (b) => b.id == id,
-        orElse: () => const BakerStaffProfileModel(id: '', name: 'Unknown', bio: ''),
+        orElse: () => const BakerStaffProfileModel(id: '', name: 'Không xác định', bio: ''),
       );
       return model.toEntity();
     } catch (e) {
-      throw Exception('Failed to load baker staff profile: $e');
+      throw Exception('Không thể tải hồ sơ nhân viên làm bánh: $e');
     }
   }
 
+  /// Real backend call to `GET /api/v1/customers/me` — only [UUID]
+  /// `customerId` is used here, cached for the session since it never
+  /// changes for a signed-in user.
+  Future<String> _getCustomerId() async {
+    final cached = _customerId;
+    if (cached != null) return cached;
+    final res = await _dio.get<Map<String, dynamic>>(ApiConstants.customersMe);
+    final id = (res.data!['data'] as Map<String, dynamic>)['customerId'] as String;
+    _customerId = id;
+    return id;
+  }
+
+  /// Fills [_bookmarkIdByRecipe] from `GET .../user/{customerId}`. Cached
+  /// after the first successful call — there is no "is this recipe
+  /// bookmarked by me" endpoint, so this is the only way to know bookmark
+  /// state for a list of recipes.
+  ///
+  /// [force] re-fetches even if already loaded and *rethrows* on failure,
+  /// for [toggleBookmark]/[getBookmarked] where acting on stale/empty state
+  /// is the actual bug being guarded against (and the caller should see why
+  /// it failed). The non-forced, swallow-errors path is for [search]/
+  /// [getById], where a bookmark-list hiccup shouldn't break recipe
+  /// browsing — they just show bookmark state as unknown instead.
+  Future<void> _ensureBookmarksLoaded({bool force = false}) async {
+    if (_bookmarksLoaded && !force) return;
+    try {
+      final customerId = await _getCustomerId();
+      final res = await _dio.get<Map<String, dynamic>>(
+        '${ApiConstants.recipeBookmarks}/user/$customerId',
+        queryParameters: {'size': 500},
+      );
+      final page = res.data!['data'] as Map<String, dynamic>;
+      final content = page['content'] as List? ?? const [];
+      _bookmarkIdByRecipe.clear();
+      for (final e in content) {
+        final m = e as Map<String, dynamic>;
+        _bookmarkIdByRecipe[m['recipeId'] as String] = m['id'] as String;
+      }
+      _bookmarksLoaded = true;
+    } on DioException catch (e) {
+      if (force) throw Exception(_backendMessage(e));
+      // Not signed in yet, or a transient failure — leave bookmarks unknown
+      // rather than failing the recipe list/detail call that triggered this.
+    }
+  }
+
+  /// The backend's `ApiResponse.message` when present (e.g. "Bookmark
+  /// already exists"), falling back to Dio's own message — far more useful
+  /// in a SnackBar than a generic "Http status error [400]".
+  String _backendMessage(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['message'] is String) return data['message'] as String;
+    return e.message ?? e.toString();
+  }
+
+  /// Real backend call: creates via `POST /api/v1/recipe-bookmarks` or
+  /// removes via `DELETE /api/v1/recipe-bookmarks/{id}`. Always force-syncs
+  /// with the server first, rather than trusting the cache, so this can
+  /// never act on stale bookmark state.
   Future<bool> toggleBookmark(String recipeId) async {
     try {
-      // TODO: replace with `await _dio.post('${ApiConstants.recipeBookmarks}/$recipeId/toggle');`
-      if (_bookmarkedIds.contains(recipeId)) {
-        _bookmarkedIds.remove(recipeId);
-      } else {
-        _bookmarkedIds.add(recipeId);
+      await _ensureBookmarksLoaded(force: true);
+      final existingId = _bookmarkIdByRecipe[recipeId];
+      if (existingId != null) {
+        await _dio.delete<void>('${ApiConstants.recipeBookmarks}/$existingId');
+        _bookmarkIdByRecipe.remove(recipeId);
+        return false;
       }
-      return _bookmarkedIds.contains(recipeId);
-    } catch (e) {
-      throw Exception('Failed to toggle bookmark: $e');
+      final res = await _dio.post<Map<String, dynamic>>(ApiConstants.recipeBookmarks, data: {'recipeId': recipeId});
+      final created = res.data!['data'] as Map<String, dynamic>;
+      _bookmarkIdByRecipe[recipeId] = created['id'] as String;
+      return true;
+    } on DioException catch (e) {
+      throw Exception('Không thể cập nhật trạng thái lưu: ${_backendMessage(e)}');
     }
   }
 
+  /// Real backend call: lists the signed-in customer's bookmarks, then
+  /// fetches each bookmarked recipe's full detail (the bookmark row itself
+  /// only carries `recipeId`, not the recipe's data). Force-syncs first so
+  /// this screen always reflects the server, not whatever the cache held
+  /// from earlier in the session.
   Future<List<Recipe>> getBookmarked() async {
     try {
-      // TODO: replace with `final res = await _dio.get(ApiConstants.recipeBookmarks);`
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      return _recipes.where((r) => _bookmarkedIds.contains(r.id)).map((m) => m.toEntity(isBookmarked: true)).toList();
-    } catch (e) {
-      throw Exception('Failed to load bookmarked recipes: $e');
+      await _ensureBookmarksLoaded(force: true);
+      final recipeIds = _bookmarkIdByRecipe.keys.toList();
+      final recipes = await Future.wait(recipeIds.map(getById));
+      return recipes;
+    } on DioException catch (e) {
+      throw Exception('Không thể tải công thức đã lưu: ${e.message}');
+    }
+  }
+
+  /// Real backend call to `GET /api/v1/recipe-ratings/recipe/{recipeId}`.
+  /// There's no server-side aggregate, so this fetches the total count first
+  /// and then the full page to average + bucket client-side — two calls, but
+  /// exact rather than approximated from a capped page size.
+  Future<RecipeRatingStats> getRatingStats(String recipeId) async {
+    try {
+      final countRes = await _dio.get<Map<String, dynamic>>(
+        '${ApiConstants.recipeRatings}/recipe/$recipeId',
+        queryParameters: {'size': 1},
+      );
+      final total = ((countRes.data!['data'] as Map<String, dynamic>)['totalElements'] as num?)?.toInt() ?? 0;
+      if (total == 0) return RecipeRatingStats.empty;
+
+      final fullRes = await _dio.get<Map<String, dynamic>>(
+        '${ApiConstants.recipeRatings}/recipe/$recipeId',
+        queryParameters: {'size': total},
+      );
+      final content = (fullRes.data!['data'] as Map<String, dynamic>)['content'] as List? ?? const [];
+      final scores = content.map((e) => ((e as Map<String, dynamic>)['score'] as num).toInt()).toList();
+      final average = scores.isEmpty ? 0.0 : scores.reduce((a, b) => a + b) / scores.length;
+      final breakdown = <int, int>{for (var s = 1; s <= 5; s++) s: scores.where((score) => score == s).length};
+      return RecipeRatingStats(rating: Rating(average: average, count: total), breakdown: breakdown);
+    } on DioException {
+      return RecipeRatingStats.empty;
+    }
+  }
+
+  /// Real backend call to `GET /api/v1/recipe-ratings/user/{customerId}`,
+  /// filtered client-side to this recipe — there's no "my rating for this
+  /// recipe" endpoint either.
+  Future<MyRecipeRating?> getMyRating(String recipeId) async {
+    final customerId = await _getCustomerId();
+    final res = await _dio.get<Map<String, dynamic>>(
+      '${ApiConstants.recipeRatings}/user/$customerId',
+      queryParameters: {'size': 500},
+    );
+    final content = (res.data!['data'] as Map<String, dynamic>)['content'] as List? ?? const [];
+    for (final e in content) {
+      final m = e as Map<String, dynamic>;
+      if (m['recipeId'] == recipeId) {
+        return MyRecipeRating(id: m['id'] as String, score: (m['score'] as num).toInt());
+      }
+    }
+    return null;
+  }
+
+  /// Real backend call: `POST /api/v1/recipe-ratings` the first time the
+  /// customer rates this recipe, `PUT .../{id}` to change it afterwards (the
+  /// backend rejects a second rating for the same recipe/customer pair).
+  Future<void> submitRating(String recipeId, int score) async {
+    try {
+      final existing = await getMyRating(recipeId);
+      if (existing != null) {
+        await _dio.put<void>('${ApiConstants.recipeRatings}/${existing.id}', data: {'recipeId': recipeId, 'score': score});
+      } else {
+        await _dio.post<void>(ApiConstants.recipeRatings, data: {'recipeId': recipeId, 'score': score});
+      }
+    } on DioException catch (e) {
+      throw Exception('Không thể gửi đánh giá: ${e.message}');
     }
   }
 }

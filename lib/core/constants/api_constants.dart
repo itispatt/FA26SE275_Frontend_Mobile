@@ -45,12 +45,20 @@ class ApiConstants {
 
   static const customersMe = '/api/v1/customers/me';
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
+  static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
   static const hobbies = '/api/v1/hobbies';
 
-  static const recipes = '/recipes';
+  /// Real backend path — see `BE`'s `RecipeController`.
+  static const recipes = '/api/v1/recipes';
+  static const recipeSearch = '$recipes/search';
+
   static const bakerStaffProfiles = '/baker-staff';
-  static const recipeBookmarks = '/recipes/bookmarks';
+
+  /// Real backend paths — see `BE`'s `RecipeBookmarkController` /
+  /// `RecipeRatingController`.
+  static const recipeBookmarks = '/api/v1/recipe-bookmarks';
+  static const recipeRatings = '/api/v1/recipe-ratings';
 
   /// Real backend path — note no `/v1` segment, unlike every other module
   /// (see `API_REFERENCE.md` anomaly 1).

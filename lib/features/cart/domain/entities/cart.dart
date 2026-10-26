@@ -30,3 +30,15 @@ class Cart {
   double get total => subtotal + shippingFee;
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
 }
+
+/// What checkout should order: either a subset the customer ticked on the
+/// cart screen ([isBuyNow] false — those lines get removed from the shared
+/// cart once the order succeeds, leaving anything left unchecked), or a
+/// single ad-hoc line from product detail's "Mua ngay" ([isBuyNow] true —
+/// never touches the shared cart at all, since it was never added to it).
+class CheckoutRequest {
+  const CheckoutRequest({required this.items, this.isBuyNow = false});
+
+  final List<CartItem> items;
+  final bool isBuyNow;
+}
