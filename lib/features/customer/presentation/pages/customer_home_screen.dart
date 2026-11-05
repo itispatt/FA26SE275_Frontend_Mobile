@@ -7,8 +7,6 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
-import '../../../../shared/widgets/cart_icon_button.dart';
-import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
@@ -101,6 +99,20 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  /// Re-checks bookmark flags on the already-loaded [_recipes] against the
+  /// server — see [RecipeService.refreshBookmarkedIds].
+  Future<void> _syncBookmarkFlags() async {
+    try {
+      final ids = await _recipeService.refreshBookmarkedIds();
+      if (!mounted) return;
+      setState(() {
+        _recipes = [for (final r in _recipes) r.copyWith(isBookmarked: ids.contains(r.id))];
+      });
+    } catch (_) {
+      // Not worth interrupting the home screen over a resync hiccup.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -131,7 +143,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final categories = _recipes.map((r) => r.category).where((c) => c.isNotEmpty).toSet().toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Trang chủ'), actions: const [BookmarkIconButton(), CartIconButton()]),
+      appBar: AppBar(title: const Text('Trang chủ')),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -221,7 +233,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               for (final recipe in _filtered) ...[
                 RecipeCard(
                   recipe: recipe,
-                  onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe),
+                  onTap: () async {
+                    await context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+                    _syncBookmarkFlags();
+                  },
                   onBookmarkTap: () => _toggleBookmark(recipe),
                 ),
                 const SizedBox(height: AppSpacing.md),

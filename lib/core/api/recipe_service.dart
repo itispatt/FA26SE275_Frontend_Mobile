@@ -38,6 +38,20 @@ class RecipeService {
   final Map<String, String> _bookmarkIdByRecipe = {};
   bool _bookmarksLoaded = false;
   String? _customerId;
+  String? _myUserId;
+
+  /// Clears every per-account cache (bookmark ids, customer/user id). This
+  /// is a singleton reused across the app's lifetime, so without this, a
+  /// sign-out followed by signing into a *different* account would keep
+  /// serving the previous account's cached ids — e.g. bookmark state could
+  /// be checked against the wrong customer. Call on every sign-out (see
+  /// `AuthSession.signOut`).
+  void resetSession() {
+    _bookmarkIdByRecipe.clear();
+    _bookmarksLoaded = false;
+    _customerId = null;
+    _myUserId = null;
+  }
 
   final List<BakerStaffProfileModel> _bakerStaff = const [
     BakerStaffProfileModel(
@@ -75,32 +89,6 @@ class RecipeService {
         RecipeStep(stepNumber: 3, instruction: 'Bulk ferment 4-5 hours with folds every 30 minutes.'),
         RecipeStep(stepNumber: 4, instruction: 'Shape, proof overnight in the fridge.'),
         RecipeStep(stepNumber: 5, instruction: 'Bake at 230°C in a covered pot for 45 minutes.'),
-      ],
-      comments: [
-        Comment(
-          id: 'c1',
-          authorName: 'Minh Anh',
-          content: 'Great recipe! The crust came out perfectly crisp.',
-          stars: 5,
-          createdAt: DateTime(2026, 9, 2),
-          replies: [
-            Comment(
-              id: 'c1r1',
-              authorName: 'Baker Bao',
-              content: 'Thank you! Glad it worked out.',
-              stars: 0,
-              createdAt: DateTime(2026, 9, 2, 10),
-            ),
-          ],
-        ),
-        Comment(
-          id: 'c2',
-          authorName: 'Thu Hang',
-          content: 'Mine did not rise as much, any tips?',
-          stars: 3,
-          createdAt: DateTime(2026, 9, 4),
-        ),
-        Comment(id: 'c3', authorName: 'Ngoc Lan', content: 'Solid everyday loaf recipe.', stars: 4, createdAt: DateTime(2026, 9, 6)),
       ],
     ),
     RecipeModel(
@@ -313,10 +301,22 @@ class RecipeService {
         _bookmarkIdByRecipe.remove(recipeId);
         return false;
       }
-      final res = await _dio.post<Map<String, dynamic>>(ApiConstants.recipeBookmarks, data: {'recipeId': recipeId});
-      final created = res.data!['data'] as Map<String, dynamic>;
-      _bookmarkIdByRecipe[recipeId] = created['id'] as String;
-      return true;
+      try {
+        final res = await _dio.post<Map<String, dynamic>>(ApiConstants.recipeBookmarks, data: {'recipeId': recipeId});
+        final created = res.data!['data'] as Map<String, dynamic>;
+        _bookmarkIdByRecipe[recipeId] = created['id'] as String;
+        return true;
+      } on DioException {
+        // The backend can hold a bookmark row our cache missed (e.g. a
+        // leftover from an earlier race) and rejects the duplicate create
+        // with a generic 500 that hides the real "already exists" reason.
+        // Re-sync once more and treat a now-visible row as success rather
+        // than surfacing that opaque error — the end state (bookmarked) is
+        // what the user asked for either way.
+        await _ensureBookmarksLoaded(force: true);
+        if (_bookmarkIdByRecipe.containsKey(recipeId)) return true;
+        rethrow;
+      }
     } on DioException catch (e) {
       throw Exception('Không thể cập nhật trạng thái lưu: ${_backendMessage(e)}');
     }
@@ -336,6 +336,20 @@ class RecipeService {
     } on DioException catch (e) {
       throw Exception('Không thể tải công thức đã lưu: ${e.message}');
     }
+  }
+
+  /// Force-resyncs bookmark state from the server and returns the current
+  /// set of bookmarked recipe ids. For a screen that already has its own
+  /// `Recipe` list loaded (with `isBookmarked` baked in at fetch time) to
+  /// re-check those flags after returning from somewhere else that could
+  /// have changed them (e.g. the saved-recipes screen) — without
+  /// re-fetching the whole recipe list. Without this, a card's bookmark
+  /// icon can show stale state, and tapping it then "fixes" the mismatch
+  /// server-side on the first tap without changing what's on screen,
+  /// making it look like the tap did nothing.
+  Future<Set<String>> refreshBookmarkedIds() async {
+    await _ensureBookmarksLoaded(force: true);
+    return _bookmarkIdByRecipe.keys.toSet();
   }
 
   /// Real backend call to `GET /api/v1/recipe-ratings/recipe/{recipeId}`.
@@ -397,6 +411,103 @@ class RecipeService {
       }
     } on DioException catch (e) {
       throw Exception('Không thể gửi đánh giá: ${e.message}');
+    }
+  }
+
+  /// Real backend call to `GET /api/v1/users/me` — only the account's own
+  /// `id` is needed here, to know which `RecipeComment.userId` rows are the
+  /// signed-in user's own (there's no "is this comment mine" flag from the
+  /// backend). Cached for the session like [_getCustomerId].
+  Future<String> _getMyUserId() async {
+    final cached = _myUserId;
+    if (cached != null) return cached;
+    final res = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
+    final data = res.data?['data'] as Map<String, dynamic>?;
+    final id = data?['id'] as String?;
+    if (id == null) return '';
+    _myUserId = id;
+    return id;
+  }
+
+  /// Real backend call to `GET /api/v1/recipe-comments/recipe/{recipeId}`.
+  /// The backend returns a flat page mixing top-level comments and replies
+  /// (linked by `parentId`), so — same two-call pattern as [getRatingStats],
+  /// since there's no way to request "just the top-level ones plus their
+  /// replies" — this fetches the total count, then the full set, and builds
+  /// the reply tree client-side. Top-level comments are newest-first;
+  /// replies within a comment are oldest-first (natural reading order).
+  Future<List<Comment>> getComments(String recipeId) async {
+    try {
+      final myUserId = await _getMyUserId();
+      final countRes = await _dio.get<Map<String, dynamic>>(
+        '${ApiConstants.recipeComments}/recipe/$recipeId',
+        queryParameters: {'size': 1},
+      );
+      final total = ((countRes.data!['data'] as Map<String, dynamic>)['totalElements'] as num?)?.toInt() ?? 0;
+      if (total == 0) return const [];
+
+      final fullRes = await _dio.get<Map<String, dynamic>>(
+        '${ApiConstants.recipeComments}/recipe/$recipeId',
+        queryParameters: {'size': total, 'sort': 'createdAt,asc'},
+      );
+      final content = (fullRes.data!['data'] as Map<String, dynamic>)['content'] as List? ?? const [];
+      final all = content
+          .map((e) => Comment.fromJson(e as Map<String, dynamic>, myUserId: myUserId))
+          .toList();
+
+      final byParent = <String?, List<Comment>>{};
+      for (final comment in all) {
+        byParent.putIfAbsent(comment.parentId, () => []).add(comment);
+      }
+      Comment attachReplies(Comment comment) {
+        final children = byParent[comment.id] ?? const [];
+        return comment.copyWith(replies: children.map(attachReplies).toList());
+      }
+
+      final topLevel = (byParent[null] ?? const []).map(attachReplies).toList();
+      topLevel.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return topLevel;
+    } on DioException catch (e) {
+      throw Exception('Không thể tải bình luận: ${_backendMessage(e)}');
+    } catch (e) {
+      throw Exception('Không thể tải bình luận: $e');
+    }
+  }
+
+  /// Real backend call: `POST /api/v1/recipe-comments`. [parentId] creates a
+  /// reply to an existing comment; omitted, it creates a top-level comment.
+  Future<void> createComment(String recipeId, String content, {String? parentId}) async {
+    try {
+      await _dio.post<void>(
+        ApiConstants.recipeComments,
+        data: {'recipeId': recipeId, 'content': content, if (parentId != null) 'parentId': parentId},
+      );
+    } on DioException catch (e) {
+      throw Exception('Không thể đăng bình luận: ${_backendMessage(e)}');
+    }
+  }
+
+  /// Real backend call: `PUT /api/v1/recipe-comments/{id}`. The backend
+  /// requires `recipeId` and `content` on every update, and treats a missing
+  /// `parentId` as "detach from parent" — so [parentId] must be re-sent to
+  /// keep an edited reply nested under the same comment.
+  Future<void> updateComment(String commentId, String recipeId, String content, {String? parentId}) async {
+    try {
+      await _dio.put<void>(
+        '${ApiConstants.recipeComments}/$commentId',
+        data: {'recipeId': recipeId, 'content': content, if (parentId != null) 'parentId': parentId},
+      );
+    } on DioException catch (e) {
+      throw Exception('Không thể cập nhật bình luận: ${_backendMessage(e)}');
+    }
+  }
+
+  /// Real backend call: `DELETE /api/v1/recipe-comments/{id}`.
+  Future<void> deleteComment(String commentId) async {
+    try {
+      await _dio.delete<void>('${ApiConstants.recipeComments}/$commentId');
+    } on DioException catch (e) {
+      throw Exception('Không thể xóa bình luận: ${_backendMessage(e)}');
     }
   }
 }

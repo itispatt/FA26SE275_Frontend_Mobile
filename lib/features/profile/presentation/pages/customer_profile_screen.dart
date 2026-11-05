@@ -9,8 +9,6 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/language_switcher.dart';
-import '../../../../shared/widgets/cart_icon_button.dart';
-import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../data/models/update_profile_dto.dart';
@@ -123,8 +121,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       appBar: AppBar(
         title: const Text('Hồ sơ'),
         actions: [
-          const BookmarkIconButton(),
-          const CartIconButton(),
           IconButton(
             icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
             onPressed: () => setState(() {

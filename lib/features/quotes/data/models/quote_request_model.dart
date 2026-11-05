@@ -1,71 +1,132 @@
 import '../../domain/entities/quote_request.dart';
 
-QuoteStatus _statusFromJson(String? value) {
-  return QuoteStatus.values.firstWhere((s) => s.name == value, orElse: () => QuoteStatus.pending);
+DateTime _dateFromJson(dynamic value) {
+  if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+  return DateTime.now();
 }
 
-class QuoteDetailModel {
-  const QuoteDetailModel({required this.productId, required this.productName, required this.quantity});
+QuoteStatus _statusFromJson(String? value) {
+  switch (value) {
+    case 'IN_PROGRESS':
+      return QuoteStatus.inProgress;
+    case 'ORDERED':
+      return QuoteStatus.ordered;
+    case 'REJECTED':
+      return QuoteStatus.rejected;
+    case 'CANCELLED':
+      return QuoteStatus.cancelled;
+    default:
+      return QuoteStatus.pending;
+  }
+}
 
+class QuoteItemModel {
+  const QuoteItemModel({
+    required this.productUnitId,
+    required this.quantity,
+    this.productId = '',
+    this.productName = '',
+    this.sku = '',
+    this.unitName = '',
+  });
+
+  final String productUnitId;
+  final int quantity;
   final String productId;
   final String productName;
-  final int quantity;
+  final String sku;
+  final String unitName;
 
-  factory QuoteDetailModel.fromJson(Map<String, dynamic> json) {
-    return QuoteDetailModel(
-      productId: json['productId'] as String,
-      productName: json['productName'] as String,
-      quantity: (json['quantity'] as num).toInt(),
+  factory QuoteItemModel.fromJson(Map<String, dynamic> json) {
+    return QuoteItemModel(
+      productUnitId: json['productUnitId'] as String? ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+      productId: json['productId'] as String? ?? '',
+      productName: json['productName'] as String? ?? '',
+      sku: json['sku'] as String? ?? '',
+      unitName: json['unitName'] as String? ?? '',
     );
   }
 
-  Map<String, dynamic> toJson() => {'productId': productId, 'productName': productName, 'quantity': quantity};
-
-  QuoteDetail toEntity() => QuoteDetail(productId: productId, productName: productName, quantity: quantity);
+  QuoteItem toEntity() => QuoteItem(
+    productUnitId: productUnitId,
+    quantity: quantity,
+    productId: productId,
+    productName: productName,
+    sku: sku,
+    unitName: unitName,
+  );
 }
 
+/// Data-layer model for both `RequestQuoteResponse` (detail, via [fromJson])
+/// and `RequestQuoteSummaryResponse` (list row, via [fromSummaryJson] — no
+/// `items`, only `itemCount`).
 class QuoteRequestModel {
   const QuoteRequestModel({
     required this.id,
-    required this.content,
+    required this.contactPhone,
     required this.status,
     required this.createdAt,
-    required this.details,
+    required this.itemCount,
+    this.contactName,
+    this.content,
+    this.rejectReason,
+    this.resultNote,
+    this.items = const [],
   });
 
   final String id;
-  final String content;
+  final String contactPhone;
+  final String? contactName;
+  final String? content;
   final QuoteStatus status;
+  final String? rejectReason;
+  final String? resultNote;
   final DateTime createdAt;
-  final List<QuoteDetailModel> details;
+  final int itemCount;
+  final List<QuoteItemModel> items;
 
   factory QuoteRequestModel.fromJson(Map<String, dynamic> json) {
+    final items = (json['items'] as List? ?? const [])
+        .map((e) => QuoteItemModel.fromJson(e as Map<String, dynamic>))
+        .toList();
     return QuoteRequestModel(
-      id: json['id'] as String,
-      content: json['content'] as String,
+      id: json['id'] as String? ?? '',
+      contactPhone: json['contactPhone'] as String? ?? '',
+      contactName: json['contactName'] as String?,
+      content: json['content'] as String?,
       status: _statusFromJson(json['status'] as String?),
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      details: (json['details'] as List? ?? const [])
-          .map((e) => QuoteDetailModel.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      rejectReason: json['rejectReason'] as String?,
+      resultNote: json['resultNote'] as String?,
+      createdAt: _dateFromJson(json['createdAt']),
+      itemCount: items.length,
+      items: items,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'content': content,
-    'status': status.name,
-    'createdAt': createdAt.toIso8601String(),
-    'details': details.map((e) => e.toJson()).toList(),
-  };
+  factory QuoteRequestModel.fromSummaryJson(Map<String, dynamic> json) {
+    return QuoteRequestModel(
+      id: json['id'] as String? ?? '',
+      contactPhone: json['contactPhone'] as String? ?? '',
+      contactName: json['contactName'] as String?,
+      status: _statusFromJson(json['status'] as String?),
+      createdAt: _dateFromJson(json['createdAt']),
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   QuoteRequest toEntity() {
     return QuoteRequest(
       id: id,
+      contactPhone: contactPhone,
+      contactName: contactName,
       content: content,
       status: status,
+      rejectReason: rejectReason,
+      resultNote: resultNote,
       createdAt: createdAt,
-      details: details.map((e) => e.toEntity()).toList(),
+      itemCount: itemCount,
+      items: items.map((e) => e.toEntity()).toList(),
     );
   }
 }

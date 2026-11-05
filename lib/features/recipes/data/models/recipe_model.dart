@@ -24,7 +24,6 @@ class RecipeModel {
     this.tools = const [],
     this.ingredients = const [],
     this.steps = const [],
-    this.comments = const [],
     this.rating = const Rating(average: 0, count: 0),
   });
 
@@ -42,7 +41,6 @@ class RecipeModel {
   final List<String> tools;
   final List<RecipeIngredient> ingredients;
   final List<RecipeStep> steps;
-  final List<Comment> comments;
   final Rating rating;
 
   factory RecipeModel.fromJson(Map<String, dynamic> json) {
@@ -63,9 +61,6 @@ class RecipeModel {
           .map((e) => RecipeIngredient.fromJson(e as Map<String, dynamic>))
           .toList(),
       steps: (json['steps'] as List? ?? const []).map((e) => RecipeStep.fromJson(e as Map<String, dynamic>)).toList(),
-      comments: (json['comments'] as List? ?? const [])
-          .map((e) => Comment.fromJson(e as Map<String, dynamic>))
-          .toList(),
       rating: json['rating'] == null
           ? const Rating(average: 0, count: 0)
           : Rating.fromJson(json['rating'] as Map<String, dynamic>),
@@ -87,7 +82,6 @@ class RecipeModel {
     'tools': tools,
     'ingredients': ingredients.map((e) => e.toJson()).toList(),
     'steps': steps.map((e) => e.toJson()).toList(),
-    'comments': comments.map((e) => e.toJson()).toList(),
     'rating': rating.toJson(),
   };
 
@@ -107,7 +101,6 @@ class RecipeModel {
       tools: tools,
       ingredients: ingredients,
       steps: steps,
-      comments: comments,
       rating: rating,
       isBookmarked: isBookmarked,
     );

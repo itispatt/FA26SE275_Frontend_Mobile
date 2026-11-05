@@ -233,19 +233,35 @@ class ProductCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (product.brand.isNotEmpty)
-                      Text(
-                        product.brand,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.bodySmall?.copyWith(fontSize: 10, color: AppColors.mutedForeground),
-                      ),
+                    // Reserve the brand line's height even when there is no
+                    // brand, so cards with and without a brand still line up
+                    // the rest of their content (name/price/add-to-cart row)
+                    // at the same vertical position in the grid.
+                    SizedBox(
+                      height: 10 * 1.2,
+                      child: product.brand.isEmpty
+                          ? null
+                          : Text(
+                              product.brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodySmall?.copyWith(fontSize: 10, color: AppColors.mutedForeground),
+                            ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(
-                      product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.bodyMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.2),
+                    // Fixed height for 2 lines regardless of actual line
+                    // count, so a 1-line name doesn't leave the rest of the
+                    // card (unit/stock/price row) sitting higher than on a
+                    // card with a 2-line name — keeps every cell in the grid
+                    // visually aligned instead of looking uneven.
+                    SizedBox(
+                      height: 13 * 1.2 * 2,
+                      child: Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodyMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.2),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Row(

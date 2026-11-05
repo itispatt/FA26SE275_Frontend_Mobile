@@ -93,7 +93,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     }
   }
 
-  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'PayOS' : 'Thanh toán khi nhận hàng';
+  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'Chuyển khoản' : 'Thanh toán khi nhận hàng';
 
   @override
   Widget build(BuildContext context) {

@@ -408,11 +408,16 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
           const SizedBox(height: AppSpacing.lg),
           Text('Phương thức thanh toán', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
+          // Values must match the backend's `PaymentMethod` enum exactly
+          // (`COD` / `PAYOS` — see `order.enums.PaymentMethod`), not a
+          // Vietnamese label, since both `/shipping/rates` and `/orders`
+          // deserialize this field straight into that enum and reject
+          // anything else with a 400.
           for (final method in const ['COD', 'PAYOS'])
             RadioListTile<String>(
               value: method,
               groupValue: _paymentMethod,
-              title: Text(method == 'COD' ? 'Thanh toán khi nhận hàng' : 'PayOS'),
+              title: Text(method == 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản'),
               onChanged: (value) => _onPaymentMethodChanged(value!),
               contentPadding: EdgeInsets.zero,
             ),

@@ -100,7 +100,6 @@ class Recipe {
     this.tools = const [],
     this.ingredients = const [],
     this.steps = const [],
-    this.comments = const [],
     this.rating = const Rating(average: 0, count: 0),
     this.isBookmarked = false,
   });
@@ -124,7 +123,6 @@ class Recipe {
   final List<String> tools;
   final List<RecipeIngredient> ingredients;
   final List<RecipeStep> steps;
-  final List<Comment> comments;
   final Rating rating;
   final bool isBookmarked;
 
@@ -146,7 +144,6 @@ class Recipe {
       tools: tools,
       ingredients: ingredients,
       steps: steps,
-      comments: comments,
       rating: rating ?? this.rating,
       isBookmarked: isBookmarked ?? this.isBookmarked,
     );
