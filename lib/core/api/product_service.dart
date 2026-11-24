@@ -57,7 +57,12 @@ class ProductService {
       do {
         final res = await _dio.get<Map<String, dynamic>>(
           ApiConstants.products,
-          queryParameters: {if (categoryId != null) 'categoryId': categoryId, 'page': page, 'size': _maxPageSize},
+          queryParameters: {
+            if (categoryId != null) 'categoryId': categoryId,
+            'status': 'ACTIVE',
+            'page': page,
+            'size': _maxPageSize,
+          },
         );
         final data = res.data!['data'] as Map<String, dynamic>;
         content.addAll((data['content'] as List).cast<Map<String, dynamic>>());

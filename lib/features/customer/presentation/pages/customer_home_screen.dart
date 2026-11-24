@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -36,10 +35,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   bool _isLoading = true;
   String? _error;
 
+  bool _initialLoadStarted = false;
+
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Kicked off here rather than `initState` so it's safe to reintroduce an
+    // inherited-widget read (e.g. `AuthScope.of(context)` for
+    // `isAuthenticated`, needed again once the recommendations call below is
+    // re-enabled) without hitting "called before initState() completed".
+    if (!_initialLoadStarted) {
+      _initialLoadStarted = true;
+      _load();
+    }
   }
 
   @override
@@ -53,30 +61,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _isLoading = true;
       _error = null;
     });
-    // CUSTOMER-only endpoint — a signed-out/guest session has no customer to
-    // recommend for, so skip the call rather than surface its 401/403. Read
-    // before any `await` below since `context` can't be used across one.
-    final isAuthenticated = AuthScope.of(context).isAuthenticated;
     try {
-      // `search()` (the real `/api/v1/recipes/search` backend), not the mock
-      // `getAll()` catalog — bookmarking/rating a mock recipe (fake ids like
-      // `r1`) always failed against the real `/recipe-bookmarks` /
-      // `/recipe-ratings` endpoints since that recipe doesn't actually exist
-      // server-side.
-      final recipes = await _recipeService.search();
+      // TEMPORARY: `/api/v1/recipes/search` and `/recommendations/recipes`
+      // are disabled here — their `RecipeMapper.toDTO`/`RecipeStepMapper.
+      // toDTO` on the backend lazy-load each recipe's images/tools/
+      // ingredients/steps (and each step's own images/ingredients/tools) one
+      // collection at a time, an N+1 that takes 5-7s+ for a 30-item page and
+      // has pushed the home screen past Dio's 15s receiveTimeout. Re-enable
+      // both calls (and the `isAuthenticated` read they needed) once that's
+      // fixed server-side (e.g. an `@EntityGraph`/`JOIN FETCH` on the search
+      // query, or a slimmer list DTO that skips steps/ingredients/tools).
       final products = await _productService.getAll();
-      final recommendations = isAuthenticated
-          ? await _recipeService.getRecommendations().catchError(
-              // A recommendations hiccup shouldn't block the rest of the home
-              // screen from loading.
-              (_) => const RecipeRecommendationResponse(modelVersion: null, recommId: '', recipes: []),
-            )
-          : const RecipeRecommendationResponse(modelVersion: null, recommId: '', recipes: []);
       if (!mounted) return;
       setState(() {
-        _recipes = recipes.data;
+        _recipes = [];
         _products = products.data;
-        _recommendations = recommendations.recipes;
+        _recommendations = [];
         _isLoading = false;
       });
     } catch (e) {

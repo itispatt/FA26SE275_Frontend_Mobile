@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../../../shared/widgets/recipe_card.dart';
-import '../../../../shared/widgets/tag_input.dart';
 import '../../../../core/api/recipe_service.dart';
+import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
 
+/// `GET /recipe-suggestions/ingredients` (manual pick, via [IngredientPicker])
+/// + `/images/recognize` (via [RoutePaths.customerAiCamera]) both feed the
+/// same `_selected` ingredient-id list, which [_submit] sends to
+/// `POST /recipe-suggestions` for coverage-ranked recipe matches.
 class CustomerAiIngredientScreen extends StatefulWidget {
   const CustomerAiIngredientScreen({super.key});
 
@@ -17,18 +24,33 @@ class CustomerAiIngredientScreen extends StatefulWidget {
 
 class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen> {
   final _recipeService = RecipeService();
-  List<String> _ingredients = [];
-  List<Recipe>? _results;
+  List<SelectedIngredient> _selected = [];
+  List<_RecipeMatch>? _results;
   bool _isSearching = false;
+  String? _error;
 
   Future<void> _submit() async {
-    setState(() => _isSearching = true);
-    final results = _ingredients.isEmpty ? <Recipe>[] : await _recipeService.suggestByIngredientNames(_ingredients);
-    if (!mounted) return;
     setState(() {
-      _isSearching = false;
-      _results = results;
+      _isSearching = true;
+      _error = null;
     });
+    try {
+      final suggestion = await _recipeService.suggestRecipes(_selected.map((i) => i.id).toList());
+      final recipes = await Future.wait(suggestion.recipes.map((m) => _recipeService.getById(m.recipeId)));
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        _results = [
+          for (var i = 0; i < suggestion.recipes.length; i++) _RecipeMatch(recipe: recipes[i], match: suggestion.recipes[i]),
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        _error = e is Exception ? e.toString().replaceFirst('Exception: ', '') : 'Không thể tìm công thức: $e';
+      });
+    }
   }
 
   @override
@@ -41,7 +63,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
         children: [
           Text('Thêm các nguyên liệu bạn có', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
-          TagInput(tags: _ingredients, onChanged: (tags) => setState(() => _ingredients = tags)),
+          IngredientPicker(selected: _selected, onChanged: (value) => setState(() => _selected = value)),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
@@ -51,8 +73,10 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                   variant: AppButtonVariant.outline,
                   icon: const Icon(Icons.camera_alt_outlined, size: 18),
                   onPressed: () async {
-                    final detected = await context.push<List<String>>(RoutePaths.customerAiCamera);
-                    if (detected != null) setState(() => _ingredients = {..._ingredients, ...detected}.toList());
+                    final detected = await context.push<List<SelectedIngredient>>(RoutePaths.customerAiCamera);
+                    if (detected != null && detected.isNotEmpty) {
+                      setState(() => _selected = {..._selected, ...detected}.toList());
+                    }
                   },
                 ),
               ),
@@ -61,23 +85,58 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 child: AppButton(
                   label: _isSearching ? 'Đang tìm…' : 'Tìm công thức',
                   isLoading: _isSearching,
-                  onPressed: _isSearching ? null : _submit,
+                  onPressed: (_isSearching || _selected.isEmpty) ? null : _submit,
                 ),
               ),
             ],
           ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(_error!, style: theme.bodyMedium?.copyWith(color: AppColors.destructive)),
+          ],
           const SizedBox(height: AppSpacing.lg),
           if (_results != null) ...[
             Text('Công thức phù hợp (${_results!.length})', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
-            for (final recipe in _results!)
+            for (final result in _results!)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: RecipeCard(recipe: recipe, onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    RecipeCard(
+                      recipe: result.recipe,
+                      onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: result.recipe),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        AppBadge(
+                          label: '${(result.match.coverage * 100).round()}% nguyên liệu khớp',
+                          variant: AppBadgeVariant.primary,
+                        ),
+                        if (result.match.missingIngredients.isNotEmpty)
+                          AppBadge(
+                            label: 'Thiếu: ${result.match.missingIngredients.join(', ')}',
+                            variant: AppBadgeVariant.outline,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
           ],
         ],
       ),
     );
   }
+}
+
+class _RecipeMatch {
+  const _RecipeMatch({required this.recipe, required this.match});
+
+  final Recipe recipe;
+  final SuggestedRecipeMatch match;
 }

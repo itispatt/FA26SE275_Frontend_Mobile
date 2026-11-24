@@ -62,9 +62,10 @@ class ApiConstants {
   static const recipeRatings = '/api/v1/recipe-ratings';
   static const recipeComments = '/api/v1/recipe-comments';
 
-  /// Real backend path — see `BE`'s `RecipeSuggestionController`.
+  /// Real backend paths — see `BE`'s `RecipeSuggestionController`.
   static const recipeSuggestions = '/api/v1/recipe-suggestions';
-  static const recipeSuggestionCatalogIngredients = '$recipeSuggestions/catalog-ingredients';
+  static const recipeSuggestionIngredients = '$recipeSuggestions/ingredients';
+  static const recipeSuggestionImageRecognize = '$recipeSuggestions/images/recognize';
 
   /// Real backend path — see `BE`'s `RecipeRecommendationController` (CUSTOMER only).
   static const recipeRecommendations = '/api/v1/recommendations/recipes';

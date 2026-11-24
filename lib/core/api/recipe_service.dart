@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
@@ -6,6 +8,7 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 import '../../features/recipes/data/models/recipe_recommendation_response.dart';
+import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 
 /// Class-based service for the recipes/bakerstaff catalog — every method
 /// here hits the real backend (`RecipeController`, `RecipeBookmarkController`,
@@ -148,45 +151,77 @@ class RecipeService {
     }
   }
 
-  /// Real backend call to `GET /recipe-suggestions/catalog-ingredients` +
-  /// `POST /recipe-suggestions`. Each typed name is resolved to a catalog
-  /// ingredient id first (keeping only EXACT/PARTIAL matches — the backend's
-  /// own docs say a FUZZY match must not be auto-assigned, it's only meant
-  /// to be offered to the user as a pick-one candidate, which this free-text
-  /// flow doesn't have UI for), then the resolved ids are sent to `suggest`.
-  /// Names with no confident match are silently dropped.
-  Future<List<Recipe>> suggestByIngredientNames(List<String> names, {int limit = 5}) async {
+  /// Real backend call to `GET /recipe-suggestions/ingredients` — the
+  /// autocomplete lookup backing the manual ingredient picker (and the
+  /// "pick which one you meant" list for an unmatched photo result).
+  /// `keyword` left blank returns an unranked name list, not a search.
+  Future<List<IngredientCandidate>> searchIngredients({String? keyword, int limit = 10}) async {
     try {
-      // Each name's lookup is independent — resolve them concurrently
-      // instead of one network round-trip per name.
-      final responses = await Future.wait(
-        names.map(
-          (name) => _dio.get<Map<String, dynamic>>(
-            ApiConstants.recipeSuggestionCatalogIngredients,
-            queryParameters: {'keyword': name, 'limit': 1},
-          ),
-        ),
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.recipeSuggestionIngredients,
+        queryParameters: {
+          if (keyword != null && keyword.trim().isNotEmpty) 'keyword': keyword.trim(),
+          'limit': limit,
+        },
       );
-      final ids = <String>{};
-      for (final res in responses) {
-        final candidates = res.data!['data'] as List? ?? const [];
-        if (candidates.isEmpty) continue;
-        final top = candidates.first as Map<String, dynamic>;
-        if (top['matchType'] == 'FUZZY') continue;
-        final id = top['catalogIngredientId'] as String?;
-        if (id != null) ids.add(id);
-      }
-      if (ids.isEmpty) return const [];
-
-      final suggestRes = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.recipeSuggestions,
-        data: {'catalogIngredientIds': ids.toList(), 'limit': limit},
-      );
-      final recipeItems = (suggestRes.data!['data'] as Map<String, dynamic>)['recipes'] as List? ?? const [];
-      final recipeIds = recipeItems.map((e) => (e as Map<String, dynamic>)['recipeId'] as String).toList();
-      return Future.wait(recipeIds.map(getById));
+      final content = res.data!['data'] as List? ?? const [];
+      return content.map((e) => IngredientCandidate.fromJson(e as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
-      throw Exception('Không thể gợi ý công thức: ${e.message}');
+      throw Exception('Không thể tìm nguyên liệu: ${_backendMessage(e)}');
+    }
+  }
+
+  /// Real backend call to `POST /recipe-suggestions/images/recognize`
+  /// (multipart, field `file`). Costs loyalty points and one of 5
+  /// daily-quota slots — see [_backendMessage] callers for how 402/429 etc.
+  /// surface to the user.
+  Future<IngredientImageRecognitionResult> recognizeIngredientImage(File image) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.recipeSuggestionImageRecognize,
+        data: FormData.fromMap({'file': await MultipartFile.fromFile(image.path)}),
+      );
+      return IngredientImageRecognitionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw Exception(_recognitionErrorMessage(e));
+    }
+  }
+
+  /// Vietnamese message per the status codes `RecipeSuggestionController`'s
+  /// image-recognize endpoint actually returns, since a generic Dio message
+  /// ("Http status error [429]") isn't something a customer can act on.
+  String _recognitionErrorMessage(DioException e) {
+    switch (e.response?.statusCode) {
+      case 402:
+        return 'Không đủ điểm thưởng để nhận diện ảnh.';
+      case 429:
+        return 'Bạn đã dùng hết 5 lượt chụp ảnh hôm nay, hãy nhập tay hoặc thử lại vào ngày mai.';
+      case 413:
+        return 'Ảnh quá lớn (tối đa 5MB).';
+      case 415:
+        return 'Ảnh phải là JPEG hoặc PNG.';
+      case 422:
+        return 'AI không thể xử lý ảnh này, hãy thử ảnh khác.';
+      case 502:
+      case 503:
+      case 504:
+        return 'Dịch vụ nhận diện ảnh đang quá tải, vui lòng thử lại sau.';
+      default:
+        return 'Không thể nhận diện ảnh: ${_backendMessage(e)}';
+    }
+  }
+
+  /// Real backend call to `POST /recipe-suggestions` — pure coverage math
+  /// from the chosen `ingredientIds`, no AI involved.
+  Future<RecipeSuggestionResult> suggestRecipes(List<String> ingredientIds, {int limit = 3}) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.recipeSuggestions,
+        data: {'ingredientIds': ingredientIds, 'limit': limit},
+      );
+      return RecipeSuggestionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw Exception('Không thể gợi ý công thức: ${_backendMessage(e)}');
     }
   }
 

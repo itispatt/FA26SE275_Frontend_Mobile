@@ -162,7 +162,8 @@ class ProductCard extends StatelessWidget {
     }
 
     final hasDiscount = product.discountPercent > 0;
-    final isLowStock = product.stock <= product.minStock;
+    final isOutOfStock = product.stock <= 0;
+    final isLowStock = !isOutOfStock && product.stock <= product.minStock;
     final salePrice = unit?.price ?? product.price;
     final originalPrice = hasDiscount ? (salePrice / (1 - product.discountPercent / 100)).round() : null;
     final weightGram = unit?.weightGram;
@@ -214,7 +215,13 @@ class ProductCard extends StatelessWidget {
                         left: 6,
                         child: _Badge(text: '-${product.discountPercent.round()}%', color: AppColors.destructive),
                       ),
-                    if (isLowStock)
+                    if (isOutOfStock)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: _Badge(text: 'Hết hàng', color: AppColors.destructive),
+                      )
+                    else if (isLowStock)
                       Positioned(
                         top: 6,
                         right: 6,
@@ -275,11 +282,15 @@ class ProductCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Còn ${product.stock}',
+                          isOutOfStock ? 'Hết hàng' : 'Còn ${product.stock}',
                           style: theme.bodySmall?.copyWith(
                             fontSize: 10,
-                            fontWeight: isLowStock ? FontWeight.w600 : FontWeight.normal,
-                            color: isLowStock ? AppColors.secondary : AppColors.mutedForeground,
+                            fontWeight: isOutOfStock || isLowStock ? FontWeight.w600 : FontWeight.normal,
+                            color: isOutOfStock
+                                ? AppColors.destructive
+                                : isLowStock
+                                ? AppColors.secondary
+                                : AppColors.mutedForeground,
                           ),
                         ),
                       ],
