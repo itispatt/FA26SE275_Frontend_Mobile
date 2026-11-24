@@ -47,11 +47,15 @@ class ApiConstants {
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
   static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
+  /// Real backend paths — see `BE`'s `CustomerLoyaltyController`.
+  static const customersMeLoyalty = '/api/v1/customers/me/loyalty';
+  static const customersMeLoyaltyTransactions = '/api/v1/customers/me/loyalty/transactions';
+
   static const hobbies = '/api/v1/hobbies';
 
   /// Real backend path — see `BE`'s `RecipeController`.
   static const recipes = '/api/v1/recipes';
-  static const recipeSearch = '$recipes/search';
+  static const recipeSearch = '/api/v1/recipes/search';
 
   /// Real backend path — see `BE`'s `RecipeCategoryController`.
   static const recipeCategories = '/api/v1/recipe-categories';
@@ -64,8 +68,8 @@ class ApiConstants {
 
   /// Real backend paths — see `BE`'s `RecipeSuggestionController`.
   static const recipeSuggestions = '/api/v1/recipe-suggestions';
-  static const recipeSuggestionIngredients = '$recipeSuggestions/ingredients';
-  static const recipeSuggestionImageRecognize = '$recipeSuggestions/images/recognize';
+  static const recipeSuggestionIngredients = '/api/v1/recipe-suggestions/ingredients';
+  static const recipeSuggestionImageRecognize = '/api/v1/recipe-suggestions/images/recognize';
 
   /// Real backend path — see `BE`'s `RecipeRecommendationController` (CUSTOMER only).
   static const recipeRecommendations = '/api/v1/recommendations/recipes';

@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/language_switcher.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
+import '../../../../core/api/loyalty_service.dart';
 import '../../data/models/update_profile_dto.dart';
 import '../../domain/entities/customer_profile.dart';
 import 'customer_addresses_screen.dart';
@@ -25,6 +26,7 @@ class CustomerProfileScreen extends StatefulWidget {
 class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   final _profileService = ProfileService();
   final _recipeService = RecipeService();
+  final _loyaltyService = LoyaltyService();
 
   bool _isLoading = true;
   bool _isEditing = false;
@@ -32,6 +34,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   CustomerProfile _profile = const CustomerProfile(phone: '', address: '');
   List<Hobby> _allHobbies = [];
   int _bookmarkedCount = 0;
+  int? _loyaltyBalance;
 
   late final _phone = TextEditingController();
   late final _address = TextEditingController();
@@ -47,11 +50,15 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final profile = await _profileService.get();
     final allHobbies = await _profileService.getAllHobbies();
     final bookmarked = await _recipeService.getBookmarked();
+    // Loyalty balance is a nice-to-have on this screen — a hiccup here
+    // shouldn't block the rest of the profile from loading.
+    final loyaltyBalance = await _loyaltyService.getBalance().then<int?>((b) => b.balance).catchError((_) => null);
     if (!mounted) return;
     setState(() {
       _profile = profile;
       _allHobbies = allHobbies;
       _bookmarkedCount = bookmarked.length;
+      _loyaltyBalance = loyaltyBalance;
       _phone.text = profile.phone;
       _address.text = profile.address;
       _skillLevel = profile.skillLevel;
@@ -257,6 +264,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   title: const Text('Công thức đã lưu'),
                   trailing: Text('$_bookmarkedCount'),
                   onTap: () => context.push(RoutePaths.customerBookmarks),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.stars_outlined),
+                  title: const Text('Điểm thưởng'),
+                  trailing: Text(_loyaltyBalance != null ? '$_loyaltyBalance' : '—'),
+                  onTap: () => context.push(RoutePaths.customerLoyaltyHistory),
                 ),
                 const Divider(height: 1),
                 ListTile(
