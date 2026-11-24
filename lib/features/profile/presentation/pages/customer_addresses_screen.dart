@@ -3,6 +3,7 @@ import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../domain/entities/customer_address.dart';
@@ -176,7 +177,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
                                     ),
                                     child: const Text(
                                       'Mặc định',
-                                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                                      style: TextStyle(color: Colors.white, fontSize: AppTypography.xs, fontWeight: FontWeight.w600),
                                     ),
                                   ),
                                 ],

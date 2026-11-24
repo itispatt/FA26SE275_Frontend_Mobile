@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/l10n/locale_controller.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
 
 /// One tab of [AppBottomNav]; [labelKey] is an i18n key (see `app_strings.dart`).
 class AppNavTab {
@@ -92,7 +93,7 @@ class AppBottomNav extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               context.tr(tab.labelKey),
-              style: TextStyle(fontSize: 11, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
+              style: TextStyle(fontSize: AppTypography.xs, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
             ),
           ],
         ),
@@ -130,7 +131,7 @@ class _AiScanButton extends StatelessWidget {
           Text(
             'Quét AI',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: AppTypography.xs,
               color: selected ? AppColors.accent : AppColors.primary,
               fontWeight: FontWeight.w600,
             ),

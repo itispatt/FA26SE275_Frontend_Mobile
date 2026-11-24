@@ -3,6 +3,7 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
 import 'rating_bar.dart';
@@ -68,7 +69,7 @@ class RecipeCard extends StatelessWidget {
                       children: [
                         const Icon(Icons.photo_library, color: Colors.white, size: 12),
                         const SizedBox(width: 2),
-                        Text('${recipe.imageUrls.length}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        Text('${recipe.imageUrls.length}', style: TextStyle(color: Colors.white, fontSize: AppTypography.xs)),
                       ],
                     ),
                   ),
@@ -175,7 +176,7 @@ class _InfoStat extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             caption,
-            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: AppTypography.xs),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

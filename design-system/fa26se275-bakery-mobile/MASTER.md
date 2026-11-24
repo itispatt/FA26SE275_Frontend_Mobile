@@ -125,3 +125,11 @@ yet** — light mode only is in scope today. Don't build a dark-mode screen path
   `Colors.green.shade700` in `customer_loyalty_history_screen.dart` (credit/debit indicator) to use it.
 - 2026-11-25 — `AppTypography.display` set to **Poppins SemiBold**, not web's Calistoga (product decision: mobile
   heading identity is allowed to diverge from web; every other token still mirrors web 1:1).
+- 2026-11-25 — Full-codebase audit: snapped ~15 one-off `fontSize:` literals (`10`/`11`/`13`, not on the
+  Tailwind-mirrored scale) to the nearest existing `AppTypography` constant (`xs`=12 or `sm`=14) across
+  `product_card.dart`, `recipe_card.dart`, `app_bottom_nav.dart`, `customer_cart_screen.dart`,
+  `customer_addresses_screen.dart` — including two fixed `SizedBox` heights in `product_card.dart` that were
+  computed from the old literals (`10 * 1.2`, `13 * 1.2 * 2`), updated in lockstep so text doesn't clip. Audited
+  `Colors.*`/hex literals and `AppTypography.display` usage app-wide — no other violations found; micro-paddings
+  (2–12px) below `AppSpacing.xs` were left as-is (forcing them onto the scale would visibly change compact
+  badge/chip layouts).
