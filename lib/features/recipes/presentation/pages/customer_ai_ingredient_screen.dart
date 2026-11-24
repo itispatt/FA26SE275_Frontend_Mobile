@@ -16,7 +16,12 @@ import '../../domain/entities/recipe.dart';
 /// same `_selected` ingredient-id list, which [_submit] sends to
 /// `POST /recipe-suggestions` for coverage-ranked recipe matches.
 class CustomerAiIngredientScreen extends StatefulWidget {
-  const CustomerAiIngredientScreen({super.key});
+  const CustomerAiIngredientScreen({super.key, this.initialSelected});
+
+  /// Ingredients detected by [RoutePaths.customerAiCamera] when it reached
+  /// this screen via `context.push` + `extra` rather than a pop result (i.e.
+  /// the camera was opened directly as the AI-Scan shell tab).
+  final List<SelectedIngredient>? initialSelected;
 
   @override
   State<CustomerAiIngredientScreen> createState() => _CustomerAiIngredientScreenState();
@@ -24,7 +29,7 @@ class CustomerAiIngredientScreen extends StatefulWidget {
 
 class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen> {
   final _recipeService = RecipeService();
-  List<SelectedIngredient> _selected = [];
+  late List<SelectedIngredient> _selected = widget.initialSelected ?? [];
   List<_RecipeMatch>? _results;
   bool _isSearching = false;
   String? _error;

@@ -6,6 +6,7 @@ import 'route_paths.dart';
 
 import '../../features/products/domain/entities/product.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
+import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 import '../../features/cart/domain/entities/cart.dart';
 
 import '../../features/auth/presentation/pages/guest_home_screen.dart';
@@ -100,7 +101,11 @@ GoRouter buildAppRouter(AuthSession session) {
         ],
       ),
 
-      GoRoute(path: RoutePaths.customerAiIngredients, builder: (context, state) => const CustomerAiIngredientScreen()),
+      GoRoute(
+        path: RoutePaths.customerAiIngredients,
+        builder: (context, state) =>
+            CustomerAiIngredientScreen(initialSelected: state.extra as List<SelectedIngredient>?),
+      ),
       GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),

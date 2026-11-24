@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/api/recipe_service.dart';
+import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -98,9 +100,17 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     });
   }
 
+  /// Reached either via `context.push` (from [CustomerAiIngredientScreen],
+  /// which awaits the pop result) or via `context.go` to the AI-Scan shell
+  /// tab (e.g. from the bottom nav on another screen), where this is the
+  /// branch's only page and there is nothing to pop to.
   void _confirm() {
     final selected = _chosen.whereType<SelectedIngredient>().toList();
-    Navigator.of(context).pop(selected);
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop(selected);
+    } else {
+      context.push(RoutePaths.customerAiIngredients, extra: selected);
+    }
   }
 
   @override
