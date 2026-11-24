@@ -38,5 +38,6 @@ class RoutePaths {
   // Profile extras
   static const customerBookmarks = '/customer/bookmarks';
   static const customerNotifications = '/customer/notifications';
+  static const customerLoyaltyHistory = '/customer/loyalty';
   static const customerRequestQuote = '/customer/request-quote';
 }

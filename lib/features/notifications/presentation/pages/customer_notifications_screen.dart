@@ -38,15 +38,11 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   }
 
   Future<void> _markAllRead() async {
-    final unread = _notifications.where((n) => !n.isRead).toList();
-    for (final notification in unread) {
-      final updated = await _notificationService.markRead(notification.id);
-      if (!mounted) return;
-      setState(() {
-        final index = _notifications.indexWhere((n) => n.id == updated.id);
-        if (index != -1) _notifications[index] = updated;
-      });
-    }
+    await _notificationService.markAllRead();
+    if (!mounted) return;
+    setState(() {
+      _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
+    });
   }
 
   Future<void> _handleTap(AppNotification notification) async {
@@ -63,19 +59,32 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
     final refId = notification.refId;
     switch (notification.refType) {
       case NotificationRefType.order:
-      case NotificationRefType.shipment:
         if (refId != null) {
           context.push(RoutePaths.customerOrderDetail, extra: refId);
         }
         break;
-      case NotificationRefType.recipe:
+      case NotificationRefType.comment:
         if (refId != null) {
-          final recipe = await _recipeService.getById(refId);
+          final recipeId = await _recipeService.getCommentRecipeId(refId);
+          if (!mounted || recipeId.isEmpty) return;
+          final recipe = await _recipeService.getById(recipeId);
           if (!mounted) return;
           context.push(RoutePaths.customerRecipeDetail, extra: recipe);
         }
         break;
-      case NotificationRefType.system:
+      case NotificationRefType.rating:
+        if (refId != null) {
+          final recipeId = await _recipeService.getRatingRecipeId(refId);
+          if (!mounted || recipeId.isEmpty) return;
+          final recipe = await _recipeService.getById(recipeId);
+          if (!mounted) return;
+          context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+        }
+        break;
+      case NotificationRefType.requestQuote:
+        context.push(RoutePaths.customerRequestQuote);
+        break;
+      case NotificationRefType.product:
         break;
     }
   }
@@ -120,11 +129,12 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
                       child: Icon(_iconFor(notification.refType), size: 20, color: AppColors.primary),
                     ),
                     title: Text(
-                      notification.content,
-                      maxLines: 2,
+                      notification.title,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: notification.isRead ? FontWeight.normal : FontWeight.w600),
                     ),
+                    subtitle: Text(notification.content, maxLines: 2, overflow: TextOverflow.ellipsis),
                     trailing: notification.isRead
                         ? null
                         : const Padding(
@@ -142,11 +152,13 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
     switch (type) {
       case NotificationRefType.order:
         return Icons.shopping_bag_outlined;
-      case NotificationRefType.shipment:
-        return Icons.local_shipping_outlined;
-      case NotificationRefType.recipe:
-        return Icons.restaurant_menu_outlined;
-      case NotificationRefType.system:
+      case NotificationRefType.comment:
+        return Icons.comment_outlined;
+      case NotificationRefType.rating:
+        return Icons.star_outline;
+      case NotificationRefType.requestQuote:
+        return Icons.request_quote_outlined;
+      case NotificationRefType.product:
         return Icons.notifications_outlined;
     }
   }

@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
-import '../../../../shared/widgets/cart_icon_button.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -78,10 +77,29 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
     }
   }
 
+  /// Re-checks bookmark flags on the already-loaded [_recipes] against the
+  /// server, for when the user comes back from the saved-recipes screen or a
+  /// recipe detail screen having changed a bookmark there — see
+  /// [RecipeService.refreshBookmarkedIds].
+  Future<void> _syncBookmarkFlags() async {
+    try {
+      final ids = await _recipeService.refreshBookmarkedIds();
+      if (!mounted) return;
+      setState(() {
+        _recipes = [for (final r in _recipes) r.copyWith(isBookmarked: ids.contains(r.id))];
+      });
+    } catch (_) {
+      // Not worth interrupting the list over a resync hiccup.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Công thức'), actions: const [BookmarkIconButton(), CartIconButton()]),
+      appBar: AppBar(
+        title: const Text('Công thức'),
+        actions: [BookmarkIconButton(onReturn: _syncBookmarkFlags)],
+      ),
       body: Column(
         children: [
           Padding(
@@ -159,7 +177,10 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
           final recipe = _recipes[index];
           return RecipeCard(
             recipe: recipe,
-            onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe),
+            onTap: () async {
+              await context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+              _syncBookmarkFlags();
+            },
             onBookmarkTap: () => _toggleBookmark(recipe),
           );
         },

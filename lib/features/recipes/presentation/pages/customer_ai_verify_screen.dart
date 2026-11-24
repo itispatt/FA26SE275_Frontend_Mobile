@@ -26,7 +26,7 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
   @override
   void initState() {
     super.initState();
-    _recipeService.getAll().then((response) {
+    _recipeService.search().then((response) {
       if (!mounted) return;
       setState(() => _recipes = response.data);
     });

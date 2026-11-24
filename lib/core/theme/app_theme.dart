@@ -151,7 +151,6 @@ class AppTheme {
         backgroundColor: AppColors.primary,
         textColor: AppColors.primaryForeground,
       ),
-      fontFamily: null, // matches web: no custom font-family is set (system default)
     );
   }
 }

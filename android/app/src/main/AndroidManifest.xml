@@ -3,6 +3,9 @@
          from Cloudflare R2, in release builds (debug/profile variants already
          declare this for Flutter tooling). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Required by image_picker for the "Máy ảnh" capture option on the AI
+         ingredient scan screen. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="fa26se275_mobile"
         android:name="${applicationName}"

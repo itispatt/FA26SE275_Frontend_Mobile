@@ -1,14 +1,14 @@
 import '../../domain/entities/recipe.dart';
 
-/// Data-layer model for `GET /api/v1/recipes/search`'s `RecipeResponse` shape
-/// — distinct from [RecipeModel] since the real backend's fields (uppercase
-/// difficulty, `categoryId`, `cookTimeMinutes`, `imageUrls`, ...) don't match
-/// the mock catalog's shape. Maps to the same domain [Recipe] entity so the
-/// UI doesn't need to know which source a recipe came from.
+/// Data-layer model for `GET /api/v1/recipes/search`'s `RecipeResponse`
+/// shape — the real backend's fields (uppercase difficulty, `categoryId`,
+/// `cookTimeMinutes`, `imageUrls`, ...). Maps to the domain [Recipe] entity.
 class RecipeSearchModel {
   const RecipeSearchModel({
     required this.id,
     required this.userId,
+    this.userFullName,
+    this.userAvatarUrl,
     this.categoryId,
     required this.title,
     required this.description,
@@ -25,6 +25,12 @@ class RecipeSearchModel {
 
   final String id;
   final String userId;
+
+  /// From the backend's nested `user` summary (`RecipeResponse.user.fullName`
+  /// / `.avatarUrl`) — null on older cached payloads or if the backend
+  /// omitted it.
+  final String? userFullName;
+  final String? userAvatarUrl;
   final String? categoryId;
   final String title;
   final String description;
@@ -42,6 +48,8 @@ class RecipeSearchModel {
     return RecipeSearchModel(
       id: json['id'] as String,
       userId: json['userId'] as String,
+      userFullName: (json['user'] as Map<String, dynamic>?)?['fullName'] as String?,
+      userAvatarUrl: (json['user'] as Map<String, dynamic>?)?['avatarUrl'] as String?,
       categoryId: json['categoryId'] as String?,
       title: json['title'] as String,
       description: json['description'] as String? ?? '',
@@ -52,16 +60,26 @@ class RecipeSearchModel {
       cookTimeMinutes: (json['cookTimeMinutes'] as num?)?.toInt() ?? 0,
       servings: (json['servings'] as num?)?.toInt() ?? 1,
       tools: (json['tools'] as List? ?? const [])
-          .map((e) => (e as Map<String, dynamic>)['name'] as String? ?? '')
+          .map((e) => _toolLabelFromJson(e as Map<String, dynamic>))
           .where((name) => name.isNotEmpty)
           .toList(),
       ingredients: (json['ingredients'] as List? ?? const [])
           .map((e) => _ingredientFromJson(e as Map<String, dynamic>))
           .toList(),
       steps: (json['steps'] as List? ?? const [])
-          .map((e) => _stepFromJson(e as Map<String, dynamic>))
+          .map((e) => RecipeStep.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
+  }
+
+  /// A recipe-level tool is just `{name, quantity}` — append the quantity
+  /// only when it's more than the implicit "one", matching how the
+  /// baker-staff web dashboard shows it (`name (x2)`).
+  static String _toolLabelFromJson(Map<String, dynamic> json) {
+    final name = json['name'] as String? ?? '';
+    if (name.isEmpty) return '';
+    final quantity = (json['quantity'] as num?)?.toDouble() ?? 1;
+    return quantity == 1 ? name : '$name (x${quantity.toStringAsFixed(quantity == quantity.roundToDouble() ? 0 : 1)})';
   }
 
   static RecipeIngredient _ingredientFromJson(Map<String, dynamic> json) {
@@ -71,14 +89,6 @@ class RecipeSearchModel {
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
       quantity: unit.isEmpty ? '$quantity' : '$quantity $unit',
-    );
-  }
-
-  static RecipeStep _stepFromJson(Map<String, dynamic> json) {
-    return RecipeStep(
-      stepNumber: (json['stepNumber'] as num?)?.toInt() ?? 0,
-      instruction: json['instruction'] as String? ?? '',
-      imageUrls: (json['imageUrls'] as List? ?? const []).map((e) => e as String).toList(),
     );
   }
 
@@ -95,6 +105,8 @@ class RecipeSearchModel {
       videoUrl: videoUrl,
       category: categoryId ?? '',
       bakerStaffId: userId,
+      bakerStaffName: userFullName ?? '',
+      bakerStaffAvatarUrl: userAvatarUrl,
       servings: servings,
       tools: tools,
       ingredients: ingredients,

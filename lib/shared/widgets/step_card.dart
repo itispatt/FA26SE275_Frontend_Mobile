@@ -27,7 +27,32 @@ class StepCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(step.instruction, style: theme.bodyMedium),
+                Row(
+                  children: [
+                    Expanded(child: Text(step.instruction, style: theme.bodyMedium)),
+                    if (step.durationMinutes > 0) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      const Icon(Icons.schedule, size: 14, color: AppColors.mutedForeground),
+                      const SizedBox(width: 2),
+                      Text('${step.durationMinutes} phút', style: theme.bodySmall),
+                    ],
+                  ],
+                ),
+                if (step.notes != null && step.notes!.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text('Ghi chú: ${step.notes}', style: theme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
+                ],
+                if (step.ingredients.isNotEmpty || step.tools.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final ingredient in step.ingredients) Chip(label: Text(ingredient.label)),
+                      for (final tool in step.tools) Chip(label: Text('🔧 ${tool.label}')),
+                    ],
+                  ),
+                ],
                 if (step.imageUrls.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sm),
                   SizedBox(

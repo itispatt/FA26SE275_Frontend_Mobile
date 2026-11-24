@@ -6,7 +6,6 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/product_card.dart';
 import '../../../../shared/widgets/cart_icon_button.dart';
-import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
@@ -100,7 +99,17 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cửa hàng'), actions: const [BookmarkIconButton(), CartIconButton()]),
+      appBar: AppBar(
+        title: const Text('Cửa hàng'),
+        actions: [
+          IconButton(
+            tooltip: 'Yêu cầu đặt sỉ',
+            icon: const Icon(Icons.request_quote_outlined),
+            onPressed: () => context.push(RoutePaths.customerRequestQuote),
+          ),
+        ],
+      ),
+      floatingActionButton: const CartFab(),
       body: Column(
         children: [
           Padding(
@@ -136,7 +145,15 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
           const SizedBox(height: AppSpacing.sm),
           Expanded(
             child: GridView.builder(
-              padding: const EdgeInsets.all(AppSpacing.base),
+              // Extra bottom padding so the last row can scroll clear of the
+              // cart FAB instead of sitting underneath it (the FAB floats
+              // over the body, it doesn't reserve space in the layout).
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.base,
+                AppSpacing.base,
+                AppSpacing.base,
+                AppSpacing.base + 72,
+              ),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 mainAxisSpacing: AppSpacing.md,

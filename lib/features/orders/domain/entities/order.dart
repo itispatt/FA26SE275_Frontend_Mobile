@@ -1,6 +1,6 @@
 enum OrderStatus { awaitingPayment, pending, confirmed, readyToShip, shipping, delivered, cancelled }
 
-enum OrderPaymentMethod { cod, payos }
+enum OrderPaymentMethod { cod, payos, bankTransfer }
 
 extension OrderStatusX on OrderStatus {
   /// Mirrors the backend's valid-transition set for `PATCH /orders/{id}/cancel`

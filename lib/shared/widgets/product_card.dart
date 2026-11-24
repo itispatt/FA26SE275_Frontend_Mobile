@@ -4,6 +4,7 @@ import '../../features/cart/presentation/cart_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
 
 /// Formats a VND amount with `.`-grouped thousands, e.g. `50.000đ`.
 String _formatVnd(num value) {
@@ -37,7 +38,7 @@ class _Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(AppRadius.sm)),
-      child: Text(text, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: textColor, height: 1)),
+      child: Text(text, style: TextStyle(fontSize: AppTypography.xs, fontWeight: FontWeight.w600, color: textColor, height: 1)),
     );
   }
 }
@@ -119,7 +120,7 @@ class _AddToCartControl extends StatelessWidget {
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              style: TextStyle(fontSize: AppTypography.sm, fontWeight: FontWeight.w500),
             ),
           ),
           _CircleIconButton(
@@ -162,7 +163,8 @@ class ProductCard extends StatelessWidget {
     }
 
     final hasDiscount = product.discountPercent > 0;
-    final isLowStock = product.stock <= product.minStock;
+    final isOutOfStock = product.stock <= 0;
+    final isLowStock = !isOutOfStock && product.stock <= product.minStock;
     final salePrice = unit?.price ?? product.price;
     final originalPrice = hasDiscount ? (salePrice / (1 - product.discountPercent / 100)).round() : null;
     final weightGram = unit?.weightGram;
@@ -214,7 +216,13 @@ class ProductCard extends StatelessWidget {
                         left: 6,
                         child: _Badge(text: '-${product.discountPercent.round()}%', color: AppColors.destructive),
                       ),
-                    if (isLowStock)
+                    if (isOutOfStock)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: _Badge(text: 'Hết hàng', color: AppColors.destructive),
+                      )
+                    else if (isLowStock)
                       Positioned(
                         top: 6,
                         right: 6,
@@ -233,19 +241,35 @@ class ProductCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (product.brand.isNotEmpty)
-                      Text(
-                        product.brand,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.bodySmall?.copyWith(fontSize: 10, color: AppColors.mutedForeground),
-                      ),
+                    // Reserve the brand line's height even when there is no
+                    // brand, so cards with and without a brand still line up
+                    // the rest of their content (name/price/add-to-cart row)
+                    // at the same vertical position in the grid.
+                    SizedBox(
+                      height: AppTypography.xs * 1.2,
+                      child: product.brand.isEmpty
+                          ? null
+                          : Text(
+                              product.brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodySmall?.copyWith(fontSize: AppTypography.xs, color: AppColors.mutedForeground),
+                            ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(
-                      product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.bodyMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.2),
+                    // Fixed height for 2 lines regardless of actual line
+                    // count, so a 1-line name doesn't leave the rest of the
+                    // card (unit/stock/price row) sitting higher than on a
+                    // card with a 2-line name — keeps every cell in the grid
+                    // visually aligned instead of looking uneven.
+                    SizedBox(
+                      height: AppTypography.sm * 1.2 * 2,
+                      child: Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodyMedium?.copyWith(fontSize: AppTypography.sm, fontWeight: FontWeight.w500, height: 1.2),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -255,15 +279,19 @@ class ProductCard extends StatelessWidget {
                             unitLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.bodySmall?.copyWith(fontSize: 10, color: AppColors.mutedForeground),
+                            style: theme.bodySmall?.copyWith(fontSize: AppTypography.xs, color: AppColors.mutedForeground),
                           ),
                         ),
                         Text(
-                          'Còn ${product.stock}',
+                          isOutOfStock ? 'Hết hàng' : 'Còn ${product.stock}',
                           style: theme.bodySmall?.copyWith(
-                            fontSize: 10,
-                            fontWeight: isLowStock ? FontWeight.w600 : FontWeight.normal,
-                            color: isLowStock ? AppColors.secondary : AppColors.mutedForeground,
+                            fontSize: AppTypography.xs,
+                            fontWeight: isOutOfStock || isLowStock ? FontWeight.w600 : FontWeight.normal,
+                            color: isOutOfStock
+                                ? AppColors.destructive
+                                : isLowStock
+                                ? AppColors.secondary
+                                : AppColors.mutedForeground,
                           ),
                         ),
                       ],
@@ -281,7 +309,7 @@ class ProductCard extends StatelessWidget {
                                 Text(
                                   _formatVnd(originalPrice),
                                   style: theme.bodySmall?.copyWith(
-                                    fontSize: 10,
+                                    fontSize: AppTypography.xs,
                                     color: AppColors.mutedForeground,
                                     decoration: TextDecoration.lineThrough,
                                   ),
@@ -291,7 +319,7 @@ class ProductCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.bodyMedium?.copyWith(
-                                  fontSize: 13,
+                                  fontSize: AppTypography.sm,
                                   fontWeight: FontWeight.w500,
                                   color: AppColors.accent,
                                 ),

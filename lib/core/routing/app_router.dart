@@ -6,6 +6,7 @@ import 'route_paths.dart';
 
 import '../../features/products/domain/entities/product.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
+import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 import '../../features/cart/domain/entities/cart.dart';
 
 import '../../features/auth/presentation/pages/guest_home_screen.dart';
@@ -32,6 +33,7 @@ import '../../features/recipes/presentation/pages/customer_ai_verify_screen.dart
 import '../../features/recipes/presentation/pages/customer_bookmarks_screen.dart';
 import '../../features/notifications/presentation/pages/customer_notifications_screen.dart';
 import '../../features/quotes/presentation/pages/customer_request_quote_screen.dart';
+import '../../features/loyalty/presentation/pages/customer_loyalty_history_screen.dart';
 
 GoRouter buildAppRouter(AuthSession session) {
   return GoRouter(
@@ -100,10 +102,15 @@ GoRouter buildAppRouter(AuthSession session) {
         ],
       ),
 
-      GoRoute(path: RoutePaths.customerAiIngredients, builder: (context, state) => const CustomerAiIngredientScreen()),
+      GoRoute(
+        path: RoutePaths.customerAiIngredients,
+        builder: (context, state) =>
+            CustomerAiIngredientScreen(initialSelected: state.extra as List<SelectedIngredient>?),
+      ),
       GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),
+      GoRoute(path: RoutePaths.customerLoyaltyHistory, builder: (context, state) => const CustomerLoyaltyHistoryScreen()),
       GoRoute(path: RoutePaths.customerRequestQuote, builder: (context, state) => const CustomerRequestQuoteScreen()),
 
       // Top-level (not nested under the Recipes/Shop shell branches): each is
@@ -119,7 +126,14 @@ GoRouter buildAppRouter(AuthSession session) {
       ),
       GoRoute(
         path: RoutePaths.customerBakerStaffProfile,
-        builder: (context, state) => CustomerBakerStaffProfileScreen(bakerStaffId: state.extra as String),
+        builder: (context, state) {
+          final recipe = state.extra as Recipe;
+          return CustomerBakerStaffProfileScreen(
+            bakerStaffId: recipe.bakerStaffId,
+            name: recipe.bakerStaffName,
+            avatarUrl: recipe.bakerStaffAvatarUrl,
+          );
+        },
       ),
       GoRoute(
         path: RoutePaths.customerProductDetail,

@@ -39,44 +39,83 @@ class MyRecipeRating {
   final int score;
 }
 
+/// The commenter's display info, mirroring the backend's `UserSummaryResponse`
+/// (`user` field nested in `RecipeCommentResponse`): `id`, `avatarUrl`, `fullName`.
+class CommentAuthor {
+  const CommentAuthor({required this.id, this.avatarUrl, this.fullName});
+
+  final String id;
+  final String? avatarUrl;
+  final String? fullName;
+
+  factory CommentAuthor.fromJson(Map<String, dynamic> json) {
+    return CommentAuthor(
+      id: json['id'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String?,
+      fullName: json['fullName'] as String?,
+    );
+  }
+}
+
+/// Mirrors the backend's `RecipeCommentResponse`, including the nested `user`
+/// summary (name/avatar) alongside the raw `userId`.
+/// [replies] is filled in by [RecipeService.getComments], which groups the
+/// flat `parentId`-linked rows the backend returns into a tree.
 class Comment {
   const Comment({
     required this.id,
-    required this.authorName,
+    required this.recipeId,
+    required this.userId,
     required this.content,
-    required this.stars,
     required this.createdAt,
-    this.authorAvatarUrl,
+    this.parentId,
+    this.updatedAt,
+    this.isMine = false,
+    this.author,
     this.replies = const [],
   });
 
   final String id;
-  final String authorName;
-  final String? authorAvatarUrl;
+  final String recipeId;
+  final String userId;
   final String content;
-  final int stars;
   final DateTime createdAt;
+  final String? parentId;
+  final DateTime? updatedAt;
+  final bool isMine;
+  final CommentAuthor? author;
   final List<Comment> replies;
 
-  factory Comment.fromJson(Map<String, dynamic> json) {
+  factory Comment.fromJson(Map<String, dynamic> json, {String myUserId = ''}) {
+    final userId = json['userId'] as String? ?? '';
+    final createdAtRaw = json['createdAt'] as String?;
+    final updatedAtRaw = json['updatedAt'] as String?;
+    final userJson = json['user'] as Map<String, dynamic>?;
     return Comment(
-      id: json['id'] as String,
-      authorName: json['authorName'] as String,
-      authorAvatarUrl: json['authorAvatarUrl'] as String?,
-      content: json['content'] as String,
-      stars: (json['stars'] as num?)?.toInt() ?? 0,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      replies: (json['replies'] as List? ?? const []).map((e) => Comment.fromJson(e as Map<String, dynamic>)).toList(),
+      id: json['id'] as String? ?? '',
+      recipeId: json['recipeId'] as String? ?? '',
+      userId: userId,
+      content: json['content'] as String? ?? '',
+      createdAt: createdAtRaw != null ? DateTime.tryParse(createdAtRaw) ?? DateTime.now() : DateTime.now(),
+      parentId: json['parentId'] as String?,
+      updatedAt: updatedAtRaw != null ? DateTime.tryParse(updatedAtRaw) : null,
+      isMine: myUserId.isNotEmpty && userId == myUserId,
+      author: userJson != null ? CommentAuthor.fromJson(userJson) : null,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'authorName': authorName,
-    'authorAvatarUrl': authorAvatarUrl,
-    'content': content,
-    'stars': stars,
-    'createdAt': createdAt.toIso8601String(),
-    'replies': replies.map((e) => e.toJson()).toList(),
-  };
+  Comment copyWith({List<Comment>? replies}) {
+    return Comment(
+      id: id,
+      recipeId: recipeId,
+      userId: userId,
+      content: content,
+      createdAt: createdAt,
+      parentId: parentId,
+      updatedAt: updatedAt,
+      isMine: isMine,
+      author: author,
+      replies: replies ?? this.replies,
+    );
+  }
 }

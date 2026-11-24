@@ -3,9 +3,11 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
 import 'rating_bar.dart';
+import 'user_avatar.dart';
 
 class RecipeCard extends StatelessWidget {
   RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, bool? isBookmarked})
@@ -67,7 +69,7 @@ class RecipeCard extends StatelessWidget {
                       children: [
                         const Icon(Icons.photo_library, color: Colors.white, size: 12),
                         const SizedBox(width: 2),
-                        Text('${recipe.imageUrls.length}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        Text('${recipe.imageUrls.length}', style: TextStyle(color: Colors.white, fontSize: AppTypography.xs)),
                       ],
                     ),
                   ),
@@ -120,9 +122,13 @@ class RecipeCard extends StatelessWidget {
                       Text('${recipe.rating.average.toStringAsFixed(1)} (${recipe.rating.count})', style: theme.bodySmall),
                     ] else
                       Text('Chưa có đánh giá', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-                    if (recipe.bakerStaffName.isNotEmpty) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      Text('·', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  ],
+                ),
+                if (recipe.bakerStaffName.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 10),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
@@ -133,8 +139,8 @@ class RecipeCard extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -170,7 +176,7 @@ class _InfoStat extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             caption,
-            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: AppTypography.xs),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

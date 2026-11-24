@@ -8,10 +8,31 @@ import '../../features/products/data/models/products_response.dart';
 /// Class-based service for the product catalog, calling the real backend
 /// (`/api/products`, `/api/product-categories` — see `API_REFERENCE.md`
 /// anomaly 1 for why neither has the usual `/v1` segment).
+///
+/// Singleton (mirrors [DioClient]/`RecipeService`) so [getCategories]'s
+/// cache is actually shared — every screen does `ProductService()`
+/// expecting one instance, and categories are global reference data that
+/// never need refetching mid-session.
 class ProductService {
-  ProductService() : _dio = DioClient.instance.dio;
+  factory ProductService() => instance;
+
+  ProductService._internal() : _dio = DioClient.instance.dio;
+
+  static final ProductService instance = ProductService._internal();
 
   final Dio _dio;
+
+  /// Single-flight cache for [getCategories] — set to null on failure so a
+  /// later call can retry instead of being stuck re-throwing forever.
+  Future<List<ProductCategoryOption>>? _categoriesFuture;
+
+  String _detail(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map && data['message'] is String) return data['message'] as String;
+    }
+    return e.toString();
+  }
 
   /// Largest `size` the backend accepts — `ProductServiceImpl.list` throws
   /// `400 Bad Request` ("Page must be non-negative and page size cannot
@@ -25,13 +46,23 @@ class ProductService {
   /// web app's approach until the backend grows a real search param.
   Future<ProductsResponse> getAll({String? search, String? categoryId}) async {
     try {
+      // Fetched alongside the product pages below rather than after them —
+      // it's an independent request, so there's no reason to pay for it
+      // serially on every call.
+      final categoriesFuture = getCategories();
+
       final content = <Map<String, dynamic>>[];
       var page = 0;
       var totalPages = 1;
       do {
         final res = await _dio.get<Map<String, dynamic>>(
           ApiConstants.products,
-          queryParameters: {if (categoryId != null) 'categoryId': categoryId, 'page': page, 'size': _maxPageSize},
+          queryParameters: {
+            if (categoryId != null) 'categoryId': categoryId,
+            'status': 'ACTIVE',
+            'page': page,
+            'size': _maxPageSize,
+          },
         );
         final data = res.data!['data'] as Map<String, dynamic>;
         content.addAll((data['content'] as List).cast<Map<String, dynamic>>());
@@ -39,7 +70,7 @@ class ProductService {
         page++;
       } while (page < totalPages);
 
-      final categories = await getCategories();
+      final categories = await categoriesFuture;
       final categoryNames = {for (final c in categories) c.id: c.name};
       var results = content
           .map((e) => ProductModel.fromJson(e, categoryName: categoryNames[e['categoryId']]).toEntity())
@@ -50,26 +81,32 @@ class ProductService {
       }
       return ProductsResponse(data: results, hasNextPage: false, totalCount: results.length);
     } catch (e) {
-      throw Exception('Không thể tải sản phẩm: $e');
+      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
     }
   }
 
   Future<Product> getById(String id) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.products}/$id');
+      final detailFuture = _dio.get<Map<String, dynamic>>('${ApiConstants.products}/$id');
+      final categoriesFuture = getCategories();
+      final res = await detailFuture;
       final data = res.data!['data'] as Map<String, dynamic>;
-      final categories = await getCategories();
+      final categories = await categoriesFuture;
       final categoryName = categories.firstWhere(
         (c) => c.id == data['categoryId'],
         orElse: () => const ProductCategoryOption(id: '', name: ''),
       ).name;
       return ProductModel.fromJson(data, categoryName: categoryName.isEmpty ? null : categoryName).toEntity();
     } catch (e) {
-      throw Exception('Không thể tải sản phẩm: $e');
+      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
     }
   }
 
-  Future<List<ProductCategoryOption>> getCategories() async {
+  Future<List<ProductCategoryOption>> getCategories() {
+    return _categoriesFuture ??= _fetchCategories();
+  }
+
+  Future<List<ProductCategoryOption>> _fetchCategories() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(ApiConstants.productCategories);
       final list = res.data!['data'] as List;
@@ -82,7 +119,8 @@ class ProductService {
           )
           .toList();
     } catch (e) {
-      throw Exception('Không thể tải danh mục sản phẩm: $e');
+      _categoriesFuture = null;
+      throw Exception('Không thể tải danh mục sản phẩm: ${_detail(e)}');
     }
   }
 }

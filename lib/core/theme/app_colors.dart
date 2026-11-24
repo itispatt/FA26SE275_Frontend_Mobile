@@ -34,6 +34,11 @@ class AppColors {
   static const Color destructive = Color(0xFFBA1A1A);
   static const Color destructiveForeground = Color(0xFFFFFFFF);
 
+  /// `--success` (light) — sage-family, AA-adjusted. Verified hex from
+  /// `FA26SE275_Frontend/src/lib/statusStyles.ts` `CHART_HEX.success`.
+  /// Use for success status/positive trend — never `Colors.green*`.
+  static const Color success = Color(0xFF3E6B42);
+
   static const Color border = Color(0xFFE8E2D9); // Natural Grain
   static const Color input = Color(0xFFF4EFEB);
   static const Color ring = primary;

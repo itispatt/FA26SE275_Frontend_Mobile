@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/step_card.dart';
+import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/api/recipe_service.dart';
@@ -47,6 +48,8 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   Map<int, int> _ratingBreakdown = const {};
   late int _servings;
   late Recipe _recipe;
+  List<Comment> _comments = const [];
+  bool _commentsLoading = true;
 
   @override
   void initState() {
@@ -54,6 +57,43 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     _recipe = widget.recipe;
     _servings = _recipe.servings < 1 ? 1 : _recipe.servings;
     _loadRating();
+    _loadComments();
+    _syncBookmark();
+  }
+
+  /// The recipe passed in via navigation can have a stale `isBookmarked`
+  /// (e.g. opened from a list that hasn't refreshed since the user
+  /// (un)bookmarked it elsewhere) — re-check against the server so the
+  /// first tap on the bookmark icon reflects what's displayed instead of
+  /// silently correcting a mismatch behind the scenes.
+  Future<void> _syncBookmark() async {
+    try {
+      final ids = await _recipeService.refreshBookmarkedIds();
+      if (!mounted) return;
+      final isBookmarked = ids.contains(_recipe.id);
+      if (isBookmarked != _recipe.isBookmarked) {
+        setState(() => _recipe = _recipe.copyWith(isBookmarked: isBookmarked));
+      }
+    } catch (_) {
+      // Keep whatever bookmark state the recipe already carried.
+    }
+  }
+
+  /// Mirrors [_loadRating]: a comment-loading hiccup shouldn't interrupt
+  /// browsing the rest of the recipe, so this fails quietly to an empty list
+  /// rather than surfacing a SnackBar on every screen open.
+  Future<void> _loadComments() async {
+    try {
+      final comments = await _recipeService.getComments(_recipe.id);
+      if (!mounted) return;
+      setState(() {
+        _comments = comments;
+        _commentsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _commentsLoading = false);
+    }
   }
 
   /// The recipe passed in from the list card has a default/unset [Recipe.rating]
@@ -89,17 +129,59 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
-  Future<void> _submitRating() async {
-    if (_myRating < 1) return;
+  /// Submits the star rating (if the user picked one) and posts the comment
+  /// text (if any) as a new top-level comment — both live in the same "Viết
+  /// đánh giá" form, but are two independent backend calls.
+  Future<void> _submitReview() async {
+    final content = _comment.text.trim();
+    if (_myRating < 1 && content.isEmpty) return;
     try {
-      await _recipeService.submitRating(_recipe.id, _myRating);
-      final stats = await _recipeService.getRatingStats(_recipe.id);
+      if (_myRating >= 1) {
+        await _recipeService.submitRating(_recipe.id, _myRating, recommId: _recipe.recommId);
+        final stats = await _recipeService.getRatingStats(_recipe.id);
+        if (!mounted) return;
+        setState(() {
+          _recipe = _recipe.copyWith(rating: stats.rating);
+          _ratingBreakdown = stats.breakdown;
+        });
+      }
+      if (content.isNotEmpty) {
+        await _recipeService.createComment(_recipe.id, content);
+        _comment.clear();
+        await _loadComments();
+      }
       if (!mounted) return;
-      setState(() {
-        _recipe = _recipe.copyWith(rating: stats.rating);
-        _ratingBreakdown = stats.breakdown;
-      });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _postReply(String parentId, String content) async {
+    try {
+      await _recipeService.createComment(_recipe.id, content, parentId: parentId);
+      await _loadComments();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _editComment(Comment comment, String content) async {
+    try {
+      await _recipeService.updateComment(comment.id, _recipe.id, content, parentId: comment.parentId);
+      await _loadComments();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _deleteComment(Comment comment) async {
+    try {
+      await _recipeService.deleteComment(comment.id);
+      await _loadComments();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -121,7 +203,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
               icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
               onPressed: () async {
                 try {
-                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id, recommId: recipe.recommId);
                   if (!mounted) return;
                   setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
                 } catch (e) {
@@ -164,7 +246,12 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                     commentController: _comment,
                     myRating: _myRating,
                     onRatingChanged: (value) => setState(() => _myRating = value),
-                    onSubmit: _submitRating,
+                    onSubmit: _submitReview,
+                    comments: _comments,
+                    commentsLoading: _commentsLoading,
+                    onReply: _postReply,
+                    onEdit: _editComment,
+                    onDelete: _deleteComment,
                   ),
                 ],
               ),
@@ -237,10 +324,10 @@ class _IngredientsTab extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         InkWell(
-          onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe.bakerStaffId),
+          onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe),
           child: Row(
             children: [
-              const CircleAvatar(radius: 16, backgroundColor: AppColors.muted, child: Icon(Icons.person, size: 18)),
+              UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 16),
               const SizedBox(width: AppSpacing.sm),
               Text('Bởi ${recipe.bakerStaffName}', style: theme.bodyMedium),
               const Spacer(),
@@ -333,6 +420,11 @@ class _ReviewsTab extends StatefulWidget {
     required this.myRating,
     required this.onRatingChanged,
     required this.onSubmit,
+    required this.comments,
+    required this.commentsLoading,
+    required this.onReply,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final Recipe recipe;
@@ -344,6 +436,11 @@ class _ReviewsTab extends StatefulWidget {
   final int myRating;
   final ValueChanged<int> onRatingChanged;
   final VoidCallback onSubmit;
+  final List<Comment> comments;
+  final bool commentsLoading;
+  final void Function(String parentId, String content) onReply;
+  final void Function(Comment comment, String content) onEdit;
+  final void Function(Comment comment) onDelete;
 
   @override
   State<_ReviewsTab> createState() => _ReviewsTabState();
@@ -351,19 +448,26 @@ class _ReviewsTab extends StatefulWidget {
 
 class _ReviewsTabState extends State<_ReviewsTab> {
   String? _replyingToId;
+  String? _editingId;
   final _reply = TextEditingController();
+  final _edit = TextEditingController();
 
   @override
   void dispose() {
     _reply.dispose();
+    _edit.dispose();
     super.dispose();
   }
+
+  int _countAll(List<Comment> comments) =>
+      comments.fold(0, (sum, c) => sum + 1 + _countAll(c.replies));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final recipe = widget.recipe;
     final ratingCount = recipe.rating.count;
+    final totalComments = _countAll(widget.comments);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -415,22 +519,48 @@ class _ReviewsTabState extends State<_ReviewsTab> {
         const SizedBox(height: AppSpacing.sm),
         AppButton(label: 'Đăng đánh giá', onPressed: widget.onSubmit),
         const SizedBox(height: AppSpacing.lg),
-        Text('Bình luận (${recipe.comments.length})', style: theme.titleMedium),
-        for (final comment in recipe.comments)
-          _CommentTile(
-            comment: comment,
-            depth: 0,
-            onReplyTap: _toggleReply,
-            replyingToId: _replyingToId,
-            reply: _reply,
-            onPostReply: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng phản hồi (giả lập)')));
-              setState(() {
-                _replyingToId = null;
-                _reply.clear();
-              });
-            },
-          ),
+        Text('Bình luận ($totalComments)', style: theme.titleMedium),
+        if (widget.commentsLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (widget.comments.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Text('Chưa có bình luận nào.', style: theme.bodySmall),
+          )
+        else
+          for (final comment in widget.comments)
+            _CommentTile(
+              comment: comment,
+              depth: 0,
+              onReplyTap: _toggleReply,
+              replyingToId: _replyingToId,
+              reply: _reply,
+              onPostReply: (parentId) {
+                final content = _reply.text.trim();
+                if (content.isEmpty) return;
+                widget.onReply(parentId, content);
+                setState(() {
+                  _replyingToId = null;
+                  _reply.clear();
+                });
+              },
+              editingId: _editingId,
+              edit: _edit,
+              onEditTap: _toggleEdit,
+              onSaveEdit: (c) {
+                final content = _edit.text.trim();
+                if (content.isEmpty) return;
+                widget.onEdit(c, content);
+                setState(() {
+                  _editingId = null;
+                  _edit.clear();
+                });
+              },
+              onDelete: (c) => _confirmDelete(context, c),
+            ),
       ],
     );
   }
@@ -440,6 +570,33 @@ class _ReviewsTabState extends State<_ReviewsTab> {
       _replyingToId = _replyingToId == commentId ? null : commentId;
       _reply.clear();
     });
+  }
+
+  void _toggleEdit(Comment comment) {
+    setState(() {
+      if (_editingId == comment.id) {
+        _editingId = null;
+        _edit.clear();
+      } else {
+        _editingId = comment.id;
+        _edit.text = comment.content;
+      }
+    });
+  }
+
+  Future<void> _confirmDelete(BuildContext context, Comment comment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa bình luận'),
+        content: const Text('Bạn có chắc muốn xóa bình luận này?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xóa')),
+        ],
+      ),
+    );
+    if (confirmed == true) widget.onDelete(comment);
   }
 }
 
@@ -451,6 +608,11 @@ class _CommentTile extends StatelessWidget {
     required this.replyingToId,
     required this.reply,
     required this.onPostReply,
+    required this.editingId,
+    required this.edit,
+    required this.onEditTap,
+    required this.onSaveEdit,
+    required this.onDelete,
   });
 
   final Comment comment;
@@ -458,11 +620,17 @@ class _CommentTile extends StatelessWidget {
   final ValueChanged<String> onReplyTap;
   final String? replyingToId;
   final TextEditingController reply;
-  final VoidCallback onPostReply;
+  final ValueChanged<String> onPostReply;
+  final String? editingId;
+  final TextEditingController edit;
+  final ValueChanged<Comment> onEditTap;
+  final ValueChanged<Comment> onSaveEdit;
+  final ValueChanged<Comment> onDelete;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final isEditing = editingId == comment.id;
     return Padding(
       padding: EdgeInsets.only(left: depth * AppSpacing.xl.toDouble(), top: AppSpacing.sm),
       child: Column(
@@ -470,13 +638,26 @@ class _CommentTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              const CircleAvatar(radius: 14, backgroundColor: AppColors.muted, child: Icon(Icons.person, size: 14)),
+              UserAvatar(avatarUrl: comment.author?.avatarUrl, radius: 14),
               const SizedBox(width: AppSpacing.sm),
-              Text(comment.authorName, style: theme.labelLarge),
-              if (comment.stars > 0) ...[
-                const SizedBox(width: AppSpacing.xs),
-                RatingBar(value: comment.stars.toDouble(), size: 14),
-              ],
+              Text(
+                comment.isMine ? 'Bạn' : (comment.author?.fullName ?? 'Người dùng'),
+                style: theme.labelLarge,
+              ),
+              const Spacer(),
+              if (comment.isMine)
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.more_horiz, size: 18),
+                  onSelected: (value) {
+                    if (value == 'edit') onEditTap(comment);
+                    if (value == 'delete') onDelete(comment);
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Sửa')),
+                    PopupMenuItem(value: 'delete', child: Text('Xóa')),
+                  ],
+                ),
             ],
           ),
           Padding(
@@ -484,7 +665,19 @@ class _CommentTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(comment.content, style: theme.bodySmall),
+                if (isEditing) ...[
+                  TextField(controller: edit, decoration: const InputDecoration(hintText: 'Sửa bình luận...'), maxLines: 3),
+                  const SizedBox(height: AppSpacing.xs),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: AppButton(
+                      label: 'Lưu',
+                      size: AppButtonSize.sm,
+                      onPressed: () => onSaveEdit(comment),
+                    ),
+                  ),
+                ] else
+                  Text(comment.content, style: theme.bodySmall),
                 TextButton(
                   onPressed: () => onReplyTap(comment.id),
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
@@ -495,7 +688,11 @@ class _CommentTile extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xs),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: AppButton(label: 'Gửi', size: AppButtonSize.sm, onPressed: onPostReply),
+                    child: AppButton(
+                      label: 'Gửi',
+                      size: AppButtonSize.sm,
+                      onPressed: () => onPostReply(comment.id),
+                    ),
                   ),
                 ],
               ],
@@ -509,6 +706,11 @@ class _CommentTile extends StatelessWidget {
               replyingToId: replyingToId,
               reply: reply,
               onPostReply: onPostReply,
+              editingId: editingId,
+              edit: edit,
+              onEditTap: onEditTap,
+              onSaveEdit: onSaveEdit,
+              onDelete: onDelete,
             ),
         ],
       ),

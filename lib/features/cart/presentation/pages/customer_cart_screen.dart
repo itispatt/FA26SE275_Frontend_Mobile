@@ -4,6 +4,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
@@ -174,7 +175,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                     item.product.brand,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+                                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: AppTypography.xs),
                                   ),
                                 Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                                 Text(

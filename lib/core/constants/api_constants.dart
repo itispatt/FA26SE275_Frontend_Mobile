@@ -47,18 +47,32 @@ class ApiConstants {
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
   static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
+  /// Real backend paths — see `BE`'s `CustomerLoyaltyController`.
+  static const customersMeLoyalty = '/api/v1/customers/me/loyalty';
+  static const customersMeLoyaltyTransactions = '/api/v1/customers/me/loyalty/transactions';
+
   static const hobbies = '/api/v1/hobbies';
 
   /// Real backend path — see `BE`'s `RecipeController`.
   static const recipes = '/api/v1/recipes';
-  static const recipeSearch = '$recipes/search';
+  static const recipeSearch = '/api/v1/recipes/search';
 
-  static const bakerStaffProfiles = '/baker-staff';
+  /// Real backend path — see `BE`'s `RecipeCategoryController`.
+  static const recipeCategories = '/api/v1/recipe-categories';
 
   /// Real backend paths — see `BE`'s `RecipeBookmarkController` /
-  /// `RecipeRatingController`.
+  /// `RecipeRatingController` / `RecipeCommentController`.
   static const recipeBookmarks = '/api/v1/recipe-bookmarks';
   static const recipeRatings = '/api/v1/recipe-ratings';
+  static const recipeComments = '/api/v1/recipe-comments';
+
+  /// Real backend paths — see `BE`'s `RecipeSuggestionController`.
+  static const recipeSuggestions = '/api/v1/recipe-suggestions';
+  static const recipeSuggestionIngredients = '/api/v1/recipe-suggestions/ingredients';
+  static const recipeSuggestionImageRecognize = '/api/v1/recipe-suggestions/images/recognize';
+
+  /// Real backend path — see `BE`'s `RecipeRecommendationController` (CUSTOMER only).
+  static const recipeRecommendations = '/api/v1/recommendations/recipes';
 
   /// Real backend path — note no `/v1` segment, unlike every other module
   /// (see `API_REFERENCE.md` anomaly 1).
@@ -73,7 +87,9 @@ class ApiConstants {
   static const shippingCities = '/api/v1/shipping/cities';
   static const shippingRates = '/api/v1/shipping/rates';
 
-  static const notifications = '/notifications';
+  /// Real backend path — see `BE`'s `NotificationController`.
+  static const notifications = '/api/v1/notifications';
 
-  static const quotes = '/quotes';
+  /// Real backend path — see `BE`'s `CustomerRequestQuoteController`.
+  static const requestQuotes = '/api/v1/request-quotes';
 }
