@@ -229,7 +229,7 @@ class _TransactionTile extends StatelessWidget {
           Text(
             '${isCredit ? '+' : ''}${transaction.points}',
             style: theme.titleMedium?.copyWith(
-              color: isCredit ? Colors.green.shade700 : AppColors.mutedForeground,
+              color: isCredit ? AppColors.success : AppColors.mutedForeground,
               fontWeight: FontWeight.w600,
             ),
           ),
