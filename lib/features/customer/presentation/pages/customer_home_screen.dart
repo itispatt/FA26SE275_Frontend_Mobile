@@ -13,6 +13,7 @@ import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/utils/text_utils.dart';
+import '../../../../core/routing/auth_scope.dart';
 import '../../../recipes/data/models/recipe_recommendation_response.dart';
 import '../../../recipes/domain/entities/recipe.dart';
 
@@ -62,21 +63,27 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _error = null;
     });
     try {
-      // TEMPORARY: `/api/v1/recipes/search` and `/recommendations/recipes`
-      // are disabled here — their `RecipeMapper.toDTO`/`RecipeStepMapper.
-      // toDTO` on the backend lazy-load each recipe's images/tools/
-      // ingredients/steps (and each step's own images/ingredients/tools) one
-      // collection at a time, an N+1 that takes 5-7s+ for a 30-item page and
-      // has pushed the home screen past Dio's 15s receiveTimeout. Re-enable
-      // both calls (and the `isAuthenticated` read they needed) once that's
-      // fixed server-side (e.g. an `@EntityGraph`/`JOIN FETCH` on the search
+      // TEMPORARY: `/api/v1/recipes/search` stays disabled — its
+      // `RecipeMapper.toDTO`/`RecipeStepMapper.toDTO` on the backend
+      // lazy-load each recipe's images/tools/ingredients/steps (and each
+      // step's own images/ingredients/tools) one collection at a time, an
+      // N+1 that's taken 5-7s+ for a 30-item page and pushed the home screen
+      // past Dio's 15s receiveTimeout. Re-enable once that's fixed
+      // server-side (e.g. an `@EntityGraph`/`JOIN FETCH` on the search
       // query, or a slimmer list DTO that skips steps/ingredients/tools).
+      //
+      // `/recommendations/recipes` is re-enabled: manual Postman test timed
+      // it at ~0.5s for the max allowed `count=20`, well under the N+1
+      // numbers above, so it isn't hitting the same lazy-load path. CUSTOMER
+      // only (BE 401s guests), hence the `isAuthenticated` gate.
+      final isCustomer = AuthScope.of(context).isAuthenticated;
       final products = await _productService.getAll();
+      final recommendations = isCustomer ? await _recipeService.getRecommendations() : null;
       if (!mounted) return;
       setState(() {
         _recipes = [];
         _products = products.data;
-        _recommendations = [];
+        _recommendations = recommendations?.recipes ?? [];
         _isLoading = false;
       });
     } catch (e) {
