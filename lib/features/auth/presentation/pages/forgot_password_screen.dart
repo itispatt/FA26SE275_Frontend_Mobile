@@ -16,7 +16,8 @@ final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 enum _Step { email, otp, newPassword, done }
 
 /// Mirrors `src/pages/auth/ForgotPassword.tsx`: email -> OTP ->
-/// new password -> done, backed by the mock auth service's reset challenge.
+/// new password -> done, backed by [AuthService]'s real
+/// `/forgot-password` -> `/forgot-password/verify` -> `/reset-password` flow.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 

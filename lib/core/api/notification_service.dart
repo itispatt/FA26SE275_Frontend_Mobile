@@ -1,70 +1,52 @@
 import 'package:dio/dio.dart';
+import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/notifications/domain/entities/notification.dart';
 import '../../features/notifications/data/models/notification_model.dart';
 import '../../features/notifications/data/models/notifications_response.dart';
 
-/// Class-based service for notifications. Mock-backed until a real backend
-/// exists — each method has a `// TODO` marking the real Dio call.
+/// Class-based service for notifications — backed by the real
+/// `NotificationController` (`/api/v1/notifications`).
 class NotificationService {
   NotificationService() : _dio = DioClient.instance.dio;
 
-  // ignore: unused_field
   final Dio _dio;
 
-  final List<NotificationModel> _notifications = [
-    NotificationModel(
-      id: 'n1',
-      content: 'Đơn hàng ORD-1001 đang được giao!',
-      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-      refType: NotificationRefType.order,
-      refId: 'ORD-1001',
-    ),
-    NotificationModel(
-      id: 'n2',
-      content: 'Công thức "Classic Sourdough Loaf" vừa được cập nhật.',
-      createdAt: DateTime.now().subtract(const Duration(hours: 5)),
-      refType: NotificationRefType.recipe,
-      refId: 'r1',
-    ),
-    NotificationModel(
-      id: 'n3',
-      content: 'Yêu cầu báo giá của bạn đã được phản hồi.',
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      refType: NotificationRefType.system,
-      isRead: true,
-    ),
-    NotificationModel(
-      id: 'n4',
-      content: 'Kiện hàng GOSHIP2026092012001 đã được giao thành công.',
-      createdAt: DateTime.now().subtract(const Duration(days: 6)),
-      refType: NotificationRefType.shipment,
-      refId: 'ORD-1000',
-      isRead: true,
-    ),
-  ];
-
-  Future<NotificationsResponse> getAll() async {
+  Future<NotificationsResponse> getAll({bool? read, int page = 0, int size = 50}) async {
     try {
-      // TODO: replace with `final res = await _dio.get(ApiConstants.notifications);`
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      final data = _notifications.map((m) => m.toEntity()).toList();
-      return NotificationsResponse(data: data, hasNextPage: false, totalCount: data.length);
-    } catch (e) {
-      throw Exception('Không thể tải thông báo: $e');
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.notifications,
+        queryParameters: {if (read != null) 'read': read, 'page': page, 'size': size},
+      );
+      final page0 = res.data!['data'] as Map<String, dynamic>;
+      final data = (page0['content'] as List? ?? const [])
+          .map((e) => NotificationModel.fromJson(e as Map<String, dynamic>).toEntity())
+          .toList();
+      final totalPages = (page0['totalPages'] as num?)?.toInt() ?? 1;
+      final number = (page0['number'] as num?)?.toInt() ?? 0;
+      final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
+      return NotificationsResponse(data: data, hasNextPage: number + 1 < totalPages, totalCount: totalElements);
+    } on DioException catch (e) {
+      throw Exception('Không thể tải thông báo: ${e.message}');
     }
   }
 
   Future<AppNotification> markRead(String id) async {
     try {
-      // TODO: replace with `await _dio.patch('${ApiConstants.notifications}/$id', data: const UpdateNotificationDTO(isRead: true).toJson());`
-      final index = _notifications.indexWhere((n) => n.id == id);
-      if (index == -1) throw Exception('Không tìm thấy thông báo $id');
-      final updated = _notifications[index].copyWith(isRead: true);
-      _notifications[index] = updated;
-      return updated.toEntity();
-    } catch (e) {
-      throw Exception('Không thể cập nhật thông báo: $e');
+      final res = await _dio.patch<Map<String, dynamic>>('${ApiConstants.notifications}/$id/read');
+      return NotificationModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
+    } on DioException catch (e) {
+      throw Exception('Không thể cập nhật thông báo: ${e.message}');
+    }
+  }
+
+  /// Returns how many notifications were marked read.
+  Future<int> markAllRead() async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>('${ApiConstants.notifications}/read-all');
+      return (res.data!['data'] as Map<String, dynamic>)['updatedCount'] as int? ?? 0;
+    } on DioException catch (e) {
+      throw Exception('Không thể đánh dấu tất cả đã đọc: ${e.message}');
     }
   }
 }

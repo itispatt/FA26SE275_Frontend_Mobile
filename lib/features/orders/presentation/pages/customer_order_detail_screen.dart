@@ -93,7 +93,16 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     }
   }
 
-  String get _paymentMethodLabel => _order!.paymentMethod == OrderPaymentMethod.payos ? 'Chuyển khoản' : 'Thanh toán khi nhận hàng';
+  String get _paymentMethodLabel {
+    switch (_order!.paymentMethod) {
+      case OrderPaymentMethod.payos:
+        return 'Chuyển khoản qua PayOS';
+      case OrderPaymentMethod.bankTransfer:
+        return 'Chuyển khoản ngân hàng';
+      case OrderPaymentMethod.cod:
+        return 'Thanh toán khi nhận hàng';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

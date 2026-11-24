@@ -49,13 +49,39 @@ class RecipeIngredient {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'quantity': quantity, 'productId': productId};
 }
 
+/// An ingredient or tool used within a single [RecipeStep] (the backend's
+/// `RecipeStepResponse.ingredients`/`.tools`, each line already carrying its
+/// own display name — no further lookup needed).
+class RecipeStepItem {
+  const RecipeStepItem({required this.name, required this.quantity, this.unit = ''});
+
+  final String name;
+  final num quantity;
+  final String unit;
+
+  String get label => unit.isEmpty ? '$name ($quantity)' : '$name ($quantity $unit)';
+}
+
 class RecipeStep {
-  const RecipeStep({required this.stepNumber, required this.instruction, this.imageUrls = const [], this.videoUrl});
+  const RecipeStep({
+    required this.stepNumber,
+    required this.instruction,
+    this.imageUrls = const [],
+    this.videoUrl,
+    this.durationMinutes = 0,
+    this.notes,
+    this.ingredients = const [],
+    this.tools = const [],
+  });
 
   final int stepNumber;
   final String instruction;
   final List<String> imageUrls;
   final String? videoUrl;
+  final int durationMinutes;
+  final String? notes;
+  final List<RecipeStepItem> ingredients;
+  final List<RecipeStepItem> tools;
 
   /// Convenience for widgets that only show one image (e.g. a list preview).
   String? get imageUrl => imageUrls.isNotEmpty ? imageUrls.first : null;
@@ -68,6 +94,22 @@ class RecipeStep {
           ? (json['imageUrls'] as List).map((e) => e as String).toList()
           : [if (json['imageUrl'] != null) json['imageUrl'] as String],
       videoUrl: json['videoUrl'] as String?,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
+      notes: json['notes'] as String?,
+      ingredients: (json['ingredients'] as List? ?? const [])
+          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'ingredientName'))
+          .toList(),
+      tools: (json['tools'] as List? ?? const [])
+          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'toolName'))
+          .toList(),
+    );
+  }
+
+  static RecipeStepItem _stepItemFromJson(Map<String, dynamic> json, {required String nameKey}) {
+    return RecipeStepItem(
+      name: json[nameKey] as String? ?? '',
+      quantity: (json['quantity'] as num?) ?? 0,
+      unit: json['unit'] as String? ?? '',
     );
   }
 
@@ -76,12 +118,14 @@ class RecipeStep {
     'instruction': instruction,
     'imageUrls': imageUrls,
     'videoUrl': videoUrl,
+    'durationMinutes': durationMinutes,
+    'notes': notes,
   };
 }
 
 /// Domain entity — what the presentation layer reads. [RecipeService] builds
-/// this from the data-layer `RecipeModel` and merges in the live bookmark
-/// state it owns (the single source of truth for bookmarks).
+/// this from the data-layer `RecipeSearchModel` and merges in the live
+/// bookmark state it owns (the single source of truth for bookmarks).
 class Recipe {
   const Recipe({
     required this.id,
@@ -96,12 +140,14 @@ class Recipe {
     this.category = '',
     this.bakerStaffId = '',
     this.bakerStaffName = '',
+    this.bakerStaffAvatarUrl,
     this.servings = 1,
     this.tools = const [],
     this.ingredients = const [],
     this.steps = const [],
     this.rating = const Rating(average: 0, count: 0),
     this.isBookmarked = false,
+    this.recommId,
   });
 
   final String id;
@@ -116,9 +162,15 @@ class Recipe {
   /// first entry, kept separate since list cards only ever show one image.
   final List<String> imageUrls;
   final String? videoUrl;
+
+  /// Resolved category *name* (e.g. "Bánh ngọt"), not the raw `categoryId`
+  /// the backend returns — [RecipeService] looks it up via
+  /// `GET /recipe-categories` before this entity reaches the UI. Empty when
+  /// the recipe has no category or the lookup hasn't completed yet.
   final String category;
   final String bakerStaffId;
   final String bakerStaffName;
+  final String? bakerStaffAvatarUrl;
   final int servings;
   final List<String> tools;
   final List<RecipeIngredient> ingredients;
@@ -126,7 +178,13 @@ class Recipe {
   final Rating rating;
   final bool isBookmarked;
 
-  Recipe copyWith({bool? isBookmarked, Rating? rating}) {
+  /// Set when this recipe was sourced from `GET /recommendations/recipes` —
+  /// echoed back on a bookmark/rating made from that list so the backend can
+  /// attribute the interaction to that recommendation, per
+  /// `RecipeRecommendationResponse.recommId`.
+  final String? recommId;
+
+  Recipe copyWith({bool? isBookmarked, Rating? rating, String? recommId, String? category}) {
     return Recipe(
       id: id,
       title: title,
@@ -137,15 +195,17 @@ class Recipe {
       thumbnailUrl: thumbnailUrl,
       imageUrls: imageUrls,
       videoUrl: videoUrl,
-      category: category,
+      category: category ?? this.category,
       bakerStaffId: bakerStaffId,
       bakerStaffName: bakerStaffName,
+      bakerStaffAvatarUrl: bakerStaffAvatarUrl,
       servings: servings,
       tools: tools,
       ingredients: ingredients,
       steps: steps,
       rating: rating ?? this.rating,
       isBookmarked: isBookmarked ?? this.isBookmarked,
+      recommId: recommId ?? this.recommId,
     );
   }
 }

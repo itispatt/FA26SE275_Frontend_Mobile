@@ -1,7 +1,8 @@
 import '../../../../core/constants/app_role.dart';
 
-/// Authenticated account entity. Mirrors the mock backend's account shape
-/// exactly (name, email, role) — there is no real id yet, so none is added.
+/// Authenticated account entity (name, email, role) — [AuthService.login]
+/// builds this from the real `/users/me` response; no id field since no
+/// screen currently needs the account's own user id.
 class UserAccount {
   const UserAccount({required this.name, required this.email, required this.role});
 

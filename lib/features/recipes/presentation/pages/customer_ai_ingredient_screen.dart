@@ -23,14 +23,11 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
 
   Future<void> _submit() async {
     setState(() => _isSearching = true);
-    final response = await _recipeService.getAll();
+    final results = _ingredients.isEmpty ? <Recipe>[] : await _recipeService.suggestByIngredientNames(_ingredients);
     if (!mounted) return;
-    final query = _ingredients.map((i) => i.toLowerCase()).toList();
     setState(() {
       _isSearching = false;
-      _results = query.isEmpty
-          ? response.data
-          : response.data.where((r) => r.ingredients.any((i) => query.any((q) => i.name.toLowerCase().contains(q)))).toList();
+      _results = results;
     });
   }
 

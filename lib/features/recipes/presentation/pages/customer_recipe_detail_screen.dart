@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/step_card.dart';
+import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/api/recipe_service.dart';
@@ -136,7 +137,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     if (_myRating < 1 && content.isEmpty) return;
     try {
       if (_myRating >= 1) {
-        await _recipeService.submitRating(_recipe.id, _myRating);
+        await _recipeService.submitRating(_recipe.id, _myRating, recommId: _recipe.recommId);
         final stats = await _recipeService.getRatingStats(_recipe.id);
         if (!mounted) return;
         setState(() {
@@ -202,7 +203,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
               icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
               onPressed: () async {
                 try {
-                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id, recommId: recipe.recommId);
                   if (!mounted) return;
                   setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
                 } catch (e) {
@@ -323,10 +324,10 @@ class _IngredientsTab extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         InkWell(
-          onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe.bakerStaffId),
+          onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe),
           child: Row(
             children: [
-              const CircleAvatar(radius: 16, backgroundColor: AppColors.muted, child: Icon(Icons.person, size: 18)),
+              UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 16),
               const SizedBox(width: AppSpacing.sm),
               Text('Bởi ${recipe.bakerStaffName}', style: theme.bodyMedium),
               const Spacer(),
@@ -637,12 +638,7 @@ class _CommentTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 14,
-                backgroundColor: AppColors.muted,
-                backgroundImage: comment.author?.avatarUrl != null ? NetworkImage(comment.author!.avatarUrl!) : null,
-                child: comment.author?.avatarUrl == null ? const Icon(Icons.person, size: 14) : null,
-              ),
+              UserAvatar(avatarUrl: comment.author?.avatarUrl, radius: 14),
               const SizedBox(width: AppSpacing.sm),
               Text(
                 comment.isMine ? 'Bạn' : (comment.author?.fullName ?? 'Người dùng'),

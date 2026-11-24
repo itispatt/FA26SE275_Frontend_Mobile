@@ -6,6 +6,7 @@ import '../../core/theme/app_spacing.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
 import 'rating_bar.dart';
+import 'user_avatar.dart';
 
 class RecipeCard extends StatelessWidget {
   RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, bool? isBookmarked})
@@ -120,9 +121,13 @@ class RecipeCard extends StatelessWidget {
                       Text('${recipe.rating.average.toStringAsFixed(1)} (${recipe.rating.count})', style: theme.bodySmall),
                     ] else
                       Text('Chưa có đánh giá', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-                    if (recipe.bakerStaffName.isNotEmpty) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      Text('·', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  ],
+                ),
+                if (recipe.bakerStaffName.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 10),
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
@@ -133,8 +138,8 @@ class RecipeCard extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),

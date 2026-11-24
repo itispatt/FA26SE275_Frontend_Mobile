@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
@@ -12,6 +14,7 @@ import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/utils/text_utils.dart';
+import '../../../recipes/data/models/recipe_recommendation_response.dart';
 import '../../../recipes/domain/entities/recipe.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -29,6 +32,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   String? _categoryFilter;
   List<Recipe> _recipes = [];
   List<Product> _products = [];
+  List<RecipeRecommendationItem> _recommendations = [];
   bool _isLoading = true;
   String? _error;
 
@@ -49,6 +53,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _isLoading = true;
       _error = null;
     });
+    // CUSTOMER-only endpoint — a signed-out/guest session has no customer to
+    // recommend for, so skip the call rather than surface its 401/403. Read
+    // before any `await` below since `context` can't be used across one.
+    final isAuthenticated = AuthScope.of(context).isAuthenticated;
     try {
       // `search()` (the real `/api/v1/recipes/search` backend), not the mock
       // `getAll()` catalog — bookmarking/rating a mock recipe (fake ids like
@@ -57,10 +65,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       // server-side.
       final recipes = await _recipeService.search();
       final products = await _productService.getAll();
+      final recommendations = isAuthenticated
+          ? await _recipeService.getRecommendations().catchError(
+              // A recommendations hiccup shouldn't block the rest of the home
+              // screen from loading.
+              (_) => const RecipeRecommendationResponse(modelVersion: null, recommId: '', recipes: []),
+            )
+          : const RecipeRecommendationResponse(modelVersion: null, recommId: '', recipes: []);
       if (!mounted) return;
       setState(() {
         _recipes = recipes.data;
         _products = products.data;
+        _recommendations = recommendations.recipes;
         _isLoading = false;
       });
     } catch (e) {
@@ -99,6 +115,29 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  Future<void> _toggleRecommendedBookmark(Recipe recipe) async {
+    try {
+      final isBookmarked = await _recipeService.toggleBookmark(recipe.id, recommId: recipe.recommId);
+      if (!mounted) return;
+      setState(() {
+        _recommendations = [
+          for (final item in _recommendations)
+            if (item.recipe.id == recipe.id)
+              RecipeRecommendationItem(
+                recipe: item.recipe.copyWith(isBookmarked: isBookmarked),
+                score: item.score,
+                reasons: item.reasons,
+              )
+            else
+              item,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   /// Re-checks bookmark flags on the already-loaded [_recipes] against the
   /// server — see [RecipeService.refreshBookmarkedIds].
   Future<void> _syncBookmarkFlags() async {
@@ -107,6 +146,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       if (!mounted) return;
       setState(() {
         _recipes = [for (final r in _recipes) r.copyWith(isBookmarked: ids.contains(r.id))];
+        _recommendations = [
+          for (final item in _recommendations)
+            RecipeRecommendationItem(
+              recipe: item.recipe.copyWith(isBookmarked: ids.contains(item.recipe.id)),
+              score: item.score,
+              reasons: item.reasons,
+            ),
+        ];
       });
     } catch (_) {
       // Not worth interrupting the home screen over a resync hiccup.
@@ -219,6 +266,32 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 ],
               ),
             ),
+            if (_recommendations.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text('Gợi ý riêng cho bạn', style: theme.titleLarge),
+              const SizedBox(height: AppSpacing.xs),
+              Text('Dựa trên món bạn đã xem, trình độ và sở thích của bạn', style: theme.bodySmall),
+              const SizedBox(height: AppSpacing.md),
+              for (final item in _recommendations) ...[
+                RecipeCard(
+                  recipe: item.recipe,
+                  onTap: () async {
+                    await context.push(RoutePaths.customerRecipeDetail, extra: item.recipe);
+                    _syncBookmarkFlags();
+                  },
+                  onBookmarkTap: () => _toggleRecommendedBookmark(item.recipe),
+                ),
+                if (item.reasons.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [for (final reason in item.reasons) AppBadge(label: reason, variant: AppBadgeVariant.secondary)],
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+              ],
+            ],
             const SizedBox(height: AppSpacing.lg),
             Text('Đề xuất cho bạn', style: theme.titleLarge),
             const SizedBox(height: AppSpacing.xs),

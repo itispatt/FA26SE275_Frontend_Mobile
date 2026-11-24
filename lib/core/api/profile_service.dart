@@ -16,25 +16,48 @@ class ProfileService {
   final Dio _dio;
 
   Future<CustomerProfile> get() async {
-    final usersMeRes = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
-    final customersMeRes = await _dio.get<Map<String, dynamic>>(ApiConstants.customersMe);
-    return _merge(usersMeRes.data!['data'] as Map<String, dynamic>, customersMeRes.data!['data'] as Map<String, dynamic>);
+    final results = await Future.wait([
+      _dio.get<Map<String, dynamic>>(ApiConstants.usersMe),
+      _dio.get<Map<String, dynamic>>(ApiConstants.customersMe),
+    ]);
+    return _merge(
+      results[0].data!['data'] as Map<String, dynamic>,
+      results[1].data!['data'] as Map<String, dynamic>,
+    );
   }
 
+  /// The three PUTs below hit different backend resources and don't depend
+  /// on each other, so they run concurrently instead of one after another.
   Future<CustomerProfile> update(UpdateProfileDTO dto) async {
+    final updates = <Future<void>>[];
     if (dto.phone != null || dto.address != null) {
-      await _dio.put<void>(ApiConstants.usersMe, data: {
-        if (dto.phone != null) 'phone': dto.phone,
-        if (dto.address != null) 'address': dto.address,
-      });
+      updates.add(_updateUsersMe(dto));
     }
     if (dto.skillLevel != null) {
-      await _dio.put<void>(ApiConstants.customersMe, data: {'skillLevel': skillLevelToJson(dto.skillLevel!)});
+      updates.add(
+        _dio.put<void>(ApiConstants.customersMe, data: {'skillLevel': skillLevelToJson(dto.skillLevel!)}).then((_) {}),
+      );
     }
     if (dto.hobbyIds != null) {
-      await _dio.put<void>(ApiConstants.customersMeHobbies, data: {'hobbyIds': dto.hobbyIds});
+      updates.add(_dio.put<void>(ApiConstants.customersMeHobbies, data: {'hobbyIds': dto.hobbyIds}).then((_) {}));
     }
+    await Future.wait(updates);
     return get();
+  }
+
+  /// The backend's PUT /users/me is a full replace — any field left out of
+  /// the body gets set to null server-side. Fetch the current record first
+  /// so fullName/dateOfBirth/gender survive a phone/address edit.
+  Future<void> _updateUsersMe(UpdateProfileDTO dto) async {
+    final currentRes = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
+    final current = currentRes.data!['data'] as Map<String, dynamic>;
+    await _dio.put<void>(ApiConstants.usersMe, data: {
+      'fullName': current['fullName'],
+      'phone': dto.phone ?? current['phone'],
+      'address': dto.address ?? current['address'],
+      'dateOfBirth': current['dateOfBirth'],
+      'gender': current['gender'],
+    });
   }
 
   Future<List<Hobby>> getAllHobbies() async {

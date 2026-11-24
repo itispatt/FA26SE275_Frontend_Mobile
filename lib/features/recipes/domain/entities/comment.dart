@@ -40,7 +40,7 @@ class MyRecipeRating {
 }
 
 /// The commenter's display info, mirroring the backend's `UserSummaryResponse`
-/// (`user` field nested in `RecipeCommentResponse`): `id`, `avatar_url`, `full_name`.
+/// (`user` field nested in `RecipeCommentResponse`): `id`, `avatarUrl`, `fullName`.
 class CommentAuthor {
   const CommentAuthor({required this.id, this.avatarUrl, this.fullName});
 
@@ -51,8 +51,8 @@ class CommentAuthor {
   factory CommentAuthor.fromJson(Map<String, dynamic> json) {
     return CommentAuthor(
       id: json['id'] as String? ?? '',
-      avatarUrl: json['avatar_url'] as String?,
-      fullName: json['full_name'] as String?,
+      avatarUrl: json['avatarUrl'] as String?,
+      fullName: json['fullName'] as String?,
     );
   }
 }

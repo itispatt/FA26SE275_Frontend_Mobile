@@ -119,7 +119,14 @@ GoRouter buildAppRouter(AuthSession session) {
       ),
       GoRoute(
         path: RoutePaths.customerBakerStaffProfile,
-        builder: (context, state) => CustomerBakerStaffProfileScreen(bakerStaffId: state.extra as String),
+        builder: (context, state) {
+          final recipe = state.extra as Recipe;
+          return CustomerBakerStaffProfileScreen(
+            bakerStaffId: recipe.bakerStaffId,
+            name: recipe.bakerStaffName,
+            avatarUrl: recipe.bakerStaffAvatarUrl,
+          );
+        },
       ),
       GoRoute(
         path: RoutePaths.customerProductDetail,

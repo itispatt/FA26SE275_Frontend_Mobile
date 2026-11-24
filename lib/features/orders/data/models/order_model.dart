@@ -22,7 +22,14 @@ OrderStatus _statusFromJson(String? value) {
 }
 
 OrderPaymentMethod _paymentMethodFromJson(String? value) {
-  return value == 'PAYOS' ? OrderPaymentMethod.payos : OrderPaymentMethod.cod;
+  switch (value) {
+    case 'PAYOS':
+      return OrderPaymentMethod.payos;
+    case 'BANK_TRANSFER':
+      return OrderPaymentMethod.bankTransfer;
+    default:
+      return OrderPaymentMethod.cod;
+  }
 }
 
 class OrderItemModel {
