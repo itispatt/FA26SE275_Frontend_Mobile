@@ -106,8 +106,9 @@ class RecipeStep {
   }
 
   static RecipeStepItem _stepItemFromJson(Map<String, dynamic> json, {required String nameKey}) {
+    final name = json[nameKey] as String? ?? '';
     return RecipeStepItem(
-      name: json[nameKey] as String? ?? '',
+      name: name.isNotEmpty ? name : (json['rawName'] as String? ?? ''),
       quantity: (json['quantity'] as num?) ?? 0,
       unit: json['unit'] as String? ?? '',
     );

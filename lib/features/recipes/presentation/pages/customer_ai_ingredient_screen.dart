@@ -49,13 +49,99 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           for (var i = 0; i < suggestion.recipes.length; i++) _RecipeMatch(recipe: recipes[i], match: suggestion.recipes[i]),
         ];
       });
+      if (suggestion.warnings.isNotEmpty) _showWarningsSheet(suggestion.warnings);
+    } on RecipeSuggestionApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSearching = false);
+      _showSuggestionErrorSheet(e);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isSearching = false;
-        _error = e is Exception ? e.toString().replaceFirst('Exception: ', '') : 'Không thể tìm công thức: $e';
+        _error = 'Không thể tìm công thức: $e';
       });
     }
+  }
+
+  /// `POST /recipe-suggestions` only ever fails with 400 (an invalid/removed
+  /// ingredient id) in practice, so this just surfaces the message with a
+  /// way forward — back to [IngredientPicker] to fix the selection — rather
+  /// than a bare inline error.
+  Future<void> _showSuggestionErrorSheet(RecipeSuggestionApiException e) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext).textTheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base + MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.error_outline, color: AppColors.destructive),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text('Không thể tìm công thức', style: theme.titleMedium)),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(e.message, style: theme.bodyMedium),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(sheetContext).pop()),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Non-fatal notices from `POST /recipe-suggestions`'s `warnings` (e.g.
+  /// duplicate ingredient ids merged before matching) — shown once after a
+  /// successful suggestion, alongside the results rather than blocking them.
+  Future<void> _showWarningsSheet(List<String> warnings) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext).textTheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base + MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.info_outline, color: AppColors.secondaryForeground),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text('Lưu ý', style: theme.titleMedium)),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final warning in warnings)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text('• $warning', style: theme.bodyMedium),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(sheetContext).pop()),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -114,20 +200,26 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                       onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: result.recipe),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        AppBadge(
-                          label: '${(result.match.coverage * 100).round()}% nguyên liệu khớp',
-                          variant: AppBadgeVariant.primary,
-                        ),
-                        if (result.match.missingIngredients.isNotEmpty)
-                          AppBadge(
-                            label: 'Thiếu: ${result.match.missingIngredients.join(', ')}',
-                            variant: AppBadgeVariant.outline,
-                          ),
-                      ],
+                    AppBadge(
+                      label:
+                          '${(result.match.coverage * 100).round()}% khớp · có ${result.match.matchedIngredientCount}/${result.match.totalIngredientCount} nguyên liệu',
+                      variant: AppBadgeVariant.primary,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    _IngredientStatusRow(
+                      icon: Icons.check_circle,
+                      color: AppColors.accent,
+                      title: 'Đã có',
+                      items: result.match.matchedIngredients,
+                      emptyText: 'Chưa có nguyên liệu nào',
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    _IngredientStatusRow(
+                      icon: Icons.cancel,
+                      color: AppColors.destructive,
+                      title: 'Còn thiếu',
+                      items: result.match.missingIngredients,
+                      emptyText: 'Đã đủ nguyên liệu!',
                     ),
                   ],
                 ),
@@ -135,6 +227,45 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           ],
         ],
       ),
+    );
+  }
+}
+
+/// One labelled line of ingredient names (have / missing) under a result card.
+class _IngredientStatusRow extends StatelessWidget {
+  const _IngredientStatusRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.items,
+    required this.emptyText,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final List<String> items;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '$title: ', style: theme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600)),
+                TextSpan(text: items.isEmpty ? emptyText : items.join(', '), style: theme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
