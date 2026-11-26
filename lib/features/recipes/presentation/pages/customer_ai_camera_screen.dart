@@ -12,6 +12,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../data/models/recipe_suggestion_models.dart';
 
 /// Real camera/gallery capture via `image_picker`, sent to
@@ -44,6 +45,10 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   /// ingredient currently chosen for it (pre-filled for a confident match,
   /// null until the user picks one for an unmatched row).
   final List<SelectedIngredient?> _chosen = [];
+
+  /// Ingredients added by hand through [IngredientPicker] — independent of
+  /// any scan, so the customer can skip the camera entirely.
+  List<SelectedIngredient> _manual = [];
 
   bool _isProcessing = false;
   String? _error;
@@ -234,7 +239,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   /// tab (e.g. from the bottom nav on another screen), where this is the
   /// branch's only page and there is nothing to pop to.
   void _confirm() {
-    final selected = _chosen.whereType<SelectedIngredient>().toList();
+    final selected = {..._chosen.whereType<SelectedIngredient>(), ..._manual}.toList();
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop(selected);
     } else {
@@ -246,7 +251,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final result = _result;
-    final hasConfirmable = _chosen.whereType<SelectedIngredient>().isNotEmpty;
+    final hasConfirmable = _chosen.whereType<SelectedIngredient>().isNotEmpty || _manual.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('Quét nguyên liệu')),
       body: SingleChildScrollView(
@@ -325,9 +330,18 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 for (var i = 0; i < result.ingredients.length; i++) _recognizedRow(context, i, result.ingredients[i]),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              AppButton(label: 'Xác nhận', onPressed: hasConfirmable ? _confirm : null),
             ],
+            const SizedBox(height: AppSpacing.lg),
+            Text('Hoặc nhập tay nguyên liệu', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Không cần chụp ảnh — bạn có thể tự thêm nguyên liệu nếu quét không nhận diện được.',
+              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(label: 'Xác nhận', onPressed: hasConfirmable ? _confirm : null),
           ],
         ),
       ),

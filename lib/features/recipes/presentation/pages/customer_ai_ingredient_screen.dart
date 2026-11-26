@@ -200,20 +200,26 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                       onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: result.recipe),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        AppBadge(
-                          label: '${(result.match.coverage * 100).round()}% nguyên liệu khớp',
-                          variant: AppBadgeVariant.primary,
-                        ),
-                        if (result.match.missingIngredients.isNotEmpty)
-                          AppBadge(
-                            label: 'Thiếu: ${result.match.missingIngredients.join(', ')}',
-                            variant: AppBadgeVariant.outline,
-                          ),
-                      ],
+                    AppBadge(
+                      label:
+                          '${(result.match.coverage * 100).round()}% khớp · có ${result.match.matchedIngredientCount}/${result.match.totalIngredientCount} nguyên liệu',
+                      variant: AppBadgeVariant.primary,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    _IngredientStatusRow(
+                      icon: Icons.check_circle,
+                      color: AppColors.accent,
+                      title: 'Đã có',
+                      items: result.match.matchedIngredients,
+                      emptyText: 'Chưa có nguyên liệu nào',
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    _IngredientStatusRow(
+                      icon: Icons.cancel,
+                      color: AppColors.destructive,
+                      title: 'Còn thiếu',
+                      items: result.match.missingIngredients,
+                      emptyText: 'Đã đủ nguyên liệu!',
                     ),
                   ],
                 ),
@@ -221,6 +227,45 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           ],
         ],
       ),
+    );
+  }
+}
+
+/// One labelled line of ingredient names (have / missing) under a result card.
+class _IngredientStatusRow extends StatelessWidget {
+  const _IngredientStatusRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.items,
+    required this.emptyText,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final List<String> items;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '$title: ', style: theme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600)),
+                TextSpan(text: items.isEmpty ? emptyText : items.join(', '), style: theme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
