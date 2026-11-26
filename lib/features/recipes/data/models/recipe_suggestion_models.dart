@@ -1,6 +1,20 @@
 /// Data-layer models for `BE`'s `RecipeSuggestionController`
 /// (`/api/v1/recipe-suggestions/...`).
 
+/// Thrown by [RecipeService.recognizeIngredientImage]/[RecipeService.suggestRecipes]
+/// in place of a plain `Exception`, so callers can branch UI (which bottom
+/// sheet to show) on [statusCode] instead of re-parsing the message text.
+class RecipeSuggestionApiException implements Exception {
+  const RecipeSuggestionApiException(this.statusCode, this.message);
+
+  /// Null for a non-HTTP failure (e.g. no network).
+  final int? statusCode;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// One row of `GET /recipe-suggestions/ingredients`'s result, and of a
 /// recognized image ingredient's `candidates` when it couldn't be
 /// auto-matched.

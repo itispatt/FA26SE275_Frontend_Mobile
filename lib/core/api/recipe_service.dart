@@ -183,7 +183,7 @@ class RecipeService {
       );
       return IngredientImageRecognitionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw Exception(_recognitionErrorMessage(e));
+      throw RecipeSuggestionApiException(e.response?.statusCode, _recognitionErrorMessage(e));
     }
   }
 
@@ -221,7 +221,10 @@ class RecipeService {
       );
       return RecipeSuggestionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw Exception('Không thể gợi ý công thức: ${_backendMessage(e)}');
+      final message = e.response?.statusCode == 400
+          ? 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.'
+          : 'Không thể gợi ý công thức: ${_backendMessage(e)}';
+      throw RecipeSuggestionApiException(e.response?.statusCode, message);
     }
   }
 
