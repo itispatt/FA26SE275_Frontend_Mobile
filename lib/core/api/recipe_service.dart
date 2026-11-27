@@ -9,6 +9,8 @@ import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 import '../../features/recipes/data/models/recipe_recommendation_response.dart';
 import '../../features/recipes/data/models/recipe_suggestion_models.dart';
+import '../../features/recipes/data/models/recipe_video_extraction_models.dart';
+import '../../features/recipes/data/models/recipe_draft.dart';
 
 /// Class-based service for the recipes/bakerstaff catalog — every method
 /// here hits the real backend (`RecipeController`, `RecipeBookmarkController`,
@@ -89,25 +91,34 @@ class RecipeService {
     }
   }
 
-  /// Real backend call to `GET /api/v1/recipes/search`. `recipeStatus` fixed
-  /// to `PUBLISHED` since this is the customer-facing browse/search screen —
-  /// drafts belong to the baker-staff authoring flow, not here.
+  /// Real backend call to `GET /api/v1/recipes/search`. `recipeStatus` is
+  /// `PUBLISHED` for the customer-facing browse/search screen — drafts belong
+  /// to the baker-staff authoring flow, not here. With [personalOnly] it is
+  /// `PERSONAL` scoped to the signed-in user (recipes saved from AI video
+  /// extraction).
   Future<RecipesResponse> search({
     String? query,
     RecipeDifficulty? difficulty,
     String? userId,
+    bool personalOnly = false,
     int page = 0,
     int size = 30,
   }) async {
     try {
       await Future.wait([_ensureBookmarksLoaded(), _ensureCategoriesLoaded()]);
+      if (personalOnly) {
+        // BE does not filter by owner on its own — never send PERSONAL without
+        // a userId, or other users' personal recipes would leak into the list.
+        userId = await _getMyUserId();
+        if (userId.isEmpty) throw Exception('Không xác định được tài khoản hiện tại');
+      }
       final res = await _dio.get<Map<String, dynamic>>(
         ApiConstants.recipeSearch,
         queryParameters: {
           if (query != null && query.trim().isNotEmpty) 'search': query.trim(),
           if (difficulty != null) 'difficulty': difficulty.name.toUpperCase(),
           if (userId != null && userId.isNotEmpty) 'userId': userId,
-          'recipeStatus': 'PUBLISHED',
+          'recipeStatus': personalOnly ? 'PERSONAL' : 'PUBLISHED',
           'page': page,
           'size': size,
           'sort': 'createdAt,desc',
@@ -185,6 +196,163 @@ class RecipeService {
     } on DioException catch (e) {
       throw RecipeSuggestionApiException(e.response?.statusCode, _recognitionErrorMessage(e));
     }
+  }
+
+  /// Raw `GET /api/v1/recipes/{id}` as an editable [RecipeDraft] — the
+  /// [Recipe] entity drops the row ids, step types and media ids a full
+  /// `PUT` needs to round-trip.
+  Future<RecipeDraft> getRecipeDraft(String id) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipes}/$id');
+      return RecipeDraft.fromJson(res.data!['data'] as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw Exception('Không thể tải công thức để chỉnh sửa: ${_backendMessage(e)}');
+    }
+  }
+
+  /// Real backend call to `PUT /api/v1/recipes/{id}` (full replace — see
+  /// [RecipeDraft] for the rules it enforces). Returns the saved recipe.
+  Future<Recipe> updateRecipe(RecipeDraft draft) async {
+    try {
+      final res = await _dio.put<Map<String, dynamic>>(
+        '${ApiConstants.recipes}/${draft.id}',
+        data: draft.toRequestJson(),
+      );
+      await Future.wait([_ensureBookmarksLoaded(), _ensureCategoriesLoaded()]);
+      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
+      return model
+          .toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(model.id))
+          .copyWith(category: _categoryNameById[model.categoryId] ?? '');
+    } on DioException catch (e) {
+      final message = switch (e.response?.statusCode) {
+        403 => 'Bạn không có quyền sửa công thức này.',
+        404 => 'Công thức không còn tồn tại.',
+        null => 'Không thể lưu, hãy kiểm tra kết nối mạng.',
+        _ => 'Không thể lưu công thức: ${_backendMessage(e)}',
+      };
+      throw Exception(message);
+    }
+  }
+
+  /// Real backend call to `DELETE /api/v1/recipes/{id}`.
+  Future<void> deleteRecipe(String id) async {
+    try {
+      await _dio.delete<void>('${ApiConstants.recipes}/$id');
+      _bookmarkIdByRecipe.remove(id);
+    } on DioException catch (e) {
+      throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
+    }
+  }
+
+  /// All recipe categories, from the same cache [search] resolves names with.
+  Future<List<RecipeCategoryOption>> getCategories() async {
+    await _ensureCategoriesLoaded();
+    return [for (final e in _categoryNameById.entries) RecipeCategoryOption(id: e.key, name: e.value)]
+      ..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  /// Real backend call to `GET /api/v1/tools?search=` (tool catalog).
+  Future<List<ToolCandidate>> searchTools({String? keyword, int size = 20}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.tools,
+        queryParameters: {
+          if (keyword != null && keyword.trim().isNotEmpty) 'search': keyword.trim(),
+          'size': size,
+        },
+      );
+      final content = (res.data!['data'] as Map<String, dynamic>)['content'] as List? ?? const [];
+      return content.map((e) => ToolCandidate.fromJson(e as Map<String, dynamic>)).toList();
+    } on DioException catch (e) {
+      throw Exception('Không thể tìm dụng cụ: ${_backendMessage(e)}');
+    }
+  }
+
+  /// Set once the BE answers `EXTRACTION_NOT_CONFIGURED` (feature off / no
+  /// API key), so the "Tạo từ video" entry point can be disabled for the rest
+  /// of the session instead of letting the customer hit the same wall again.
+  bool videoExtractionUnavailable = false;
+
+  /// Real backend call to `POST /api/v1/media/videos` (multipart, field
+  /// `file`). Returns the media id to pass to [extractRecipeFromVideo]. No
+  /// points are involved yet, so [cancelToken] can safely abort it.
+  Future<String> uploadVideo(
+    String path, {
+    required String fileName,
+    void Function(double progress)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.mediaVideos,
+        data: FormData.fromMap({'file': await MultipartFile.fromFile(path, filename: fileName)}),
+        cancelToken: cancelToken,
+        onSendProgress: onProgress == null
+            ? null
+            : (sent, total) {
+                if (total > 0) onProgress(sent / total);
+              },
+        // Up to 50MB over mobile data — the 15s client default is far too short.
+        options: Options(sendTimeout: const Duration(minutes: 5), receiveTimeout: const Duration(minutes: 2)),
+      );
+      return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      final status = e.response?.statusCode;
+      final message = switch (status) {
+        413 => 'Video quá lớn (tối đa 50MB).',
+        415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
+        null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
+        _ => 'Không thể tải video lên: ${_backendMessage(e)}',
+      };
+      throw VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
+    }
+  }
+
+  /// Real backend call to `POST /api/v1/recipes/video-extractions`. Synchronous
+  /// and slow (30s to a few minutes; the BE's own AI timeout is ~4 minutes),
+  /// so this overrides the client's 15s receive timeout with 5 minutes.
+  /// Each call costs points and creates a new PERSONAL recipe — there is no
+  /// idempotency key, so callers must never fire it twice for one tap.
+  Future<Recipe> extractRecipeFromVideo(String mediaId) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.recipeVideoExtractions,
+        data: {'mediaId': mediaId},
+        options: Options(receiveTimeout: const Duration(minutes: 5)),
+      );
+      await _ensureCategoriesLoaded();
+      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
+      return model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? '');
+    } on DioException catch (e) {
+      final response = e.response;
+      if (response == null) {
+        // Client timeout or dropped connection: the BE may well have finished
+        // and charged anyway.
+        throw const VideoExtractionException(
+          message: 'Mất kết nối trong lúc AI đang xử lý.',
+          points: PointsOutcome.unknown,
+          isConnectionLost: true,
+        );
+      }
+      final error = VideoExtractionException.fromExtraction(
+        statusCode: response.statusCode,
+        code: _backendCode(e),
+        backendMessage: _backendMessageOrNull(e),
+      );
+      if (error.isFeatureDisabled) videoExtractionUnavailable = true;
+      throw error;
+    }
+  }
+
+  String? _backendCode(DioException e) {
+    final data = e.response?.data;
+    return data is Map && data['code'] is String ? data['code'] as String : null;
+  }
+
+  String? _backendMessageOrNull(DioException e) {
+    final data = e.response?.data;
+    return data is Map && data['message'] is String ? data['message'] as String : null;
   }
 
   /// Vietnamese message per the status codes `RecipeSuggestionController`'s

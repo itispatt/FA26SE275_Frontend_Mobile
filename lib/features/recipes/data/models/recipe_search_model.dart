@@ -1,3 +1,4 @@
+import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 
 /// Data-layer model for `GET /api/v1/recipes/search`'s `RecipeResponse`
@@ -21,7 +22,21 @@ class RecipeSearchModel {
     this.tools = const [],
     this.ingredients = const [],
     this.steps = const [],
+    this.averageRating = 0,
+    this.ratingCount = 0,
+    this.recipeStatus,
+    this.uncatalogedTools = const {},
   });
+
+  /// `PUBLISHED` / `PERSONAL` / `DRAFT` ...
+  final String? recipeStatus;
+
+  /// Tool labels whose row has `toolId == null` (not matched to the catalog).
+  final Set<String> uncatalogedTools;
+
+  /// Backend's denormalized `RecipeResponse.averageRating` / `.ratingCount`.
+  final double averageRating;
+  final int ratingCount;
 
   final String id;
   final String userId;
@@ -45,9 +60,16 @@ class RecipeSearchModel {
   final List<RecipeStep> steps;
 
   factory RecipeSearchModel.fromJson(Map<String, dynamic> json) {
+    final toolRows = (json['tools'] as List? ?? const []).cast<Map<String, dynamic>>();
     return RecipeSearchModel(
       id: json['id'] as String,
-      userId: json['userId'] as String,
+      // Lenient: the video-extraction response isn't guaranteed to echo it.
+      userId: json['userId'] as String? ?? '',
+      recipeStatus: json['recipeStatus'] as String?,
+      uncatalogedTools: {
+        for (final t in toolRows)
+          if (t['toolId'] == null && _toolLabelFromJson(t).isNotEmpty) _toolLabelFromJson(t),
+      },
       userFullName: (json['user'] as Map<String, dynamic>?)?['fullName'] as String?,
       userAvatarUrl: (json['user'] as Map<String, dynamic>?)?['avatarUrl'] as String?,
       categoryId: json['categoryId'] as String?,
@@ -59,10 +81,9 @@ class RecipeSearchModel {
       prepTimeMinutes: (json['prepTimeMinutes'] as num?)?.toInt() ?? 0,
       cookTimeMinutes: (json['cookTimeMinutes'] as num?)?.toInt() ?? 0,
       servings: (json['servings'] as num?)?.toInt() ?? 1,
-      tools: (json['tools'] as List? ?? const [])
-          .map((e) => _toolLabelFromJson(e as Map<String, dynamic>))
-          .where((name) => name.isNotEmpty)
-          .toList(),
+      averageRating: (json['averageRating'] as num?)?.toDouble() ?? 0,
+      ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      tools: toolRows.map(_toolLabelFromJson).where((name) => name.isNotEmpty).toList(),
       ingredients: (json['ingredients'] as List? ?? const [])
           .map((e) => _ingredientFromJson(e as Map<String, dynamic>))
           .toList(),
@@ -99,6 +120,7 @@ class RecipeSearchModel {
       id: json['id'] as String,
       name: _displayName(json, 'ingredientName'),
       quantity: unit.isEmpty ? '$quantity' : '$quantity $unit',
+      inCatalog: json['ingredientId'] != null,
     );
   }
 
@@ -121,7 +143,10 @@ class RecipeSearchModel {
       tools: tools,
       ingredients: ingredients,
       steps: steps,
+      rating: Rating(average: averageRating, count: ratingCount),
       isBookmarked: isBookmarked,
+      isPersonal: recipeStatus == 'PERSONAL',
+      uncatalogedTools: uncatalogedTools,
     );
   }
 }

@@ -30,12 +30,23 @@ RecipeDifficulty recipeDifficultyFromApi(String? value) {
 /// ingredient — kept as a bare class (no JSON of its own) since it is never
 /// fetched/paginated independently of its parent [Recipe].
 class RecipeIngredient {
-  const RecipeIngredient({required this.id, required this.name, required this.quantity, this.productId});
+  const RecipeIngredient({
+    required this.id,
+    required this.name,
+    required this.quantity,
+    this.productId,
+    this.inCatalog = true,
+  });
 
   final String id;
   final String name;
   final String quantity;
   final String? productId;
+
+  /// False when the BE couldn't match this line to an ingredient in the
+  /// catalog (`ingredientId == null`) — typical for AI video extraction,
+  /// where [name] is then the AI's own `rawName`.
+  final bool inCatalog;
 
   factory RecipeIngredient.fromJson(Map<String, dynamic> json) {
     return RecipeIngredient(
@@ -149,7 +160,18 @@ class Recipe {
     this.rating = const Rating(average: 0, count: 0),
     this.isBookmarked = false,
     this.recommId,
+    this.isPersonal = false,
+    this.uncatalogedTools = const {},
   });
+
+  /// `recipeStatus == PERSONAL` — the customer's own private recipe (e.g.
+  /// made by AI video extraction), not a published one. Ratings/comments
+  /// and "by baker" attribution don't apply to it.
+  final bool isPersonal;
+
+  /// Entries of [tools] the BE couldn't match to the tool catalog
+  /// (`toolId == null`), shown with a "not in catalog" hint.
+  final Set<String> uncatalogedTools;
 
   final String id;
   final String title;
@@ -207,6 +229,8 @@ class Recipe {
       rating: rating ?? this.rating,
       isBookmarked: isBookmarked ?? this.isBookmarked,
       recommId: recommId ?? this.recommId,
+      isPersonal: isPersonal,
+      uncatalogedTools: uncatalogedTools,
     );
   }
 }

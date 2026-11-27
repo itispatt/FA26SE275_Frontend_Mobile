@@ -18,6 +18,7 @@ import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
+import 'customer_recipe_edit_screen.dart';
 
 final _leadingNumber = RegExp(r'^[\d.]+');
 
@@ -139,6 +140,22 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     super.dispose();
   }
 
+  /// PERSONAL recipes only. Shows the saved version on return, or leaves
+  /// this screen if the recipe was deleted from the editor.
+  Future<void> _openEditor() async {
+    final result = await context.push<RecipeEditResult>(RoutePaths.customerRecipeEdit, extra: _recipe.id);
+    if (result == null || !mounted) return;
+    if (result.deleted) {
+      context.pop();
+      return;
+    }
+    final updated = result.recipe!;
+    setState(() {
+      _recipe = updated.copyWith(isBookmarked: _recipe.isBookmarked, rating: _recipe.rating);
+      _servings = updated.servings < 1 ? 1 : updated.servings;
+    });
+  }
+
   Future<void> _addIngredientToCart(String productId) async {
     final product = await _productService.getById(productId);
     if (!mounted) return;
@@ -210,12 +227,18 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     final recipe = _recipe;
     final theme = Theme.of(context).textTheme;
 
+    // A PERSONAL recipe is private to its owner — nobody else can rate or
+    // comment on it, so the reviews tab would only ever be empty.
+    final showReviews = !recipe.isPersonal;
+
     return DefaultTabController(
-      length: 3,
+      length: showReviews ? 3 : 2,
       child: Scaffold(
         appBar: AppBar(
           title: Text(recipe.title),
           actions: [
+            if (recipe.isPersonal)
+              IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Sửa công thức', onPressed: _openEditor),
             IconButton(
               icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
               onPressed: () async {
@@ -231,11 +254,11 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
               tooltip: 'Lưu',
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Nguyên liệu'),
-              Tab(text: 'Hướng dẫn'),
-              Tab(text: 'Đánh giá'),
+              const Tab(text: 'Nguyên liệu'),
+              const Tab(text: 'Hướng dẫn'),
+              if (showReviews) const Tab(text: 'Đánh giá'),
             ],
           ),
         ),
@@ -257,7 +280,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                     onAddToCart: _addIngredientToCart,
                   ),
                   _InstructionsTab(recipe: recipe),
-                  _ReviewsTab(
+                  if (showReviews) _ReviewsTab(
                     recipe: recipe,
                     ratingBreakdown: _ratingBreakdown,
                     commentController: _comment,
@@ -299,6 +322,7 @@ class _IngredientsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = textTheme;
     final factor = recipe.servings < 1 ? 1.0 : servings / recipe.servings;
+    final hasUncataloged = recipe.ingredients.any((i) => !i.inCatalog) || recipe.uncatalogedTools.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -323,6 +347,9 @@ class _IngredientsTab extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
+        // The AppBar truncates long titles to one line — show it in full here.
+        Text(recipe.title, style: theme.titleLarge),
+        const SizedBox(height: AppSpacing.xs),
         Text(recipe.description, style: theme.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
@@ -340,6 +367,9 @@ class _IngredientsTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
+        if (recipe.isPersonal)
+          _PersonalRecipeNotice(hasUncataloged: hasUncataloged)
+        else
         InkWell(
           onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe),
           child: Row(
@@ -383,6 +413,8 @@ class _IngredientsTab extends StatelessWidget {
                     style: theme.bodyMedium,
                   ),
                 ),
+                if (recipe.isPersonal && !ingredient.inCatalog)
+                  const AppBadge(label: 'Chưa có trong danh mục', variant: AppBadgeVariant.outline),
                 if (ingredient.productId != null)
                   TextButton.icon(
                     onPressed: () => onAddToCart(ingredient.productId!),
@@ -399,7 +431,42 @@ class _IngredientsTab extends StatelessWidget {
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
-            children: [for (final tool in recipe.tools) Chip(label: Text(tool))],
+            children: [
+              for (final tool in recipe.tools)
+                recipe.isPersonal && recipe.uncatalogedTools.contains(tool)
+                    ? Chip(
+                        avatar: const Icon(Icons.help_outline, size: 16, color: AppColors.mutedForeground),
+                        label: Text('$tool · chưa có trong danh mục'),
+                      )
+                    : Chip(label: Text(tool)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Replaces the "Bởi `baker`" row for a PERSONAL recipe (the author is the
+/// viewer themself), and explains the "Chưa có trong danh mục" markers
+/// left by AI video extraction.
+class _PersonalRecipeNotice extends StatelessWidget {
+  const _PersonalRecipeNotice({required this.hasUncataloged});
+
+  final bool hasUncataloged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const AppBadge(label: 'Công thức cá nhân · chỉ mình bạn thấy', variant: AppBadgeVariant.primary, icon: Icons.lock_outline),
+        if (hasUncataloged) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Một số nguyên liệu/dụng cụ do AI nhận diện chưa có trong danh mục cửa hàng nên không thể thêm vào giỏ.',
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
           ),
         ],
       ],

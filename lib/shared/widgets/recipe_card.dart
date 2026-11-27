@@ -8,6 +8,7 @@ import 'app_badge.dart';
 import 'app_card.dart';
 import 'rating_bar.dart';
 import 'user_avatar.dart';
+import 'video_frame_thumbnail.dart';
 
 class RecipeCard extends StatelessWidget {
   RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, bool? isBookmarked})
@@ -34,10 +35,10 @@ class RecipeCard extends StatelessWidget {
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: recipe.thumbnailUrl == null
-                      ? Container(
-                          color: AppColors.muted,
-                          child: const Icon(Icons.cake_outlined, size: 32, color: AppColors.mutedForeground),
-                        )
+                      ? (recipe.videoUrl != null
+                            // No image (typical for AI video recipes): use a frame of the video.
+                            ? VideoFrameThumbnail(videoUrl: recipe.videoUrl!, placeholder: const _CoverPlaceholder())
+                            : const _CoverPlaceholder())
                       : Image.network(
                           recipe.thumbnailUrl!,
                           fit: BoxFit.cover,
@@ -82,8 +83,14 @@ class RecipeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text(recipe.title, style: theme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: Text(recipe.title, style: theme.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
                     IconButton(
                       onPressed: onBookmarkTap,
                       icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border, color: AppColors.primary),
@@ -98,7 +105,14 @@ class RecipeCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(recipe.description, style: theme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: AppSpacing.sm),
-                AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
+                    if (recipe.category.isNotEmpty) AppBadge(label: recipe.category, variant: AppBadgeVariant.outline),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
@@ -182,6 +196,18 @@ class _InfoStat extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CoverPlaceholder extends StatelessWidget {
+  const _CoverPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.cake_outlined, size: 32, color: AppColors.mutedForeground),
     );
   }
 }

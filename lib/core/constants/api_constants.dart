@@ -61,6 +61,17 @@ class ApiConstants {
   static const recipes = '/api/v1/recipes';
   static const recipeSearch = '/api/v1/recipes/search';
 
+  /// Real backend path — AI (Gemini) turns an uploaded video into a PERSONAL
+  /// recipe (CUSTOMER only, costs loyalty points). Takes a `mediaId` from
+  /// [mediaVideos], never the file itself.
+  static const recipeVideoExtractions = '/api/v1/recipes/video-extractions';
+
+  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 50MB.
+  static const mediaVideos = '/api/v1/media/videos';
+
+  /// Real backend path — see `BE`'s `ToolController` (catalog, `?search=`).
+  static const tools = '/api/v1/tools';
+
   /// Real backend path — see `BE`'s `RecipeCategoryController`.
   static const recipeCategories = '/api/v1/recipe-categories';
 

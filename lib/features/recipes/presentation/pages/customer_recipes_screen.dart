@@ -6,6 +6,13 @@ import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../../core/api/loyalty_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../features/loyalty/domain/entities/loyalty.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../data/models/recipe_video_extraction_models.dart';
+import 'customer_video_extraction_screen.dart';
 
 class CustomerRecipesScreen extends StatefulWidget {
   const CustomerRecipesScreen({super.key});
@@ -14,40 +21,64 @@ class CustomerRecipesScreen extends StatefulWidget {
   State<CustomerRecipesScreen> createState() => _CustomerRecipesScreenState();
 }
 
-class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
+class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  // Guards against a slow response from the previous tab overwriting the list.
+  int _requestSeq = 0;
   final _recipeService = RecipeService();
   final _search = TextEditingController();
   RecipeDifficulty? _difficultyFilter;
   List<Recipe> _recipes = [];
   bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasNext = false;
+  int _page = 0;
+  final _scroll = ScrollController();
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 2, vsync: this)
+      ..addListener(() {
+        if (!_tabs.indexIsChanging) _load();
+      });
+    _scroll.addListener(_onScroll);
     _load();
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
+    _tabs.dispose();
     _search.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final seq = ++_requestSeq;
     setState(() {
       _isLoading = true;
       _error = null;
+      _recipes = [];
+      _page = 0;
+      _hasNext = false;
+      _isLoadingMore = false;
     });
     try {
-      final response = await _recipeService.search(query: _search.text, difficulty: _difficultyFilter);
-      if (!mounted) return;
+      final response = await _recipeService.search(
+        query: _search.text,
+        difficulty: _difficultyFilter,
+        personalOnly: _isPersonalTab,
+      );
+      if (!mounted || seq != _requestSeq) return;
       setState(() {
         _recipes = response.data;
+        _hasNext = response.hasNextPage;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _requestSeq) return;
       setState(() {
         _error = 'Không thể tải công thức. Kéo để thử lại.';
         _isLoading = false;
@@ -55,7 +86,59 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
     }
   }
 
+  void _onScroll() {
+    if (_scroll.position.extentAfter < 400) _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoading || _isLoadingMore || !_hasNext) return;
+    final seq = _requestSeq;
+    setState(() => _isLoadingMore = true);
+    try {
+      final response = await _recipeService.search(
+        query: _search.text,
+        difficulty: _difficultyFilter,
+        personalOnly: _isPersonalTab,
+        page: _page + 1,
+      );
+      if (!mounted || seq != _requestSeq) return;
+      final known = {for (final r in _recipes) r.id};
+      setState(() {
+        _page += 1;
+        _recipes = [..._recipes, for (final r in response.data) if (!known.contains(r.id)) r];
+        _hasNext = response.hasNextPage;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || seq != _requestSeq) return;
+      // Keep what's loaded; the next scroll near the end retries.
+      setState(() => _isLoadingMore = false);
+    }
+  }
+
+  bool get _isPersonalTab => _tabs.index == 1;
+
   void _applySearch() => _load();
+
+  /// Sheet (pick + validate + confirm price) → full-screen processing page.
+  /// Whatever happens there, "Của tôi" is reloaded on return: even a failed
+  /// or abandoned run may have created a recipe server-side.
+  Future<void> _showVideoExtractionSheet() async {
+    final request = await showModalBottomSheet<VideoExtractionRequest>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _VideoExtractionSheet(),
+    );
+    if (request == null || !mounted) return;
+    final exit = await context.push<VideoExtractionExit>(RoutePaths.customerVideoExtraction, extra: request);
+    if (!mounted) return;
+    if (_isPersonalTab) {
+      _load();
+    } else {
+      _tabs.index = 1; // listener reloads
+    }
+    if (exit == VideoExtractionExit.pickAnotherVideo) _showVideoExtractionSheet();
+  }
 
   void _setDifficultyFilter(RecipeDifficulty? difficulty) {
     setState(() => _difficultyFilter = difficulty);
@@ -99,7 +182,23 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
       appBar: AppBar(
         title: const Text('Công thức'),
         actions: [BookmarkIconButton(onReturn: _syncBookmarkFlags)],
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [Tab(text: 'Công thức'), Tab(text: 'Của tôi')],
+        ),
       ),
+      floatingActionButton: _isPersonalTab
+          ? FloatingActionButton.extended(
+              onPressed: _recipeService.videoExtractionUnavailable
+                  ? () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Tính năng tạo công thức từ video tạm thời chưa khả dụng.')),
+                      )
+                  : _showVideoExtractionSheet,
+              backgroundColor: _recipeService.videoExtractionUnavailable ? AppColors.muted : null,
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Tạo từ video'),
+            )
+          : null,
       body: Column(
         children: [
           Padding(
@@ -161,8 +260,18 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
       return RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          children: const [
-            SizedBox(height: 300, child: Center(child: Text('Không tìm thấy công thức nào'))),
+          children: [
+            SizedBox(
+              height: 300,
+              child: Center(
+                child: Text(
+                  _isPersonalTab
+                      ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
+                      : 'Không tìm thấy công thức nào',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
           ],
         ),
       );
@@ -170,20 +279,239 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.base),
-        itemCount: _recipes.length,
+        itemCount: _recipes.length + (_isLoadingMore ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
         itemBuilder: (context, index) {
+          if (index >= _recipes.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.base),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
           final recipe = _recipes[index];
           return RecipeCard(
             recipe: recipe,
             onTap: () async {
               await context.push(RoutePaths.customerRecipeDetail, extra: recipe);
-              _syncBookmarkFlags();
+              if (!mounted) return;
+              // A personal recipe may have been edited or deleted there.
+              _isPersonalTab ? _load() : _syncBookmarkFlags();
             },
             onBookmarkTap: () => _toggleBookmark(recipe),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Picks a cooking video from the gallery, validates it client-side
+/// ([VideoUploadLimits]) and confirms the points price, then pops with a
+/// [VideoExtractionRequest]. Upload + AI run on
+/// [CustomerVideoExtractionScreen], not here — a bottom sheet is too easy to
+/// swipe away during a multi-minute paid request.
+class _VideoExtractionSheet extends StatefulWidget {
+  const _VideoExtractionSheet();
+
+  @override
+  State<_VideoExtractionSheet> createState() => _VideoExtractionSheetState();
+}
+
+class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
+  final _picker = ImagePicker();
+  final _loyaltyService = LoyaltyService();
+  XFile? _video;
+  String? _videoName;
+  String? _sizeLabel;
+  String? _error;
+
+  /// Null while loading or if `GET /customers/me/loyalty` failed — non-critical,
+  /// the card just doesn't render and nothing is blocked client-side (BE still
+  /// answers 402 when points are short).
+  LoyaltyBalance? _balance;
+
+  bool get _hasEnoughPoints {
+    final balance = _balance;
+    return balance == null || balance.balance >= balance.recipeVideoPrice;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalance();
+  }
+
+  Future<void> _loadBalance() async {
+    try {
+      final balance = await _loyaltyService.getBalance();
+      if (!mounted) return;
+      setState(() => _balance = balance);
+    } catch (_) {
+      // Non-critical.
+    }
+  }
+
+  Future<void> _openHistory() async {
+    await context.push(RoutePaths.customerLoyaltyHistory);
+    if (mounted) _loadBalance();
+  }
+
+  Future<void> _pickVideo() async {
+    try {
+      final picked = await _picker.pickVideo(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      final bytes = await picked.length();
+      if (!mounted) return;
+      // Android pickers can return a cache path without the original name.
+      final name = picked.name.isNotEmpty ? picked.name : picked.path.split(RegExp(r'[/\\]')).last;
+      final invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+      setState(() {
+        _video = invalid == null ? picked : null;
+        _videoName = name;
+        _sizeLabel = '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+        _error = invalid;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Không thể mở thư viện video.');
+    }
+  }
+
+  /// Last chance before points are spent — the BE has no idempotency key and
+  /// keeps the points for a non-recipe video, so say so explicitly.
+  Future<void> _confirmAndStart() async {
+    final video = _video;
+    if (video == null) return;
+    final price = _balance?.recipeVideoPrice;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xác nhận dùng điểm'),
+        content: Text(
+          '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
+          'Nếu video không phải hướng dẫn làm món, điểm sẽ không được hoàn. '
+          'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Đồng ý')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    Navigator.of(context).pop(VideoExtractionRequest(path: video.path, fileName: _videoName!, price: price));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final video = _video;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.base),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Text('Tạo công thức từ video', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const Text('AI sẽ xem video nấu ăn của bạn và lưu thành công thức cá nhân (nguyên liệu, dụng cụ, các bước).'),
+            const SizedBox(height: AppSpacing.base),
+            if (_balance != null) ...[
+              _VideoPointsCard(balance: _balance!, onTap: _openHistory),
+              const SizedBox(height: AppSpacing.base),
+            ],
+            OutlinedButton.icon(
+              onPressed: _hasEnoughPoints ? _pickVideo : null,
+              icon: const Icon(Icons.video_library_outlined),
+              label: Text(video == null ? 'Chọn video (MP4, MOV, WebM · tối đa 50MB)' : 'Chọn video khác'),
+            ),
+            if (video != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  const Icon(Icons.movie_outlined, size: 20),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      '$_videoName · $_sizeLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '• Chỉ video hướng dẫn làm món được chấp nhận.\n'
+              '• Điểm bị trừ ngay trước khi AI xử lý. Điểm được hoàn nếu AI/hệ thống lỗi, '
+              'nhưng KHÔNG hoàn nếu video không phải công thức.\n'
+              '• Có thể mất 30 giây đến vài phút tuỳ độ dài video.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.base),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: video != null && _hasEnoughPoints ? _confirmAndStart : null,
+                child: const Text('Tạo công thức'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Balance + price of one video extraction (`recipeVideoPrice` straight from
+/// the API — never hard-coded). Tapping opens the points history.
+class _VideoPointsCard extends StatelessWidget {
+  const _VideoPointsCard({required this.balance, required this.onTap});
+
+  final LoyaltyBalance balance;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final enough = balance.balance >= balance.recipeVideoPrice;
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          const Icon(Icons.toll_outlined, color: AppColors.primary, size: 20),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${balance.balance} điểm', style: theme.titleMedium),
+                Text(
+                  enough
+                      ? 'Tính năng này tốn ${balance.recipeVideoPrice} điểm'
+                      : 'Bạn cần ${balance.recipeVideoPrice} điểm, hiện có ${balance.balance}',
+                  style: theme.bodySmall?.copyWith(color: enough ? AppColors.mutedForeground : AppColors.destructive),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+        ],
       ),
     );
   }

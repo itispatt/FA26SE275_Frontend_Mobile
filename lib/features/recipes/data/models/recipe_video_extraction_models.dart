@@ -1,0 +1,217 @@
+/// Models for the "create a recipe from a video" flow:
+/// `POST /api/v1/media/videos` (upload) then
+/// `POST /api/v1/recipes/video-extractions` (AI, costs points).
+library;
+
+/// Client-side limits, checked before uploading so the customer finds out
+/// immediately instead of after a 50MB upload. 50MB is the BE's multipart
+/// cap, which is lower than the AI module's own 100MB `maxVideoBytes`, so it
+/// is the real limit.
+class VideoUploadLimits {
+  VideoUploadLimits._();
+
+  static const maxBytes = 50 * 1024 * 1024;
+  static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
+
+  /// Null when the file is acceptable, otherwise the Vietnamese reason.
+  static String? validate({required String fileName, required int bytes}) {
+    final dot = fileName.lastIndexOf('.');
+    final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
+    if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
+    if (bytes > maxBytes) return 'Video tối đa 50MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    return null;
+  }
+}
+
+/// What happened to the customer's points when a call failed — drives the
+/// wording of the error screen, since the doc's refund rules differ per code.
+enum PointsOutcome {
+  /// Failed before points were deducted (validation, upload, 402, ...).
+  notCharged,
+
+  /// Deducted, then refunded because the failure was on the AI/BE side.
+  refunded,
+
+  /// Deducted and kept: `NOT_A_RECIPE` / `AI_REFUSED`.
+  kept,
+
+  /// Can't tell — the connection dropped or the client timed out while the
+  /// BE may still have finished (and charged). See [VideoExtractionException.isConnectionLost].
+  unknown,
+}
+
+/// Thrown by `RecipeService.uploadVideo` / `RecipeService.extractRecipeFromVideo`.
+/// Branch on [code] (stable), never on [message].
+class VideoExtractionException implements Exception {
+  const VideoExtractionException({
+    required this.message,
+    this.statusCode,
+    this.code,
+    this.points = PointsOutcome.notCharged,
+    this.canRetry = false,
+    this.needsReupload = false,
+    this.isConnectionLost = false,
+  });
+
+  final String message;
+  final int? statusCode;
+  final String? code;
+  final PointsOutcome points;
+
+  /// Retrying the extraction with the same `mediaId` makes sense.
+  final bool canRetry;
+
+  /// The uploaded media is unusable — the customer must pick/upload again.
+  final bool needsReupload;
+
+  /// No HTTP response at all: the BE may still have created the recipe, so
+  /// the UI must point at "Của tôi" before offering another (paid) attempt.
+  final bool isConnectionLost;
+
+  bool get isInsufficientPoints => code == 'INSUFFICIENT_POINTS';
+  bool get isFeatureDisabled => code == 'EXTRACTION_NOT_CONFIGURED';
+
+  /// Maps a failed extraction response per the BE integration guide's table.
+  factory VideoExtractionException.fromExtraction({int? statusCode, String? code, String? backendMessage}) {
+    switch (code) {
+      case 'MEDIA_NOT_VIDEO':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'File đã chọn không phải video.',
+          needsReupload: true,
+        );
+      case 'INSUFFICIENT_POINTS':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Bạn không đủ điểm thưởng để dùng tính năng này.',
+        );
+      case 'MEDIA_NOT_FOUND':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Không tìm thấy video đã tải lên, hãy tải lại.',
+          needsReupload: true,
+        );
+      case 'CUSTOMER_PROFILE_NOT_FOUND':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Bạn cần hoàn thiện hồ sơ khách hàng trước khi dùng tính năng này.',
+        );
+      case 'VIDEO_TOO_LARGE':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Video quá lớn để phân tích, hãy chọn video ngắn hơn.',
+          needsReupload: true,
+        );
+      case 'UNSUPPORTED_VIDEO_TYPE':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Chỉ hỗ trợ video MP4, MOV, WebM.',
+          needsReupload: true,
+        );
+      case 'VIDEO_NOT_READABLE':
+        // Either rejected before charging or refunded after — never kept.
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Không đọc được video trên máy chủ, hãy tải lại video.',
+          points: PointsOutcome.refunded,
+          needsReupload: true,
+        );
+      case 'NOT_A_RECIPE':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Video này không phải hướng dẫn làm món ăn. Hãy chọn video khác.',
+          points: PointsOutcome.kept,
+          needsReupload: true,
+        );
+      case 'AI_REFUSED':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'AI không thể phân tích video này, hãy dùng video khác.',
+          points: PointsOutcome.kept,
+          needsReupload: true,
+        );
+      case 'AI_QUOTA_EXCEEDED':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Hệ thống AI đang hết lượt xử lý, vui lòng thử lại sau.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'AI_INVALID_RESPONSE':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'AI trả về kết quả không hợp lệ.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'AI_UNAVAILABLE':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'AI đang quá tải, vui lòng thử lại sau ít phút.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'AI_TIMEOUT':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'AI xử lý quá lâu. Hãy thử lại hoặc dùng video ngắn hơn.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'EXTRACTION_NOT_CONFIGURED':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Tính năng tạo công thức từ video tạm thời chưa khả dụng.',
+        );
+    }
+    switch (statusCode) {
+      case 401:
+      case 403:
+        return VideoExtractionException(
+          statusCode: statusCode,
+          message: 'Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền dùng tính năng này.',
+        );
+      case 400:
+        return VideoExtractionException(
+          statusCode: statusCode,
+          message: backendMessage ?? 'Yêu cầu không hợp lệ.',
+          needsReupload: true,
+        );
+      // A gateway/proxy cutting the connection (504/524 without a BE `code`)
+      // means the BE may still be working and charge — same as no response.
+      case 502:
+      case 504:
+      case 524:
+        return VideoExtractionException(
+          statusCode: statusCode,
+          message: 'Mất kết nối với máy chủ trong lúc AI đang xử lý.',
+          points: PointsOutcome.unknown,
+          isConnectionLost: true,
+        );
+    }
+    return VideoExtractionException(
+      statusCode: statusCode,
+      code: code,
+      message: 'Đã xảy ra lỗi khi tạo công thức${backendMessage != null ? ': $backendMessage' : '.'}',
+      points: PointsOutcome.refunded,
+      canRetry: true,
+    );
+  }
+
+  @override
+  String toString() => message;
+}
