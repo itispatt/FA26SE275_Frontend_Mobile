@@ -12,7 +12,9 @@ import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
+import '../../../../core/api/interaction_history_service.dart';
 import '../../../../core/api/product_service.dart';
+import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
@@ -43,6 +45,8 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
 class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen> {
   final _productService = ProductService();
   final _recipeService = RecipeService();
+  final _interactionService = InteractionHistoryService();
+  bool _viewRecorded = false;
   final _comment = TextEditingController();
   int _myRating = 0;
   Map<int, int> _ratingBreakdown = const {};
@@ -59,6 +63,19 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     _loadRating();
     _loadComments();
     _syncBookmark();
+  }
+
+  /// Reports this screen opening as a "view" to the recommendation backend,
+  /// once per screen instance. Done here rather than in [initState] because
+  /// reading [AuthScope] needs an inherited-widget lookup. Guests are skipped
+  /// (the endpoint would 401); the backend de-duplicates repeat views.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_viewRecorded) return;
+    if (!AuthScope.of(context).isAuthenticated) return;
+    _viewRecorded = true;
+    _interactionService.recordView(_recipe.id, recommId: _recipe.recommId);
   }
 
   /// The recipe passed in via navigation can have a stale `isBookmarked`

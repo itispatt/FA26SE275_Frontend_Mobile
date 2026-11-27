@@ -51,6 +51,10 @@ class ApiConstants {
   static const customersMeLoyalty = '/api/v1/customers/me/loyalty';
   static const customersMeLoyaltyTransactions = '/api/v1/customers/me/loyalty/transactions';
 
+  /// Real backend path — see `BE`'s `RecipeInteractionController`.
+  static String customersMeInteractionViews(String recipeId) =>
+      '/api/v1/customers/me/interaction-history/views/$recipeId';
+
   static const hobbies = '/api/v1/hobbies';
 
   /// Real backend path — see `BE`'s `RecipeController`.
