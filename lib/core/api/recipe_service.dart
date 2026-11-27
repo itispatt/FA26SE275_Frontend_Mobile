@@ -224,6 +224,19 @@ class RecipeService {
           .toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(model.id))
           .copyWith(category: _categoryNameById[model.categoryId] ?? '');
     } on DioException catch (e) {
+      // Mirrors client-side [RecipeDraft.validate]; reaching these means the
+      // two drifted, so say which rule failed rather than a raw message.
+      final byCode = switch (_backendCode(e)) {
+        'UNMATCHED_ITEM_NOT_ALLOWED' => 'Chỉ công thức cá nhân mới được giữ nguyên liệu/dụng cụ chưa có trong danh mục.',
+        'RAW_NAME_REQUIRED' => 'Có nguyên liệu/dụng cụ chưa có tên.',
+        'REF_REQUIRED' || 'STEP_ITEM_NOT_IN_RECIPE' => 'Có bước đang dùng nguyên liệu/dụng cụ không còn trong công thức.',
+        'STEP_DURATION_MISMATCH' => 'Thời gian chuẩn bị/nấu phải bằng tổng thời lượng các bước.',
+        'STEP_QUANTITY_MISMATCH' => 'Tổng lượng nguyên liệu ở các bước phải bằng lượng trong công thức.',
+        'STEP_QUANTITY_EXCEEDS_RECIPE' => 'Lượng dùng ở một bước vượt quá lượng trong công thức.',
+        'DUPLICATE_ITEM_IDS' => 'Có nguyên liệu/dụng cụ bị trùng.',
+        _ => null,
+      };
+      if (byCode != null) throw Exception(byCode);
       final message = switch (e.response?.statusCode) {
         403 => 'Bạn không có quyền sửa công thức này.',
         404 => 'Công thức không còn tồn tại.',

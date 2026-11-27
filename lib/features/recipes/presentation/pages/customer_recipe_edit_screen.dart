@@ -382,13 +382,9 @@ class _CustomerRecipeEditScreenState extends State<CustomerRecipeEditScreen> wit
   Widget build(BuildContext context) {
     final draft = _draft;
     final errors = draft == null ? const <RecipeDraftSection, List<String>>{} : draft.validate();
-    // Unmatched catalog rows are flagged from the start: they're the main
-    // reason to open this screen after an AI extraction.
-    final unmatchedIngredients = draft?.ingredients.where((i) => !i.inCatalog).length ?? 0;
-    final unmatchedTools = draft?.tools.where((t) => !t.inCatalog).length ?? 0;
 
-    Tab tab(RecipeDraftSection section, {int alwaysCount = 0}) {
-      final flagged = alwaysCount > 0 || (_showErrors && errors.containsKey(section));
+    Tab tab(RecipeDraftSection section) {
+      final flagged = _showErrors && errors.containsKey(section);
       return Tab(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -432,8 +428,8 @@ class _CustomerRecipeEditScreenState extends State<CustomerRecipeEditScreen> wit
                   tabAlignment: TabAlignment.start,
                   tabs: [
                     tab(RecipeDraftSection.info),
-                    tab(RecipeDraftSection.ingredients, alwaysCount: unmatchedIngredients),
-                    tab(RecipeDraftSection.tools, alwaysCount: unmatchedTools),
+                    tab(RecipeDraftSection.ingredients),
+                    tab(RecipeDraftSection.tools),
                     tab(RecipeDraftSection.steps),
                   ],
                 ),
@@ -592,8 +588,11 @@ class _CustomerRecipeEditScreenState extends State<CustomerRecipeEditScreen> wit
       children: [
         if (unmatched > 0) ...[
           EditorNotice(
-            message:
-                '$unmatched nguyên liệu AI nhận diện chưa có trong danh mục. Chọn nguyên liệu tương ứng hoặc xoá để lưu được.',
+            isError: !draft.isPersonal,
+            message: draft.isPersonal
+                ? '$unmatched nguyên liệu chưa có trong danh mục cửa hàng. Vẫn lưu được; '
+                      'chọn mục tương ứng nếu muốn thêm vào giỏ hàng.'
+                : '$unmatched nguyên liệu chưa có trong danh mục. Chọn nguyên liệu tương ứng hoặc xoá để lưu được.',
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
@@ -637,7 +636,10 @@ class _CustomerRecipeEditScreenState extends State<CustomerRecipeEditScreen> wit
       children: [
         if (unmatched > 0) ...[
           EditorNotice(
-            message: '$unmatched dụng cụ AI nhận diện chưa có trong danh mục. Chọn dụng cụ tương ứng hoặc xoá để lưu được.',
+            isError: !draft.isPersonal,
+            message: draft.isPersonal
+                ? '$unmatched dụng cụ chưa có trong danh mục cửa hàng. Vẫn lưu được; chọn mục tương ứng nếu muốn.'
+                : '$unmatched dụng cụ chưa có trong danh mục. Chọn dụng cụ tương ứng hoặc xoá để lưu được.',
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
@@ -739,8 +741,8 @@ class _CustomerRecipeEditScreenState extends State<CustomerRecipeEditScreen> wit
   }
 }
 
-/// One recipe ingredient/tool row. An unmatched row leads with "Chọn từ
-/// danh mục" since it can't be saved as-is.
+/// One recipe ingredient/tool row. An unmatched row offers "Chọn từ danh
+/// mục" as an optional fix (it saves as-is in a PERSONAL recipe).
 class _CatalogRowCard extends StatelessWidget {
   const _CatalogRowCard({
     required this.name,
@@ -777,7 +779,7 @@ class _CatalogRowCard extends StatelessWidget {
                   if (subtitle.isNotEmpty) Text(subtitle, style: theme.bodySmall),
                   if (!inCatalog) ...[
                     const SizedBox(height: AppSpacing.xs),
-                    const AppBadge(label: 'Chưa có trong danh mục', variant: AppBadgeVariant.destructive),
+                    const AppBadge(label: 'Chưa có trong danh mục', variant: AppBadgeVariant.outline),
                   ],
                 ],
               ),

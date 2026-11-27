@@ -4,8 +4,10 @@
 ///
 /// That PUT is a full replace with strict BE rules, all mirrored by
 /// [RecipeDraft.validate] so the customer sees them before saving:
-/// - every recipe ingredient/tool needs a catalog id (`ingredientId`/`toolId`
-///   are `@NotNull`) — AI rows the BE couldn't match must be mapped or dropped;
+/// - a row may lack a catalog id (`ingredientId`/`toolId = null`, kept by its
+///   `rawName`) only in a PERSONAL recipe — every row carries a client `ref`
+///   (its [DraftIngredient.key]/[DraftTool.key]) and step items point at rows
+///   by that `ref`, so several unmatched rows stay distinguishable;
 /// - no catalog id may appear twice;
 /// - with any steps, each ingredient's step usage must add up to exactly
 ///   its recipe quantity, and a step's tool quantity can't exceed the
@@ -152,6 +154,9 @@ class RecipeDraft {
 
   /// Sent back unchanged — this editor never publishes a recipe.
   final String recipeStatus;
+
+  /// Unmatched (no catalog id) rows are only savable in PERSONAL recipes.
+  bool get isPersonal => recipeStatus == 'PERSONAL';
   String title;
   String description;
   String? categoryId;
@@ -240,10 +245,14 @@ class RecipeDraft {
     final seenIngredients = <String>{};
     for (final i in ingredients) {
       if (!i.inCatalog) {
-        add(RecipeDraftSection.ingredients, '"${i.name}" chưa có trong danh mục: chọn nguyên liệu tương ứng hoặc xoá.');
-        continue;
+        if (!isPersonal) {
+          add(RecipeDraftSection.ingredients, '"${i.name}" chưa có trong danh mục: chọn nguyên liệu tương ứng hoặc xoá.');
+        } else if (i.name.trim().isEmpty) {
+          add(RecipeDraftSection.ingredients, 'Có nguyên liệu chưa có tên.');
+        }
+      } else if (!seenIngredients.add(i.ingredientId!)) {
+        add(RecipeDraftSection.ingredients, '"${i.name}" bị trùng.');
       }
-      if (!seenIngredients.add(i.ingredientId!)) add(RecipeDraftSection.ingredients, '"${i.name}" bị trùng.');
       if (i.quantity <= 0) add(RecipeDraftSection.ingredients, '"${i.name}" cần lượng lớn hơn 0.');
       if (i.unit.trim().isEmpty) add(RecipeDraftSection.ingredients, '"${i.name}" cần đơn vị (g, ml, quả…).');
     }
@@ -251,10 +260,14 @@ class RecipeDraft {
     final seenTools = <String>{};
     for (final t in tools) {
       if (!t.inCatalog) {
-        add(RecipeDraftSection.tools, '"${t.name}" chưa có trong danh mục: chọn dụng cụ tương ứng hoặc xoá.');
-        continue;
+        if (!isPersonal) {
+          add(RecipeDraftSection.tools, '"${t.name}" chưa có trong danh mục: chọn dụng cụ tương ứng hoặc xoá.');
+        } else if (t.name.trim().isEmpty) {
+          add(RecipeDraftSection.tools, 'Có dụng cụ chưa có tên.');
+        }
+      } else if (!seenTools.add(t.toolId!)) {
+        add(RecipeDraftSection.tools, '"${t.name}" bị trùng.');
       }
-      if (!seenTools.add(t.toolId!)) add(RecipeDraftSection.tools, '"${t.name}" bị trùng.');
       if (t.quantity <= 0) add(RecipeDraftSection.tools, '"${t.name}" cần số lượng lớn hơn 0.');
     }
 
@@ -359,7 +372,8 @@ class RecipeDraft {
   }
 
   /// `RecipeRequest` for `PUT /recipes/{id}`. Only call after [validate]
-  /// came back empty (every row then has a catalog id).
+  /// came back empty. Every row carries `ref` = its editor key, unmatched
+  /// rows also `rawName`; step items point at rows by `ref` only.
   Map<String, dynamic> toRequestJson() {
     String? trimOrNull(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
     return {
@@ -375,10 +389,24 @@ class RecipeDraft {
       'recipeStatus': recipeStatus,
       'ingredients': [
         for (final i in ingredients)
-          {'ingredientId': i.ingredientId, 'quantity': i.quantity, 'unit': i.unit.trim(), 'note': trimOrNull(i.note)},
+          {
+            'ref': i.key,
+            'ingredientId': i.ingredientId,
+            if (!i.inCatalog) 'rawName': i.name.trim(),
+            'quantity': i.quantity,
+            'unit': i.unit.trim(),
+            'note': trimOrNull(i.note),
+          },
       ],
       'tools': [
-        for (final t in tools) {'toolId': t.toolId, 'quantity': t.quantity, 'note': trimOrNull(t.note)},
+        for (final t in tools)
+          {
+            'ref': t.key,
+            'toolId': t.toolId,
+            if (!t.inCatalog) 'rawName': t.name.trim(),
+            'quantity': t.quantity,
+            'note': trimOrNull(t.note),
+          },
       ],
       'steps': [
         for (var n = 0; n < steps.length; n++)
@@ -391,13 +419,13 @@ class RecipeDraft {
             'imageIds': steps[n].imageIds,
             'ingredients': [
               for (final item in steps[n].ingredients)
-                if (ingredientByKey(item.refKey) case final ingredient?)
-                  {'ingredientId': ingredient.ingredientId, 'quantity': item.quantity, 'note': trimOrNull(item.note)},
+                if (ingredientByKey(item.refKey) != null)
+                  {'ref': item.refKey, 'quantity': item.quantity, 'note': trimOrNull(item.note)},
             ],
             'tools': [
               for (final item in steps[n].tools)
-                if (toolByKey(item.refKey) case final tool?)
-                  {'toolId': tool.toolId, 'quantity': item.quantity, 'note': trimOrNull(item.note)},
+                if (toolByKey(item.refKey) != null)
+                  {'ref': item.refKey, 'quantity': item.quantity, 'note': trimOrNull(item.note)},
             ],
           },
       ],
