@@ -76,16 +76,17 @@ class RecipeSearchModel {
   /// only when it's more than the implicit "one", matching how the
   /// baker-staff web dashboard shows it (`name (x2)`).
   static String _toolLabelFromJson(Map<String, dynamic> json) {
-    final name = _displayName(json);
+    final name = _displayName(json, 'toolName');
     if (name.isEmpty) return '';
     final quantity = (json['quantity'] as num?)?.toDouble() ?? 1;
     return quantity == 1 ? name : '$name (x${quantity.toStringAsFixed(quantity == quantity.roundToDouble() ? 0 : 1)})';
   }
 
-  /// `RecipeIngredientItemResponse`/`RecipeToolItemResponse.name` is the catalog
-  /// name; fall back to `rawName` (as typed on the recipe) when it's blank.
-  static String _displayName(Map<String, dynamic> json) {
-    final name = json['name'] as String? ?? '';
+  /// `RecipeIngredientItemResponse.ingredientName` / `RecipeToolItemResponse.toolName`
+  /// is the catalog name ([nameKey]); fall back to `rawName` (as typed on the
+  /// recipe) when it's blank.
+  static String _displayName(Map<String, dynamic> json, String nameKey) {
+    final name = json[nameKey] as String? ?? '';
     return name.isNotEmpty ? name : (json['rawName'] as String? ?? '');
   }
 
@@ -96,7 +97,7 @@ class RecipeSearchModel {
     final unit = json['unit'] as String? ?? '';
     return RecipeIngredient(
       id: json['id'] as String,
-      name: _displayName(json),
+      name: _displayName(json, 'ingredientName'),
       quantity: unit.isEmpty ? '$quantity' : '$quantity $unit',
     );
   }
