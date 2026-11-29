@@ -18,7 +18,6 @@ import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
-import 'customer_recipe_edit_screen.dart';
 
 final _leadingNumber = RegExp(r'^[\d.]+');
 
@@ -140,20 +139,34 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     super.dispose();
   }
 
-  /// PERSONAL recipes only. Shows the saved version on return, or leaves
-  /// this screen if the recipe was deleted from the editor.
-  Future<void> _openEditor() async {
-    final result = await context.push<RecipeEditResult>(RoutePaths.customerRecipeEdit, extra: _recipe.id);
-    if (result == null || !mounted) return;
-    if (result.deleted) {
+  /// PERSONAL recipes only (the owner's own). Customers can't edit a recipe
+  /// on mobile — only delete it — so this leaves the screen on success.
+  Future<void> _deleteRecipe() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xoá công thức?'),
+        content: const Text('Công thức cá nhân này sẽ bị xoá vĩnh viễn. Điểm đã dùng để tạo sẽ không được hoàn.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
+            child: const Text('Xoá'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _recipeService.deleteRecipe(_recipe.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã xoá công thức')));
       context.pop();
-      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
-    final updated = result.recipe!;
-    setState(() {
-      _recipe = updated.copyWith(isBookmarked: _recipe.isBookmarked, rating: _recipe.rating);
-      _servings = updated.servings < 1 ? 1 : updated.servings;
-    });
   }
 
   Future<void> _addIngredientToCart(String productId) async {
@@ -238,7 +251,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
           title: Text(recipe.title),
           actions: [
             if (recipe.isPersonal)
-              IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Sửa công thức', onPressed: _openEditor),
+              IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xoá công thức', onPressed: _deleteRecipe),
             IconButton(
               icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
               onPressed: () async {

@@ -22,7 +22,6 @@ class RoutePaths {
   static const customerRecipeDetail = '/customer/recipes/detail';
   static const customerBakerStaffProfile = '/customer/recipes/baker';
   static const customerVideoExtraction = '/customer/recipes/video-extraction';
-  static const customerRecipeEdit = '/customer/recipes/edit';
 
   // Shop (nested under /customer/shop)
   static const customerProductDetail = '/customer/shop/product';

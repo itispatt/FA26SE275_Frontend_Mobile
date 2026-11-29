@@ -21,7 +21,6 @@ import '../../features/recipes/presentation/pages/customer_recipes_screen.dart';
 import '../../features/recipes/presentation/pages/customer_recipe_detail_screen.dart';
 import '../../features/recipes/presentation/pages/customer_bakerstaff_profile_screen.dart';
 import '../../features/recipes/presentation/pages/customer_video_extraction_screen.dart';
-import '../../features/recipes/presentation/pages/customer_recipe_edit_screen.dart';
 import '../../features/products/presentation/pages/customer_shop_screen.dart';
 import '../../features/products/presentation/pages/customer_product_detail_screen.dart';
 import '../../features/cart/presentation/pages/customer_cart_screen.dart';
@@ -125,10 +124,6 @@ GoRouter buildAppRouter(AuthSession session) {
       GoRoute(
         path: RoutePaths.customerRecipeDetail,
         builder: (context, state) => CustomerRecipeDetailScreen(recipe: state.extra as Recipe),
-      ),
-      GoRoute(
-        path: RoutePaths.customerRecipeEdit,
-        builder: (context, state) => CustomerRecipeEditScreen(recipeId: state.extra as String),
       ),
       GoRoute(
         path: RoutePaths.customerVideoExtraction,

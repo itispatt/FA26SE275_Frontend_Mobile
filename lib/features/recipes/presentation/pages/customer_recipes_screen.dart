@@ -195,6 +195,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
                       )
                   : _showVideoExtractionSheet,
               backgroundColor: _recipeService.videoExtractionUnavailable ? AppColors.muted : null,
+              foregroundColor: _recipeService.videoExtractionUnavailable ? AppColors.mutedForeground : null,
               icon: const Icon(Icons.auto_awesome),
               label: const Text('Tạo từ video'),
             )

@@ -10,7 +10,6 @@ import '../../features/recipes/data/models/recipes_response.dart';
 import '../../features/recipes/data/models/recipe_recommendation_response.dart';
 import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 import '../../features/recipes/data/models/recipe_video_extraction_models.dart';
-import '../../features/recipes/data/models/recipe_draft.dart';
 
 /// Class-based service for the recipes/bakerstaff catalog — every method
 /// here hits the real backend (`RecipeController`, `RecipeBookmarkController`,
@@ -198,55 +197,6 @@ class RecipeService {
     }
   }
 
-  /// Raw `GET /api/v1/recipes/{id}` as an editable [RecipeDraft] — the
-  /// [Recipe] entity drops the row ids, step types and media ids a full
-  /// `PUT` needs to round-trip.
-  Future<RecipeDraft> getRecipeDraft(String id) async {
-    try {
-      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipes}/$id');
-      return RecipeDraft.fromJson(res.data!['data'] as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw Exception('Không thể tải công thức để chỉnh sửa: ${_backendMessage(e)}');
-    }
-  }
-
-  /// Real backend call to `PUT /api/v1/recipes/{id}` (full replace — see
-  /// [RecipeDraft] for the rules it enforces). Returns the saved recipe.
-  Future<Recipe> updateRecipe(RecipeDraft draft) async {
-    try {
-      final res = await _dio.put<Map<String, dynamic>>(
-        '${ApiConstants.recipes}/${draft.id}',
-        data: draft.toRequestJson(),
-      );
-      await Future.wait([_ensureBookmarksLoaded(), _ensureCategoriesLoaded()]);
-      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
-      return model
-          .toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(model.id))
-          .copyWith(category: _categoryNameById[model.categoryId] ?? '');
-    } on DioException catch (e) {
-      // Mirrors client-side [RecipeDraft.validate]; reaching these means the
-      // two drifted, so say which rule failed rather than a raw message.
-      final byCode = switch (_backendCode(e)) {
-        'UNMATCHED_ITEM_NOT_ALLOWED' => 'Chỉ công thức cá nhân mới được giữ nguyên liệu/dụng cụ chưa có trong danh mục.',
-        'RAW_NAME_REQUIRED' => 'Có nguyên liệu/dụng cụ chưa có tên.',
-        'REF_REQUIRED' || 'STEP_ITEM_NOT_IN_RECIPE' => 'Có bước đang dùng nguyên liệu/dụng cụ không còn trong công thức.',
-        'STEP_DURATION_MISMATCH' => 'Thời gian chuẩn bị/nấu phải bằng tổng thời lượng các bước.',
-        'STEP_QUANTITY_MISMATCH' => 'Tổng lượng nguyên liệu ở các bước phải bằng lượng trong công thức.',
-        'STEP_QUANTITY_EXCEEDS_RECIPE' => 'Lượng dùng ở một bước vượt quá lượng trong công thức.',
-        'DUPLICATE_ITEM_IDS' => 'Có nguyên liệu/dụng cụ bị trùng.',
-        _ => null,
-      };
-      if (byCode != null) throw Exception(byCode);
-      final message = switch (e.response?.statusCode) {
-        403 => 'Bạn không có quyền sửa công thức này.',
-        404 => 'Công thức không còn tồn tại.',
-        null => 'Không thể lưu, hãy kiểm tra kết nối mạng.',
-        _ => 'Không thể lưu công thức: ${_backendMessage(e)}',
-      };
-      throw Exception(message);
-    }
-  }
-
   /// Real backend call to `DELETE /api/v1/recipes/{id}`.
   Future<void> deleteRecipe(String id) async {
     try {
@@ -254,30 +204,6 @@ class RecipeService {
       _bookmarkIdByRecipe.remove(id);
     } on DioException catch (e) {
       throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
-    }
-  }
-
-  /// All recipe categories, from the same cache [search] resolves names with.
-  Future<List<RecipeCategoryOption>> getCategories() async {
-    await _ensureCategoriesLoaded();
-    return [for (final e in _categoryNameById.entries) RecipeCategoryOption(id: e.key, name: e.value)]
-      ..sort((a, b) => a.name.compareTo(b.name));
-  }
-
-  /// Real backend call to `GET /api/v1/tools?search=` (tool catalog).
-  Future<List<ToolCandidate>> searchTools({String? keyword, int size = 20}) async {
-    try {
-      final res = await _dio.get<Map<String, dynamic>>(
-        ApiConstants.tools,
-        queryParameters: {
-          if (keyword != null && keyword.trim().isNotEmpty) 'search': keyword.trim(),
-          'size': size,
-        },
-      );
-      final content = (res.data!['data'] as Map<String, dynamic>)['content'] as List? ?? const [];
-      return content.map((e) => ToolCandidate.fromJson(e as Map<String, dynamic>)).toList();
-    } on DioException catch (e) {
-      throw Exception('Không thể tìm dụng cụ: ${_backendMessage(e)}');
     }
   }
 
