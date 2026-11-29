@@ -72,6 +72,12 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     }
   }
 
+  /// Only a UX hint (balance can be stale) — BE still decides and answers 402.
+  bool get _canAfford {
+    final balance = _balance;
+    return balance == null || balance.balance >= balance.ingredientImagePrice;
+  }
+
   Future<void> _pickFromCamera() => _pickImage(ImageSource.camera);
 
   Future<void> _pickFromGallery() => _pickImage(ImageSource.gallery);
@@ -124,6 +130,8 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     } on RecipeSuggestionApiException catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
+      // A failed scan may have been refunded, so the shown balance can be stale.
+      _loadBalance();
       _showRecognitionErrorSheet(e);
     } catch (e) {
       if (!mounted) return;
@@ -131,6 +139,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
         _isProcessing = false;
         _error = 'Không thể nhận diện nguyên liệu: $e';
       });
+      _loadBalance();
     }
   }
 
@@ -262,7 +271,10 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
             if (_balance != null) ...[
               _PointsCard(
                 balance: _balance!,
-                onViewHistory: () => context.push(RoutePaths.customerLoyaltyHistory),
+                onViewHistory: () async {
+                  await context.push(RoutePaths.customerLoyaltyHistory);
+                  if (mounted) _loadBalance();
+                },
               ),
               const SizedBox(height: AppSpacing.md),
             ],
@@ -300,7 +312,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                       label: 'Máy ảnh',
                       variant: AppButtonVariant.outline,
                       icon: const Icon(Icons.camera_outlined, size: 18),
-                      onPressed: _isProcessing ? null : _pickFromCamera,
+                      onPressed: _isProcessing || !_canAfford ? null : _pickFromCamera,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -309,7 +321,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                       label: 'Thư viện ảnh',
                       variant: AppButtonVariant.outline,
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      onPressed: _isProcessing ? null : _pickFromGallery,
+                      onPressed: _isProcessing || !_canAfford ? null : _pickFromGallery,
                     ),
                   ),
                 ],
@@ -413,8 +425,12 @@ class _PointsCard extends StatelessWidget {
               children: [
                 Text('${balance.balance} điểm', style: theme.titleMedium),
                 Text(
-                  'Mỗi lần quét: ${balance.ingredientImagePrice} điểm',
-                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                  balance.balance >= balance.ingredientImagePrice
+                      ? 'Mỗi lần quét: ${balance.ingredientImagePrice} điểm'
+                      : 'Bạn cần ${balance.ingredientImagePrice} điểm, hiện có ${balance.balance}',
+                  style: theme.bodySmall?.copyWith(
+                    color: balance.balance >= balance.ingredientImagePrice ? AppColors.mutedForeground : AppColors.destructive,
+                  ),
                 ),
               ],
             ),

@@ -53,7 +53,8 @@ class CartFab extends StatelessWidget {
             label: Text('$count'),
             isLabelVisible: count > 0,
             backgroundColor: AppColors.secondary,
-            child: const Icon(Icons.shopping_cart_outlined, color: Colors.white),
+            textColor: AppColors.secondaryForeground,
+            child: const Icon(Icons.shopping_cart_outlined, color: AppColors.primaryForeground),
           ),
         );
       },

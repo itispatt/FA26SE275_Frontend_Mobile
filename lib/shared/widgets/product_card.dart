@@ -100,7 +100,7 @@ class _AddToCartControl extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: AppColors.accent.withValues(alpha: 0.12),
+        color: AppColors.primary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(AppRadius.full),
       ),
       child: Row(
@@ -108,8 +108,8 @@ class _AddToCartControl extends StatelessWidget {
         children: [
           _CircleIconButton(
             icon: Icons.remove,
-            backgroundColor: AppColors.accent,
-            iconColor: Colors.white,
+            backgroundColor: AppColors.primary,
+            iconColor: AppColors.primaryForeground,
             size: 24,
             onTap: () => onChanged(quantity - 1),
           ),
@@ -125,8 +125,8 @@ class _AddToCartControl extends StatelessWidget {
           ),
           _CircleIconButton(
             icon: Icons.add,
-            backgroundColor: AppColors.accent,
-            iconColor: Colors.white,
+            backgroundColor: AppColors.primary,
+            iconColor: AppColors.primaryForeground,
             size: 24,
             onTap: quantity < maxQuantity ? () => onChanged(quantity + 1) : null,
           ),
@@ -320,8 +320,8 @@ class ProductCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.bodyMedium?.copyWith(
                                   fontSize: AppTypography.sm,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.accent,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
                                 ),
                               ),
                             ],

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:video_player/video_player.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
+import 'video_frame_thumbnail.dart';
 
 /// Inline video player for a recipe's `videoUrl` — YouTube-style controls
 /// (play/pause overlay, scrub bar, fullscreen) via Chewie, built lazily so
@@ -43,23 +44,27 @@ class _RecipeVideoPlayerState extends State<RecipeVideoPlayer> {
         controller.dispose();
         return;
       }
+      final videoRatio = controller.value.aspectRatio == 0 ? _frameAspectRatio : controller.value.aspectRatio;
+      final isPortraitVideo = videoRatio < 1;
       setState(() {
         _videoController = controller;
         _chewieController = ChewieController(
           videoPlayerController: controller,
           autoPlay: true,
           looping: false,
-          aspectRatio: controller.value.aspectRatio == 0 ? 16 / 9 : controller.value.aspectRatio,
+          // The video keeps its own ratio *inside* the fixed frame (see
+          // [build]); Chewie centers it and the black frame fills the rest.
+          aspectRatio: videoRatio,
           materialProgressColors: ChewieProgressColors(
             playedColor: AppColors.primary,
             handleColor: AppColors.primary,
             bufferedColor: AppColors.muted,
             backgroundColor: Colors.white24,
           ),
-          deviceOrientationsOnEnterFullScreen: const [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight,
-          ],
+          // Rotating to landscape would shrink a vertical (phone-shot) video.
+          deviceOrientationsOnEnterFullScreen: isPortraitVideo
+              ? const [DeviceOrientation.portraitUp]
+              : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
           deviceOrientationsAfterFullScreen: const [DeviceOrientation.portraitUp],
         );
         _isLoading = false;
@@ -74,13 +79,18 @@ class _RecipeVideoPlayerState extends State<RecipeVideoPlayer> {
     }
   }
 
+  /// The inline frame is always 16:9 whatever the video's own ratio, so a
+  /// vertical video doesn't push the rest of the recipe off screen — it is
+  /// pillarboxed instead (full size via the fullscreen button).
+  static const _frameAspectRatio = 16 / 9;
+
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: AspectRatio(
-        aspectRatio: _chewieController?.aspectRatio ?? 16 / 9,
-        child: _buildContent(),
+        aspectRatio: _frameAspectRatio,
+        child: ColoredBox(color: Colors.black, child: _buildContent()),
       ),
     );
   }
@@ -100,7 +110,8 @@ class _RecipeVideoPlayerState extends State<RecipeVideoPlayer> {
             errorBuilder: (context, error, stackTrace) => Container(color: AppColors.muted),
           )
         else
-          Container(color: AppColors.muted),
+          // No poster image (typical for AI video recipes): use a frame of the video.
+          VideoFrameThumbnail(videoUrl: widget.videoUrl),
         Container(color: Colors.black38),
         Center(
           child: _isLoading
