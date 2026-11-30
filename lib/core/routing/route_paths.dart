@@ -24,7 +24,10 @@ class RoutePaths {
   static const customerVideoExtraction = '/customer/recipes/video-extraction';
 
   // Shop (nested under /customer/shop)
-  static const customerProductDetail = '/customer/shop/product';
+  /// Route pattern (has the `:id` placeholder) — register this with GoRouter.
+  /// To navigate, use [customerProductDetailOf] instead.
+  static const customerProductDetail = '/customer/shop/product/:id';
+  static String customerProductDetailOf(String id) => '/customer/shop/product/${Uri.encodeComponent(id)}';
 
   // Cart / checkout / orders (nested under /customer/cart)
   static const customerCheckout = '/customer/cart/checkout';

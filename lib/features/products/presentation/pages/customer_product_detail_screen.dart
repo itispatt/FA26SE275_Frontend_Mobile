@@ -8,18 +8,96 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
+import '../../../../core/api/product_service.dart';
 import '../../domain/entities/product.dart';
 
+/// Entry point for the product detail route. Resolves the [Product] first —
+/// [initialProduct] when the caller already has it (shop / home list, so the
+/// page appears instantly), otherwise fetched by [productId] (deep link or a
+/// restored app, where the router's `extra` is gone) — then hands it to
+/// [_ProductDetailContent].
 class CustomerProductDetailScreen extends StatefulWidget {
-  const CustomerProductDetailScreen({super.key, required this.product});
+  const CustomerProductDetailScreen({super.key, required this.productId, this.initialProduct});
 
-  final Product product;
+  final String productId;
+  final Product? initialProduct;
 
   @override
   State<CustomerProductDetailScreen> createState() => _CustomerProductDetailScreenState();
 }
 
 class _CustomerProductDetailScreenState extends State<CustomerProductDetailScreen> {
+  final _productService = ProductService();
+  Product? _product;
+  bool _isLoading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _product = widget.initialProduct;
+    if (_product == null) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final product = await _productService.getById(widget.productId);
+      if (!mounted) return;
+      setState(() {
+        _product = product;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final product = _product;
+    if (product != null) return _ProductDetailContent(product: product);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
+      body: Center(
+        child: _isLoading || _error == null
+            ? const CircularProgressIndicator()
+            : Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(label: 'Thử lại', onPressed: _load),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _ProductDetailContent extends StatefulWidget {
+  const _ProductDetailContent({required this.product});
+
+  final Product product;
+
+  @override
+  State<_ProductDetailContent> createState() => _ProductDetailContentState();
+}
+
+class _ProductDetailContentState extends State<_ProductDetailContent> {
   late ProductUnit? _selectedUnit;
   int _quantity = 1;
 

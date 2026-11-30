@@ -167,7 +167,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 final product = _filtered[index];
                 return ProductCard(
                   product: product,
-                  onTap: () => context.push(RoutePaths.customerProductDetail, extra: product),
+                  onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
                 );
               },
             ),

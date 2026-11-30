@@ -240,7 +240,7 @@ class _ProductBanner extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.sm),
-      onTap: () => context.push(RoutePaths.customerProductDetail, extra: product),
+      onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
       child: Row(
         children: [
           ClipRRect(

@@ -143,7 +143,13 @@ GoRouter buildAppRouter(AuthSession session) {
       ),
       GoRoute(
         path: RoutePaths.customerProductDetail,
-        builder: (context, state) => CustomerProductDetailScreen(product: state.extra as Product),
+        builder: (context, state) => CustomerProductDetailScreen(
+          productId: state.pathParameters['id']!,
+          // `extra` is only a fast path (already-loaded product from the shop
+          // / home list). It's absent on a deep link or after the app is
+          // restored, in which case the screen fetches the product by id.
+          initialProduct: state.extra is Product ? state.extra as Product : null,
+        ),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(
