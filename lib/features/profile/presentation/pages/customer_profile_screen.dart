@@ -12,8 +12,11 @@ import '../../../../shared/widgets/language_switcher.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../../../core/api/loyalty_service.dart';
+import '../../data/models/customer_profile_model.dart';
 import '../../data/models/update_profile_dto.dart';
 import '../../domain/entities/customer_profile.dart';
+import '../../../onboarding/data/onboarding_store.dart';
+import '../profile_labels.dart';
 import 'customer_addresses_screen.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
@@ -38,7 +41,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   late final _phone = TextEditingController();
   late final _address = TextEditingController();
-  SkillLevel _skillLevel = SkillLevel.beginner;
+  SkillLevel? _skillLevel;
+  DateTime? _dateOfBirth;
+  Gender? _gender;
+  bool _phoneSubmitted = false;
 
   @override
   void initState() {
@@ -62,6 +68,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       _phone.text = profile.phone;
       _address.text = profile.address;
       _skillLevel = profile.skillLevel;
+      _dateOfBirth = _parseDob(profile.dateOfBirth);
+      _gender = profile.gender;
       _isLoading = false;
     });
   }
@@ -73,20 +81,58 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     super.dispose();
   }
 
+  /// Phone is a required profile field (see [OnboardingStore]), so it can't
+  /// be cleared or saved in a format the backend would reject.
+  String? get _phoneError {
+    if (!_phoneSubmitted || phonePattern.hasMatch(normalizePhone(_phone.text))) return null;
+    return _phone.text.trim().isEmpty
+        ? 'Vui lòng nhập số điện thoại.'
+        : 'Số điện thoại không hợp lệ (vd. 0901234567 hoặc +84901234567).';
+  }
+
+  static DateTime? _parseDob(String? value) => value == null ? null : DateTime.tryParse(value);
+
+  bool get _dobChanged {
+    final current = _dateOfBirth == null ? null : dateOfBirthToJson(_dateOfBirth!);
+    final saved = _parseDob(_profile.dateOfBirth);
+    return current != (saved == null ? null : dateOfBirthToJson(saved));
+  }
+
+  Future<void> _pickDateOfBirth() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dateOfBirth ?? DateTime(now.year - 20),
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Chọn ngày sinh',
+    );
+    if (picked != null) setState(() => _dateOfBirth = picked);
+  }
+
   Future<void> _save() async {
+    setState(() => _phoneSubmitted = true);
+    if (_phoneError != null) return;
     final updated = await _profileService.update(
       UpdateProfileDTO(
-        phone: _phone.text.trim(),
+        phone: normalizePhone(_phone.text),
         address: _address.text.trim(),
-        skillLevel: _skillLevel,
+        // Only send skill level when the user actually changed it, so editing
+        // the phone number never writes a level the user didn't pick.
+        skillLevel: _skillLevel != _profile.skillLevel ? _skillLevel : null,
+        // Same idea for date of birth / gender: untouched fields aren't sent,
+        // and '' clears a field the user removed.
+        dateOfBirth: _dobChanged ? (_dateOfBirth == null ? '' : dateOfBirthToJson(_dateOfBirth!)) : null,
+        gender: _gender != _profile.gender ? (_gender == null ? '' : genderToJson(_gender!)) : null,
       ),
     );
     if (!mounted) return;
     setState(() {
       _profile = updated;
       _isEditing = false;
+      _phoneSubmitted = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ (giả lập)')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ')));
   }
 
   void _cancelEdit() {
@@ -94,7 +140,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       _phone.text = _profile.phone;
       _address.text = _profile.address;
       _skillLevel = _profile.skillLevel;
+      _dateOfBirth = _parseDob(_profile.dateOfBirth);
+      _gender = _profile.gender;
       _isEditing = false;
+      _phoneSubmitted = false;
     });
   }
 
@@ -164,14 +213,72 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: _isEditing
                   ? [
-                      AppInput(controller: _phone, label: 'Số điện thoại', keyboardType: TextInputType.phone),
+                      AppInput(
+                        controller: _phone,
+                        label: 'Số điện thoại',
+                        keyboardType: TextInputType.phone,
+                        errorText: _phoneError,
+                        onChanged: (_) {
+                          if (_phoneSubmitted) setState(() {});
+                        },
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       AppInput(controller: _address, label: 'Địa chỉ', maxLines: 2),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('Ngày sinh', style: theme.labelLarge),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _pickDateOfBirth,
+                              icon: const Icon(Icons.cake_outlined),
+                              label: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _dateOfBirth == null
+                                      ? 'Chọn ngày sinh'
+                                      : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_dateOfBirth != null)
+                            IconButton(
+                              tooltip: 'Xoá ngày sinh',
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(() => _dateOfBirth = null),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('Giới tính', style: theme.labelLarge),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        children: [
+                          for (final gender in Gender.values)
+                            ChoiceChip(
+                              label: Text(genderLabel(gender)),
+                              selected: _gender == gender,
+                              // Optional field: tapping the selected chip clears it.
+                              onSelected: (selected) => setState(() => _gender = selected ? gender : null),
+                            ),
+                        ],
+                      ),
                     ]
                   : [
                       _ReadOnlyField(icon: Icons.phone_outlined, label: 'Số điện thoại', value: _profile.phone),
                       const Divider(),
                       _ReadOnlyField(icon: Icons.location_on_outlined, label: 'Địa chỉ', value: _profile.address),
+                      const Divider(),
+                      _ReadOnlyField(
+                        icon: Icons.cake_outlined,
+                        label: 'Ngày sinh',
+                        value: formatDateOfBirth(_profile.dateOfBirth),
+                      ),
+                      const Divider(),
+                      _ReadOnlyField(icon: Icons.person_outline, label: 'Giới tính', value: genderLabel(_profile.gender)),
                     ],
             ),
           ),
@@ -186,14 +293,19 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       ButtonSegment(value: SkillLevel.intermediate, label: Text('Trung bình')),
                       ButtonSegment(value: SkillLevel.advanced, label: Text('Nâng cao')),
                     ],
-                    selected: {_skillLevel},
-                    onSelectionChanged: (value) => setState(() => _skillLevel = value.first),
+                    // Empty until the customer picks a level; once picked it
+                    // can be changed but not cleared (it's a required field).
+                    emptySelectionAllowed: true,
+                    selected: {?_skillLevel},
+                    onSelectionChanged: (value) {
+                      if (value.isNotEmpty) setState(() => _skillLevel = value.first);
+                    },
                   )
                 : Row(
                     children: [
                       const Icon(Icons.local_fire_department_outlined, color: AppColors.primary),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(_skillLevelLabel(_profile.skillLevel), style: theme.bodyMedium),
+                      Text(skillLevelLabel(_profile.skillLevel), style: theme.bodyMedium),
                     ],
                   ),
           ),
@@ -319,16 +431,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     );
   }
 
-  String _skillLevelLabel(SkillLevel level) {
-    switch (level) {
-      case SkillLevel.beginner:
-        return 'Mới bắt đầu';
-      case SkillLevel.intermediate:
-        return 'Trung bình';
-      case SkillLevel.advanced:
-        return 'Nâng cao';
-    }
-  }
 }
 
 class _ReadOnlyField extends StatelessWidget {

@@ -94,6 +94,8 @@ class OrderModel {
     this.shippingService,
     this.deliveredAt,
     this.receivedConfirmedAt,
+    this.voucherCode,
+    this.voucherDiscountAmount = 0,
   });
 
   final String id;
@@ -114,6 +116,8 @@ class OrderModel {
   final String? shippingService;
   final DateTime? deliveredAt;
   final DateTime? receivedConfirmedAt;
+  final String? voucherCode;
+  final double voucherDiscountAmount;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     return OrderModel(
@@ -135,6 +139,8 @@ class OrderModel {
       shippingService: json['shippingService'] as String?,
       deliveredAt: json['deliveredAt'] == null ? null : DateTime.parse(json['deliveredAt'] as String),
       receivedConfirmedAt: json['receivedConfirmedAt'] == null ? null : DateTime.parse(json['receivedConfirmedAt'] as String),
+      voucherCode: json['voucherCode'] as String?,
+      voucherDiscountAmount: (json['voucherDiscountAmount'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -158,6 +164,8 @@ class OrderModel {
       shippingService: shippingService,
       deliveredAt: deliveredAt,
       receivedConfirmedAt: receivedConfirmedAt,
+      voucherCode: voucherCode,
+      voucherDiscountAmount: voucherDiscountAmount,
     );
   }
 }

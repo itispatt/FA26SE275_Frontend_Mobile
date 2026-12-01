@@ -14,3 +14,18 @@ String? backendErrorMessage(Object error, {String? fallback}) {
   }
   return fallback;
 }
+
+/// Pulls the backend's stable `code` (the `AppException` enum name, e.g.
+/// `VOUCHER_EXPIRED`) out of a failed response. Null when the error isn't a
+/// Dio response error or the body has no `code` — DTO-validation failures
+/// (`@NotBlank`, `@Size`…) only carry a `message`, never a `code`.
+String? backendErrorCode(Object error) {
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Map && data['code'] is String) {
+      final code = data['code'] as String;
+      if (code.isNotEmpty) return code;
+    }
+  }
+  return null;
+}

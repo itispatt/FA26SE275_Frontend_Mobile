@@ -1,9 +1,10 @@
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 
-/// Data-layer model for `GET /api/v1/recipes/search`'s `RecipeResponse`
-/// shape — the real backend's fields (uppercase difficulty, `categoryId`,
-/// `cookTimeMinutes`, `imageUrls`, ...). Maps to the domain [Recipe] entity.
+/// Data-layer model for the backend's `RecipeResponse` (`GET /recipes/{id}`,
+/// video extraction) and `RecipeSummaryResponse` (`GET /recipes/search`,
+/// which has no tools/ingredients/steps — those lists then stay empty).
+/// Maps to the domain [Recipe] entity.
 class RecipeSearchModel {
   const RecipeSearchModel({
     required this.id,
@@ -31,7 +32,8 @@ class RecipeSearchModel {
   /// `PUBLISHED` / `PERSONAL` / `DRAFT` ...
   final String? recipeStatus;
 
-  /// Tool labels whose row has `toolId == null` (not matched to the catalog).
+  /// Tool labels whose catalog entry is still `AI_GENERATED` (created by
+  /// video extraction, not yet approved by staff).
   final Set<String> uncatalogedTools;
 
   /// Backend's denormalized `RecipeResponse.averageRating` / `.ratingCount`.
@@ -68,7 +70,7 @@ class RecipeSearchModel {
       recipeStatus: json['recipeStatus'] as String?,
       uncatalogedTools: {
         for (final t in toolRows)
-          if (t['toolId'] == null && _toolLabelFromJson(t).isNotEmpty) _toolLabelFromJson(t),
+          if (_isUnapproved(t['toolStatus']) && _toolLabelFromJson(t).isNotEmpty) _toolLabelFromJson(t),
       },
       userFullName: (json['user'] as Map<String, dynamic>?)?['fullName'] as String?,
       userAvatarUrl: (json['user'] as Map<String, dynamic>?)?['avatarUrl'] as String?,
@@ -97,30 +99,27 @@ class RecipeSearchModel {
   /// only when it's more than the implicit "one", matching how the
   /// baker-staff web dashboard shows it (`name (x2)`).
   static String _toolLabelFromJson(Map<String, dynamic> json) {
-    final name = _displayName(json, 'toolName');
+    final name = json['toolName'] as String? ?? '';
     if (name.isEmpty) return '';
     final quantity = (json['quantity'] as num?)?.toDouble() ?? 1;
     return quantity == 1 ? name : '$name (x${quantity.toStringAsFixed(quantity == quantity.roundToDouble() ? 0 : 1)})';
   }
 
-  /// `RecipeIngredientItemResponse.ingredientName` / `RecipeToolItemResponse.toolName`
-  /// is the catalog name ([nameKey]); fall back to `rawName` (as typed on the
-  /// recipe) when it's blank.
-  static String _displayName(Map<String, dynamic> json, String nameKey) {
-    final name = json[nameKey] as String? ?? '';
-    return name.isNotEmpty ? name : (json['rawName'] as String? ?? '');
-  }
+  /// `CatalogStatus.AI_GENERATED` — the row's catalog item was created by
+  /// video extraction and hasn't been approved by staff yet.
+  static bool _isUnapproved(Object? status) => status == 'AI_GENERATED';
 
   /// `id` here is the recipe-ingredient ROW id (not the catalog id, which is
-  /// `ingredientId`) — only used as a display key on mobile.
+  /// `ingredientId`) — only used as a display key on mobile. The unit is
+  /// `unitName` (null when the row has no unit).
   static RecipeIngredient _ingredientFromJson(Map<String, dynamic> json) {
     final quantity = json['quantity'];
-    final unit = json['unit'] as String? ?? '';
+    final unit = json['unitName'] as String? ?? '';
     return RecipeIngredient(
       id: json['id'] as String,
-      name: _displayName(json, 'ingredientName'),
+      name: json['ingredientName'] as String? ?? '',
       quantity: unit.isEmpty ? '$quantity' : '$quantity $unit',
-      inCatalog: json['ingredientId'] != null,
+      inCatalog: !_isUnapproved(json['ingredientStatus']),
     );
   }
 

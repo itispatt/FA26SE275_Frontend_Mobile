@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -180,8 +181,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                 Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                                 Text(
                                   item.unit == null
-                                      ? '${item.unitPrice.toStringAsFixed(0)}₫'
-                                      : '${item.unit!.name} · ${item.unitPrice.toStringAsFixed(0)}₫',
+                                      ? formatVnd(item.unitPrice)
+                                      : '${item.unit!.label} · ${formatVnd(item.unitPrice)}',
                                   style: theme.bodySmall,
                                 ),
                               ],
@@ -194,14 +195,16 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           Text('${item.quantity}', style: theme.titleMedium),
                           IconButton(
                             icon: const Icon(Icons.add_circle_outline),
-                            onPressed: item.product.stock > 0 && item.quantity >= item.product.stock
+                            onPressed:
+                                item.product.cartLimitFor(item.unit) != null &&
+                                    item.quantity >= item.product.cartLimitFor(item.unit)!
                                 ? null
                                 : () => controller.updateQuantity(item.product.id, item.quantity + 1, unit: item.unit),
                           ),
                           SizedBox(
                             width: 90,
                             child: Text(
-                              '${item.subtotal.toStringAsFixed(0)}₫',
+                              formatVnd(item.subtotal),
                               textAlign: TextAlign.right,
                               style: theme.titleSmall,
                             ),
@@ -224,14 +227,14 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           children: [
                             Text('Tạm tính', style: theme.bodyMedium),
                             const Spacer(),
-                            Text('${subtotal.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                            Text(formatVnd(subtotal), style: theme.bodyMedium),
                           ],
                         ),
                         Row(
                           children: [
                             Text('Phí vận chuyển', style: theme.bodyMedium),
                             const Spacer(),
-                            Text('${shippingFee.toStringAsFixed(0)}₫', style: theme.bodyMedium),
+                            Text(formatVnd(shippingFee), style: theme.bodyMedium),
                           ],
                         ),
                         const SizedBox(height: AppSpacing.xs),
@@ -266,7 +269,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           Text('Tổng cộng', style: theme.titleMedium),
                           const SizedBox(width: AppSpacing.xs),
                           Text(
-                            '${total.toStringAsFixed(0)}₫',
+                            formatVnd(total),
                             style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
                           ),
                         ],

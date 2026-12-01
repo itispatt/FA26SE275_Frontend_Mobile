@@ -43,9 +43,8 @@ class RecipeIngredient {
   final String quantity;
   final String? productId;
 
-  /// False when the BE couldn't match this line to an ingredient in the
-  /// catalog (`ingredientId == null`) — typical for AI video extraction,
-  /// where [name] is then the AI's own `rawName`.
+  /// False when this line's catalog ingredient is still `AI_GENERATED`
+  /// (created by AI video extraction, not yet approved by staff).
   final bool inCatalog;
 
   factory RecipeIngredient.fromJson(Map<String, dynamic> json) {
@@ -116,12 +115,13 @@ class RecipeStep {
     );
   }
 
+  /// Step ingredient rows carry their recipe row's `unitName` (null = no
+  /// unit); step tool rows have none.
   static RecipeStepItem _stepItemFromJson(Map<String, dynamic> json, {required String nameKey}) {
-    final name = json[nameKey] as String? ?? '';
     return RecipeStepItem(
-      name: name.isNotEmpty ? name : (json['rawName'] as String? ?? ''),
+      name: json[nameKey] as String? ?? '',
       quantity: (json['quantity'] as num?) ?? 0,
-      unit: json['unit'] as String? ?? '',
+      unit: json['unitName'] as String? ?? '',
     );
   }
 

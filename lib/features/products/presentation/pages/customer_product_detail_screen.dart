@@ -8,29 +8,126 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
+import '../../../../core/api/product_service.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../domain/entities/product.dart';
 
+/// Entry point for the product detail route. Resolves the [Product] first —
+/// [initialProduct] when the caller already has it (shop / home list, so the
+/// page appears instantly), otherwise fetched by [productId] (deep link or a
+/// restored app, where the router's `extra` is gone) — then hands it to
+/// [_ProductDetailContent].
 class CustomerProductDetailScreen extends StatefulWidget {
-  const CustomerProductDetailScreen({super.key, required this.product});
+  const CustomerProductDetailScreen({super.key, required this.productId, this.initialProduct});
 
-  final Product product;
+  final String productId;
+  final Product? initialProduct;
 
   @override
   State<CustomerProductDetailScreen> createState() => _CustomerProductDetailScreenState();
 }
 
 class _CustomerProductDetailScreenState extends State<CustomerProductDetailScreen> {
+  final _productService = ProductService();
+  Product? _product;
+  bool _isLoading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _product = widget.initialProduct;
+    if (_product == null) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final product = await _productService.getById(widget.productId);
+      if (!mounted) return;
+      setState(() {
+        _product = product;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final product = _product;
+    if (product != null) return _ProductDetailContent(product: product);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
+      body: Center(
+        child: _isLoading || _error == null
+            ? const CircularProgressIndicator()
+            : Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(label: 'Thử lại', onPressed: _load),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _ProductDetailContent extends StatefulWidget {
+  const _ProductDetailContent({required this.product});
+
+  final Product product;
+
+  @override
+  State<_ProductDetailContent> createState() => _ProductDetailContentState();
+}
+
+class _ProductDetailContentState extends State<_ProductDetailContent> {
   late ProductUnit? _selectedUnit;
   int _quantity = 1;
 
   @override
   void initState() {
     super.initState();
-    final units = widget.product.units;
-    _selectedUnit = units.isEmpty ? null : units.firstWhere((u) => u.isDefault, orElse: () => units.first);
+    // Only sellable units are ever offered; `defaultUnit` prefers one that
+    // can actually be bought at the current stock.
+    _selectedUnit = widget.product.defaultUnit;
   }
 
   double get _unitPrice => _selectedUnit?.price ?? widget.product.price;
+
+  /// How many of the selected unit can be bought (stock is in base units).
+  int get _maxQuantity => widget.product.maxQuantityFor(_selectedUnit);
+
+  /// The buy buttons are enabled only while the product is still on sale and
+  /// the selected unit has stock for at least one.
+  bool get _canBuy =>
+      widget.product.isPurchasable && (_selectedUnit == null || widget.product.isUnitAvailable(_selectedUnit!));
+
+  void _selectUnit(ProductUnit unit) {
+    setState(() {
+      _selectedUnit = unit;
+      // A bigger unit has a lower cap — keep the chosen quantity within it.
+      final max = widget.product.maxQuantityFor(unit);
+      if (max >= 1 && _quantity > max) _quantity = max;
+    });
+  }
 
   void _addToCart() {
     final product = widget.product;
@@ -57,7 +154,10 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
     final theme = Theme.of(context).textTheme;
     final total = _unitPrice * _quantity;
     final hasDiscount = product.discountPercent > 0;
-    final originalUnitPrice = hasDiscount ? _unitPrice / (1 - product.discountPercent / 100) : null;
+    // `_unitPrice` is already the discounted price the customer pays; the
+    // strikethrough is the backend's undiscounted `sellingPrice`.
+    final originalUnitPrice = hasDiscount ? _selectedUnit?.listPrice : null;
+    final atMaxQuantity = _maxQuantity >= 1 && _quantity >= _maxQuantity;
 
     return Scaffold(
       appBar: AppBar(title: Text(product.name)),
@@ -128,7 +228,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${_unitPrice.toStringAsFixed(0)}₫',
+                      formatVnd(_unitPrice),
                       style: theme.headlineSmall?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
                     ),
                     if (originalUnitPrice != null) ...[
@@ -136,7 +236,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
-                          '${originalUnitPrice.toStringAsFixed(0)}₫',
+                          formatVnd(originalUnitPrice),
                           style: theme.bodyMedium?.copyWith(
                             color: AppColors.mutedForeground,
                             decoration: TextDecoration.lineThrough,
@@ -166,9 +266,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                 if (_selectedUnit != null) ...[
                   const SizedBox(height: 2),
                   Text(
-                    _selectedUnit!.weightGram == null
-                        ? 'Đơn vị: ${_selectedUnit!.name}'
-                        : 'Đơn vị: ${_selectedUnit!.weightGram!.round()} (${_selectedUnit!.name})',
+                    'Đơn vị: ${_selectedUnit!.label}',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],
@@ -176,15 +274,19 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                 Row(
                   children: [
                     Icon(
-                      product.inStock ? Icons.check_circle : Icons.cancel,
+                      _canBuy ? Icons.check_circle : Icons.cancel,
                       size: 16,
-                      color: product.inStock ? AppColors.accent : AppColors.destructive,
+                      color: _canBuy ? AppColors.accent : AppColors.destructive,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      product.inStock ? 'Còn hàng — còn ${product.stock} sản phẩm' : 'Hết hàng',
+                      product.isDiscontinued
+                          ? 'Ngừng kinh doanh'
+                          : _canBuy
+                          ? 'Còn hàng — còn $_maxQuantity ${_selectedUnit?.name ?? 'sản phẩm'}'
+                          : 'Hết hàng',
                       style: theme.bodyMedium?.copyWith(
-                        color: product.inStock ? AppColors.accent : AppColors.destructive,
+                        color: _canBuy ? AppColors.accent : AppColors.destructive,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -194,7 +296,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
             ),
           ),
 
-          if (product.units.isNotEmpty) ...[
+          if (product.sellableUnits.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
             Text('Chọn đơn vị', style: theme.labelLarge),
             const SizedBox(height: AppSpacing.sm),
@@ -202,15 +304,15 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: [
-                for (final unit in product.units)
+                for (final unit in product.sellableUnits)
                   ChoiceChip(
                     label: Text(
-                      unit.weightGram == null
-                          ? '${unit.name} — ${unit.price.toStringAsFixed(0)}₫'
-                          : '${unit.weightGram!.round()} (${unit.name}) — ${unit.price.toStringAsFixed(0)}₫',
+                      '${unit.label} — ${formatVnd(unit.price)}${product.isUnitAvailable(unit) ? '' : ' (hết hàng)'}',
                     ),
                     selected: _selectedUnit?.id == unit.id,
-                    onSelected: (_) => setState(() => _selectedUnit = unit),
+                    // A unit the current stock can't fill stays visible but
+                    // can't be picked.
+                    onSelected: product.isUnitAvailable(unit) ? (_) => _selectUnit(unit) : null,
                   ),
               ],
             ),
@@ -224,11 +326,11 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
               SizedBox(width: 48, child: Text('$_quantity', textAlign: TextAlign.center, style: theme.titleMedium)),
               _QuantityButton(
                 icon: Icons.add,
-                onPressed: product.stock > 0 && _quantity >= product.stock ? null : () => setState(() => _quantity++),
+                onPressed: !_canBuy || atMaxQuantity ? null : () => setState(() => _quantity++),
               ),
             ],
           ),
-          if (product.stock > 0 && _quantity >= product.stock) ...[
+          if (_canBuy && atMaxQuantity) ...[
             const SizedBox(height: AppSpacing.xs),
             Text('Đã đạt số lượng tồn kho tối đa.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
           ],
@@ -258,7 +360,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                   Text('Tổng cộng:', style: theme.bodyMedium),
                   const Spacer(),
                   Text(
-                    '${total.toStringAsFixed(0)}₫',
+                    formatVnd(total),
                     style: theme.titleLarge?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -271,7 +373,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                       label: 'Thêm vào giỏ hàng',
                       variant: AppButtonVariant.outline,
                       icon: const Icon(Icons.add_shopping_cart_outlined, size: 18),
-                      onPressed: product.inStock ? _addToCart : null,
+                      onPressed: _canBuy ? _addToCart : null,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -279,7 +381,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                     child: AppButton(
                       label: 'Mua ngay',
                       icon: const Icon(Icons.flash_on, size: 18),
-                      onPressed: product.inStock ? _buyNow : null,
+                      onPressed: _canBuy ? _buyNow : null,
                     ),
                   ),
                 ],

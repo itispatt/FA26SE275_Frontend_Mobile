@@ -2,17 +2,35 @@ import '../../domain/entities/product.dart';
 
 /// Maps a backend `ProductUnitResponse{unitId, unitName, conversionFactor,
 /// base, sale, sellingPrice, status, weightGram}` onto the entity's
-/// [ProductUnit] shape — only the fields the presentation layer actually
-/// uses (`conversionFactor`/`weightGram`/`status` aren't shown anywhere yet).
-ProductUnit _unitFromJson(Map<String, dynamic> json) {
+/// [ProductUnit] shape.
+///
+/// `sellingPrice` is the price **before** the product's `discountPercent`:
+/// the backend applies the discount only when an order is created
+/// (`unitPrice = sellingPrice * (100 - discount) / 100`, rounded half-up to a
+/// whole đồng). It is mirrored here so every screen shows the same price the
+/// customer will actually be charged, keeping the raw value in
+/// [ProductUnit.listPrice] for the strikethrough.
+ProductUnit _unitFromJson(Map<String, dynamic> json, {required double discountPercent}) {
+  final sellingPrice = (json['sellingPrice'] as num?)?.toDouble() ?? 0;
   return ProductUnit(
     id: json['unitId'] as String? ?? '',
     name: json['unitName'] as String? ?? '',
-    price: (json['sellingPrice'] as num?)?.toDouble() ?? 0,
+    price: _applyDiscount(sellingPrice, discountPercent),
+    listPrice: sellingPrice,
     isDefault: json['base'] as bool? ?? false,
-    isSale: json['sale'] as bool? ?? false,
+    isSale: json['sale'] as bool? ?? true,
     weightGram: (json['weightGram'] as num?)?.toDouble(),
+    conversionFactor: (json['conversionFactor'] as num?)?.toDouble() ?? 1,
+    status: json['status'] as String? ?? 'ACTIVE',
   );
+}
+
+/// Same arithmetic as the backend's `resolveUnitPrice` (round half-up to 0
+/// decimals). The epsilon only guards against double error landing a true
+/// `.5` just below the boundary.
+double _applyDiscount(double sellingPrice, double discountPercent) {
+  if (discountPercent <= 0) return sellingPrice;
+  return (sellingPrice * (100 - discountPercent) / 100 + 1e-9).roundToDouble();
 }
 
 class ProductModel {
@@ -31,6 +49,7 @@ class ProductModel {
     this.discountPercent = 0,
     this.minStock = 0,
     this.sku = '',
+    this.status = ProductStatus.active,
   });
 
   final String id;
@@ -47,18 +66,30 @@ class ProductModel {
   final double discountPercent;
   final int minStock;
   final String sku;
+  final String status;
 
   /// Backend `ProductResponse` has no top-level `price` — it only exists per
-  /// unit — so [price] is derived here as the base unit's `sellingPrice`
-  /// (falling back to the first unit, or 0 for a unit-less product).
+  /// unit — so [price] is derived here as the base unit's discounted price
+  /// (falling back to the first active unit, then the first unit, or 0 for a
+  /// unit-less product).
+  ///
+  /// [stock] is the backend's `saleableQuantity` (lots that haven't expired),
+  /// not `stockQuantity`; the latter is only a fallback for a response that
+  /// lacks it.
   factory ProductModel.fromJson(Map<String, dynamic> json, {String? categoryName}) {
-    final units = (json['units'] as List? ?? const []).map((e) => _unitFromJson(e as Map<String, dynamic>)).toList();
-    final baseUnit = units.isEmpty ? null : units.firstWhere((u) => u.isDefault, orElse: () => units.first);
+    final discountPercent = (json['discountPercent'] as num?)?.toDouble() ?? 0;
+    final units = (json['units'] as List? ?? const [])
+        .map((e) => _unitFromJson(e as Map<String, dynamic>, discountPercent: discountPercent))
+        .toList();
+    final activeUnits = units.where((u) => u.isActive).toList();
+    final pool = activeUnits.isEmpty ? units : activeUnits;
+    final baseUnit = pool.isEmpty ? null : pool.firstWhere((u) => u.isDefault, orElse: () => pool.first);
+    final saleable = (json['saleableQuantity'] as num?) ?? (json['stockQuantity'] as num?);
     return ProductModel(
       id: json['productId'] as String,
       name: json['name'] as String,
       price: baseUnit?.price ?? 0,
-      stock: (json['stockQuantity'] as num?)?.toInt() ?? 0,
+      stock: saleable?.floor() ?? 0,
       imageUrl: json['imgUrl'] as String?,
       categoryId: json['categoryId'] as String?,
       categoryName: categoryName,
@@ -66,9 +97,10 @@ class ProductModel {
       brand: json['brand'] as String? ?? '',
       storageGuide: json['storageGuide'] as String?,
       units: units,
-      discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
+      discountPercent: discountPercent,
       minStock: (json['minStock'] as num?)?.toInt() ?? 0,
       sku: json['sku'] as String? ?? '',
+      status: json['status'] as String? ?? ProductStatus.active,
     );
   }
 
@@ -85,6 +117,7 @@ class ProductModel {
     'discountPercent': discountPercent,
     'minStock': minStock,
     'sku': sku,
+    'status': status,
   };
 
   factory ProductModel.fromEntity(Product product) {
@@ -103,6 +136,7 @@ class ProductModel {
       discountPercent: product.discountPercent,
       minStock: product.minStock,
       sku: product.sku,
+      status: product.status,
     );
   }
 
@@ -122,6 +156,7 @@ class ProductModel {
       discountPercent: discountPercent,
       minStock: minStock,
       sku: sku,
+      status: status,
     );
   }
 }

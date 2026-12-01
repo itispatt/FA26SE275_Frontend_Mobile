@@ -217,7 +217,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
 
   Future<void> _editComment(Comment comment, String content) async {
     try {
-      await _recipeService.updateComment(comment.id, _recipe.id, content, parentId: comment.parentId);
+      await _recipeService.updateComment(comment.id, content);
       await _loadComments();
     } catch (e) {
       if (!mounted) return;
@@ -427,7 +427,7 @@ class _IngredientsTab extends StatelessWidget {
                   ),
                 ),
                 if (recipe.isPersonal && !ingredient.inCatalog)
-                  const AppBadge(label: 'Chưa có trong danh mục', variant: AppBadgeVariant.outline),
+                  const AppBadge(label: 'AI tạo · chưa duyệt', variant: AppBadgeVariant.outline),
                 if (ingredient.productId != null)
                   TextButton.icon(
                     onPressed: () => onAddToCart(ingredient.productId!),
@@ -449,7 +449,7 @@ class _IngredientsTab extends StatelessWidget {
                 recipe.isPersonal && recipe.uncatalogedTools.contains(tool)
                     ? Chip(
                         avatar: const Icon(Icons.help_outline, size: 16, color: AppColors.mutedForeground),
-                        label: Text('$tool · chưa có trong danh mục'),
+                        label: Text('$tool · chưa duyệt'),
                       )
                     : Chip(label: Text(tool)),
             ],
@@ -461,8 +461,8 @@ class _IngredientsTab extends StatelessWidget {
 }
 
 /// Replaces the "Bởi `baker`" row for a PERSONAL recipe (the author is the
-/// viewer themself), and explains the "Chưa có trong danh mục" markers
-/// left by AI video extraction.
+/// viewer themself), and explains the "chưa duyệt" markers on items AI video
+/// extraction added to the catalog that staff haven't approved yet.
 class _PersonalRecipeNotice extends StatelessWidget {
   const _PersonalRecipeNotice({required this.hasUncataloged});
 
@@ -478,7 +478,7 @@ class _PersonalRecipeNotice extends StatelessWidget {
         if (hasUncataloged) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Một số nguyên liệu/dụng cụ do AI nhận diện chưa có trong danh mục cửa hàng nên không thể thêm vào giỏ.',
+            'Một số nguyên liệu/dụng cụ do AI tạo mới và đang chờ cửa hàng duyệt.',
             style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
           ),
         ],
@@ -612,7 +612,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
         const SizedBox(height: AppSpacing.sm),
         RatingBar(value: widget.myRating.toDouble(), size: 28, onChanged: widget.onRatingChanged),
         const SizedBox(height: AppSpacing.sm),
-        AppInput(controller: widget.commentController, label: 'Thêm bình luận', maxLines: 3),
+        AppInput(controller: widget.commentController, label: 'Thêm bình luận', maxLines: 3, maxLength: Comment.maxLength),
         const SizedBox(height: AppSpacing.sm),
         AppButton(label: 'Đăng đánh giá', onPressed: widget.onSubmit),
         const SizedBox(height: AppSpacing.lg),
@@ -742,7 +742,8 @@ class _CommentTile extends StatelessWidget {
                 style: theme.labelLarge,
               ),
               const Spacer(),
-              if (comment.isMine)
+              // A deleted comment (kept only because it has replies) can't be edited or deleted again.
+              if (comment.isMine && !comment.deleted)
                 PopupMenuButton<String>(
                   padding: EdgeInsets.zero,
                   icon: const Icon(Icons.more_horiz, size: 18),
@@ -763,7 +764,12 @@ class _CommentTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (isEditing) ...[
-                  TextField(controller: edit, decoration: const InputDecoration(hintText: 'Sửa bình luận...'), maxLines: 3),
+                  TextField(
+                    controller: edit,
+                    decoration: const InputDecoration(hintText: 'Sửa bình luận...'),
+                    maxLines: 3,
+                    maxLength: Comment.maxLength,
+                  ),
                   const SizedBox(height: AppSpacing.xs),
                   Align(
                     alignment: Alignment.centerRight,
@@ -774,14 +780,26 @@ class _CommentTile extends StatelessWidget {
                     ),
                   ),
                 ] else
-                  Text(comment.content, style: theme.bodySmall),
-                TextButton(
-                  onPressed: () => onReplyTap(comment.id),
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
-                  child: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
-                ),
-                if (replyingToId == comment.id) ...[
-                  TextField(controller: reply, decoration: const InputDecoration(hintText: 'Viết phản hồi...'), maxLines: 2),
+                  Text(
+                    comment.content,
+                    style: comment.deleted
+                        ? theme.bodySmall?.copyWith(fontStyle: FontStyle.italic, color: AppColors.mutedForeground)
+                        : theme.bodySmall,
+                  ),
+                // The backend refuses replies to a deleted comment.
+                if (!comment.deleted)
+                  TextButton(
+                    onPressed: () => onReplyTap(comment.id),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
+                    child: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
+                  ),
+                if (replyingToId == comment.id && !comment.deleted) ...[
+                  TextField(
+                    controller: reply,
+                    decoration: const InputDecoration(hintText: 'Viết phản hồi...'),
+                    maxLines: 2,
+                    maxLength: Comment.maxLength,
+                  ),
                   const SizedBox(height: AppSpacing.xs),
                   Align(
                     alignment: Alignment.centerRight,

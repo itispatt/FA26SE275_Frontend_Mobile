@@ -22,15 +22,16 @@ class CartController extends ChangeNotifier {
   /// unit has its own price and maps to a different `productUnitId` at
   /// checkout.
   void addProduct(Product product, {int quantity = 1, ProductUnit? unit}) {
-    final resolvedUnit = unit ?? (product.units.isEmpty ? null : product.units.firstWhere((u) => u.isDefault, orElse: () => product.units.first));
+    final resolvedUnit = unit ?? product.defaultUnit;
     final index = _items.indexWhere((item) => item.product.id == product.id && item.unit?.id == resolvedUnit?.id);
-    final maxQty = product.stock;
+    // Stock is in base units, so the cap depends on the unit's size.
+    final maxQty = product.cartLimitFor(resolvedUnit);
     if (index == -1) {
-      final cappedQuantity = maxQty > 0 ? quantity.clamp(1, maxQty) : quantity;
+      final cappedQuantity = maxQty != null ? quantity.clamp(1, maxQty) : quantity;
       _items = [..._items, CartItem(product: product, quantity: cappedQuantity, unit: resolvedUnit)];
     } else {
       final newQuantity = _items[index].quantity + quantity;
-      final cappedQuantity = maxQty > 0 ? newQuantity.clamp(1, maxQty) : newQuantity;
+      final cappedQuantity = maxQty != null ? newQuantity.clamp(1, maxQty) : newQuantity;
       _items = [..._items]..[index] = _items[index].copyWith(quantity: cappedQuantity);
     }
     notifyListeners();
@@ -43,8 +44,8 @@ class CartController extends ChangeNotifier {
     }
     final index = _items.indexWhere((item) => item.product.id == productId && item.unit?.id == unit?.id);
     if (index == -1) return;
-    final maxQty = _items[index].product.stock;
-    final cappedQuantity = maxQty > 0 ? quantity.clamp(1, maxQty) : quantity;
+    final maxQty = _items[index].product.cartLimitFor(_items[index].unit);
+    final cappedQuantity = maxQty != null ? quantity.clamp(1, maxQty) : quantity;
     _items = [..._items]..[index] = _items[index].copyWith(quantity: cappedQuantity);
     notifyListeners();
   }

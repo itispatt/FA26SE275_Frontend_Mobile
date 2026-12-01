@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/register_dto.dart';
 import '../widgets/auth_scaffold.dart';
+import '../widgets/rate_limit_cooldown.dart';
 
 /// Mirrors `src/pages/auth/Register.tsx`. Public sign-up on mobile creates a
 /// Customer account: details -> email OTP (`/verify-email`) -> Customer home.
@@ -18,7 +19,7 @@ class RegisterScreen extends StatefulWidget {
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown {
   final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   final _name = TextEditingController();
   final _email = TextEditingController();
@@ -29,6 +30,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _isSubmitting = false;
   bool _submitted = false;
   String? _formError;
+  bool _emailExists = false;
 
   @override
   void dispose() {
@@ -42,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? get _nameError => _submitted && _name.text.trim().length < 2 ? 'validation.nameTooShort' : null;
   String? get _emailError =>
       _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && _password.text.length < 6 ? 'validation.passwordMin' : null;
+  String? get _passwordError => _submitted && (_password.text.length < 8 || _password.text.length > 72) ? 'validation.passwordLength' : null;
   String? get _confirmError =>
       _submitted && _confirmPassword.text != _password.text ? 'validation.passwordMismatch' : null;
   String? get _termsError => _submitted && !_acceptTerms ? 'validation.termsRequired' : null;
@@ -51,6 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() {
       _submitted = true;
       _formError = null;
+      _emailExists = false;
     });
     if (_nameError != null || _emailError != null || _passwordError != null || _confirmError != null || _termsError != null) {
       return;
@@ -65,7 +68,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       router.go(RoutePaths.verifyEmail);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _formError = error.describe(context));
+      startCooldownFrom(error);
+      if (mounted) {
+        setState(() {
+          _formError = error.describe(context);
+          _emailExists = error.code == 'EMAIL_ALREADY_EXISTS';
+        });
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -134,10 +143,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
             Text(_formError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: AppSpacing.sm),
           ],
+          if (_emailExists) ...[
+            // The account may exist but be unverified (the backend can't
+            // re-register it), or the user may have forgotten they signed up.
+            Text(context.tr('register.emailExistsHint')),
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    AuthScope.of(context).service.resumeRegistration(_email.text);
+                    context.go(RoutePaths.verifyEmail);
+                  },
+                  child: Text(context.tr('register.verifyEmail')),
+                ),
+                TextButton(
+                  onPressed: () => context.go(RoutePaths.forgotPassword),
+                  child: Text(context.tr('login.forgotPassword')),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           AppButton(
-            label: _isSubmitting ? context.tr('register.submitting') : context.tr('register.submit'),
+            label: _isSubmitting
+                ? context.tr('register.submitting')
+                : cooldownLabel(context, context.tr('register.submit')),
             isLoading: _isSubmitting,
-            onPressed: _isSubmitting ? null : _submit,
+            onPressed: _isSubmitting || isCoolingDown ? null : _submit,
           ),
           const SizedBox(height: AppSpacing.lg),
           Row(

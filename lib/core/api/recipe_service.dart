@@ -197,10 +197,12 @@ class RecipeService {
     }
   }
 
-  /// Real backend call to `DELETE /api/v1/recipes/{id}`.
+  /// Real backend call to `DELETE /api/v1/recipes/{id}/permanent` — the only
+  /// delete a customer may call, and only on their own PERSONAL recipe (the
+  /// plain `DELETE /recipes/{id}` soft delete is staff-only).
   Future<void> deleteRecipe(String id) async {
     try {
-      await _dio.delete<void>('${ApiConstants.recipes}/$id');
+      await _dio.delete<void>('${ApiConstants.recipes}/$id/permanent');
       _bookmarkIdByRecipe.remove(id);
     } on DioException catch (e) {
       throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
@@ -253,6 +255,9 @@ class RecipeService {
   /// so this overrides the client's 15s receive timeout with 5 minutes.
   /// Each call costs points and creates a new PERSONAL recipe — there is no
   /// idempotency key, so callers must never fire it twice for one tap.
+  /// The response is `{ recipe, discrepancies }`; only `recipe` is used here.
+  /// The media must have been uploaded by the same user (403
+  /// `MEDIA_ACCESS_DENIED` otherwise).
   Future<Recipe> extractRecipeFromVideo(String mediaId) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
@@ -261,7 +266,8 @@ class RecipeService {
         options: Options(receiveTimeout: const Duration(minutes: 5)),
       );
       await _ensureCategoriesLoaded();
-      final model = RecipeSearchModel.fromJson(res.data!['data'] as Map<String, dynamic>);
+      final data = res.data!['data'] as Map<String, dynamic>;
+      final model = RecipeSearchModel.fromJson(data['recipe'] as Map<String, dynamic>);
       return model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? '');
     } on DioException catch (e) {
       final response = e.response;
@@ -588,40 +594,33 @@ class RecipeService {
     return id;
   }
 
-  /// Real backend call to `GET /api/v1/recipe-comments/recipe/{recipeId}`.
-  /// The backend returns a flat page mixing top-level comments and replies
-  /// (linked by `parentId`), so — same oversized-single-page approach as
-  /// [getRatingStats], since there's no way to request "just the top-level
-  /// ones plus their replies" — this fetches one page (`size:
-  /// _ratingsPageSize`) and builds the reply tree client-side. Top-level
-  /// comments are newest-first; replies within a comment are oldest-first
-  /// (natural reading order). [_getMyUserId] is independent of the comments
-  /// fetch, so both run concurrently.
+  /// Real backend calls: `GET /api/v1/recipe-comments/recipe/{recipeId}`
+  /// returns root comments only, so the replies of each comment whose
+  /// `replyCount > 0` are fetched via `GET /recipe-comments/reply/{parentId}`
+  /// (recursively, for replies to replies). Same oversized-single-page
+  /// approach as [getRatingStats] (`size: _ratingsPageSize`). A deleted
+  /// comment that still has replies comes back with `deleted = true` and a
+  /// placeholder `content`. Top-level comments are newest-first; replies
+  /// within a comment are oldest-first (natural reading order).
+  /// [_getMyUserId] is independent of the comments fetch, so both run
+  /// concurrently.
   Future<List<Comment>> getComments(String recipeId) async {
     try {
       final myUserIdFuture = _getMyUserId();
-      final res = await _dio.get<Map<String, dynamic>>(
-        '${ApiConstants.recipeComments}/recipe/$recipeId',
-        queryParameters: {'size': _ratingsPageSize, 'sort': 'createdAt,asc'},
-      );
-      final page = res.data!['data'] as Map<String, dynamic>;
-      final content = page['content'] as List? ?? const [];
-      if (content.isEmpty) return const [];
+      final roots = await _getCommentPage('${ApiConstants.recipeComments}/recipe/$recipeId');
+      if (roots.isEmpty) return const [];
       final myUserId = await myUserIdFuture;
-      final all = content
-          .map((e) => Comment.fromJson(e as Map<String, dynamic>, myUserId: myUserId))
-          .toList();
 
-      final byParent = <String?, List<Comment>>{};
-      for (final comment in all) {
-        byParent.putIfAbsent(comment.parentId, () => []).add(comment);
-      }
-      Comment attachReplies(Comment comment) {
-        final children = byParent[comment.id] ?? const [];
-        return comment.copyWith(replies: children.map(attachReplies).toList());
+      Future<Comment> withReplies(Map<String, dynamic> json) async {
+        final comment = Comment.fromJson(json, myUserId: myUserId);
+        if (comment.replyCount == 0) return comment;
+        final children = await _getCommentPage('${ApiConstants.recipeComments}/reply/${comment.id}');
+        final replies = await Future.wait(children.map(withReplies));
+        replies.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        return comment.copyWith(replies: replies);
       }
 
-      final topLevel = (byParent[null] ?? const []).map(attachReplies).toList();
+      final topLevel = await Future.wait(roots.map(withReplies));
       topLevel.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return topLevel;
     } on DioException catch (e) {
@@ -629,6 +628,16 @@ class RecipeService {
     } catch (e) {
       throw Exception('Không thể tải bình luận: $e');
     }
+  }
+
+  /// One oversized page of a comment list endpoint, as raw JSON rows.
+  Future<List<Map<String, dynamic>>> _getCommentPage(String path) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      path,
+      queryParameters: {'size': _ratingsPageSize, 'sort': 'createdAt,asc'},
+    );
+    final page = res.data!['data'] as Map<String, dynamic>;
+    return (page['content'] as List? ?? const []).cast<Map<String, dynamic>>();
   }
 
   /// Real backend call: `POST /api/v1/recipe-comments`. [parentId] creates a
@@ -644,22 +653,23 @@ class RecipeService {
     }
   }
 
-  /// Real backend call: `PUT /api/v1/recipe-comments/{id}`. The backend
-  /// requires `recipeId` and `content` on every update, and treats a missing
-  /// `parentId` as "detach from parent" — so [parentId] must be re-sent to
-  /// keep an edited reply nested under the same comment.
-  Future<void> updateComment(String commentId, String recipeId, String content, {String? parentId}) async {
+  /// Real backend call: `PUT /api/v1/recipe-comments/{id}` — the body is
+  /// just `{content}` (max 255 chars); only the author (or an ADMIN) may edit,
+  /// and a deleted comment can't be edited.
+  Future<void> updateComment(String commentId, String content) async {
     try {
       await _dio.put<void>(
         '${ApiConstants.recipeComments}/$commentId',
-        data: {'recipeId': recipeId, 'content': content, if (parentId != null) 'parentId': parentId},
+        data: {'content': content},
       );
     } on DioException catch (e) {
       throw Exception('Không thể cập nhật bình luận: ${_backendMessage(e)}');
     }
   }
 
-  /// Real backend call: `DELETE /api/v1/recipe-comments/{id}`.
+  /// Real backend call: `DELETE /api/v1/recipe-comments/{id}` — soft delete,
+  /// author (or ADMIN) only. A deleted comment that has replies stays in the
+  /// list as a placeholder.
   Future<void> deleteComment(String commentId) async {
     try {
       await _dio.delete<void>('${ApiConstants.recipeComments}/$commentId');

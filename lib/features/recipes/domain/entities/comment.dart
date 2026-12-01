@@ -59,8 +59,8 @@ class CommentAuthor {
 
 /// Mirrors the backend's `RecipeCommentResponse`, including the nested `user`
 /// summary (name/avatar) alongside the raw `userId`.
-/// [replies] is filled in by [RecipeService.getComments], which groups the
-/// flat `parentId`-linked rows the backend returns into a tree.
+/// [replies] is filled in by [RecipeService.getComments], which loads each
+/// comment's replies from `GET /recipe-comments/reply/{id}`.
 class Comment {
   const Comment({
     required this.id,
@@ -71,9 +71,14 @@ class Comment {
     this.parentId,
     this.updatedAt,
     this.isMine = false,
+    this.deleted = false,
+    this.replyCount = 0,
     this.author,
     this.replies = const [],
   });
+
+  /// Max `content` length the backend accepts (`@Size(max = 255)`).
+  static const maxLength = 255;
 
   final String id;
   final String recipeId;
@@ -83,6 +88,15 @@ class Comment {
   final String? parentId;
   final DateTime? updatedAt;
   final bool isMine;
+
+  /// Soft-deleted but still listed because it has replies; [content] is then
+  /// the backend's placeholder ("Bình luận đã bị xóa"). Can't be edited,
+  /// deleted again or replied to.
+  final bool deleted;
+
+  /// Number of direct replies (`RecipeCommentResponse.replyCount`) — the
+  /// replies themselves come from `GET /recipe-comments/reply/{id}`.
+  final int replyCount;
   final CommentAuthor? author;
   final List<Comment> replies;
 
@@ -100,6 +114,8 @@ class Comment {
       parentId: json['parentId'] as String?,
       updatedAt: updatedAtRaw != null ? DateTime.tryParse(updatedAtRaw) : null,
       isMine: myUserId.isNotEmpty && userId == myUserId,
+      deleted: json['deleted'] as bool? ?? false,
+      replyCount: (json['replyCount'] as num?)?.toInt() ?? 0,
       author: userJson != null ? CommentAuthor.fromJson(userJson) : null,
     );
   }
@@ -114,6 +130,8 @@ class Comment {
       parentId: parentId,
       updatedAt: updatedAt,
       isMine: isMine,
+      deleted: deleted,
+      replyCount: replyCount,
       author: author,
       replies: replies ?? this.replies,
     );

@@ -30,6 +30,7 @@ class ApiConstants {
     return value;
   }
 
+  static const authBase = '/api/v1/auth/';
   static const login = '/api/v1/auth/login';
   static const register = '/api/v1/auth/register';
   static const resendVerification = '/api/v1/auth/resend-verification';
@@ -101,6 +102,27 @@ class ApiConstants {
 
   static const shippingCities = '/api/v1/shipping/cities';
   static const shippingRates = '/api/v1/shipping/rates';
+
+  /// Real backend paths — see `BE`'s `CustomerVoucherController`.
+  /// `available` is documented as public but `SecurityConfig` ends in
+  /// `.anyRequest().authenticated()`, so it needs the bearer token in practice.
+  static const vouchersAvailable = '/api/v1/vouchers/available';
+  static const vouchersValidate = '/api/v1/vouchers/validate';
+
+  /// `POST /orders/preview-points` — `CustomerOrderController.previewPoints`.
+  static const ordersPreviewPoints = '/api/v1/orders/preview-points';
+
+  /// Optional `.env` keys `PAYOS_RETURN_URL` / `PAYOS_CANCEL_URL`: the same
+  /// two URLs the backend gives PayOS, so the in-app PayOS page can close
+  /// itself when PayOS redirects there. Both blank is fine — the page is then
+  /// closed by hand, and the order's status (not this URL) says if it was paid.
+  static List<String> get payosReturnUrls => [
+    for (final key in const ['PAYOS_RETURN_URL', 'PAYOS_CANCEL_URL'])
+      if ((dotenv.env[key] ?? '').trim().isNotEmpty) dotenv.env[key]!.trim(),
+  ];
+
+  /// `POST /payments/orders/{orderId}/payos-link` — `PaymentController`.
+  static String paymentsPayosLink(String orderId) => '/api/v1/payments/orders/$orderId/payos-link';
 
   /// Real backend path — see `BE`'s `NotificationController`.
   static const notifications = '/api/v1/notifications';

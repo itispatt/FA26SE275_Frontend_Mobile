@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/login_dto.dart';
 import '../widgets/auth_scaffold.dart';
+import '../widgets/rate_limit_cooldown.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 const _rememberedEmailKey = 'remembered_email';
@@ -21,7 +22,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _showPassword = false;
@@ -86,9 +87,19 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final user = await session.service.login(LoginDTO(email: _email.text, password: _password.text));
       await _saveRememberedEmail(_rememberMe ? _email.text.trim() : null);
-      session.signIn(user);
+      // signIn also decides whether profile completion is needed; the router
+      // redirects there from customer home if so.
+      await session.signIn(user);
       router.go(RoutePaths.customerHome);
     } on AuthException catch (error) {
+      if (error.code == 'EMAIL_NOT_VERIFIED') {
+        // Password was correct but the email was never verified (e.g. the
+        // user closed the app mid sign-up): continue verification instead.
+        session.service.resumeRegistration(_email.text);
+        router.go(RoutePaths.verifyEmail);
+        return;
+      }
+      startCooldownFrom(error);
       if (mounted) setState(() => _formError = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -150,9 +161,11 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: AppSpacing.sm),
           ],
           AppButton(
-            label: _isSubmitting ? context.tr('login.submitting') : context.tr('login.submit'),
+            label: _isSubmitting
+                ? context.tr('login.submitting')
+                : cooldownLabel(context, context.tr('login.submit')),
             isLoading: _isSubmitting,
-            onPressed: _isSubmitting ? null : _submit,
+            onPressed: _isSubmitting || isCoolingDown ? null : _submit,
           ),
           const SizedBox(height: AppSpacing.lg),
           Row(
