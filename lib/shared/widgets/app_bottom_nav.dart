@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../core/l10n/locale_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 
-/// One tab of [AppBottomNav]; [labelKey] is an i18n key (see `app_strings.dart`).
+/// One tab of [AppBottomNav].
 class AppNavTab {
-  const AppNavTab({required this.icon, required this.selectedIcon, required this.labelKey});
+  const AppNavTab({required this.icon, required this.selectedIcon, required this.label});
 
   final IconData icon;
   final IconData selectedIcon;
-  final String labelKey;
+  final String label;
 }
 
 /// Bottom navigation shared by every role shell — and reused as-is by any
@@ -92,7 +91,7 @@ class AppBottomNav extends StatelessWidget {
             Icon(selected ? tab.selectedIcon : tab.icon, color: color, size: 24),
             const SizedBox(height: 2),
             Text(
-              context.tr(tab.labelKey),
+              tab.label,
               style: TextStyle(fontSize: AppTypography.xs, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
             ),
           ],

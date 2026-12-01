@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import '../../../../core/api/auth_exception.dart';
-import '../../../../core/l10n/locale_controller.dart';
 
 /// Locks an auth form's submit button after a 429 for the `Retry-After`
 /// duration the backend sent, counting down once per second. A 429 without
@@ -34,10 +33,10 @@ mixin RateLimitCooldown<T extends StatefulWidget> on State<T> {
   }
 
   /// Submit-button label: [label] normally, "Try again in Ns" while locked.
-  String cooldownLabel(BuildContext context, String label) {
+  String cooldownLabel(String label) {
     if (!isCoolingDown) return label;
     final seconds = (cooldownRemaining.inMilliseconds / 1000).ceil();
-    return context.tr('errors.retryIn', params: {'time': '${seconds}s'});
+    return 'Thử lại sau ${seconds}s';
   }
 
   @override

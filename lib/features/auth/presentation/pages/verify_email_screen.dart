@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -55,12 +54,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             const SizedBox(height: AppSpacing.md),
             AuthHeader(
               centered: true,
-              title: context.tr('verify.successTitle'),
-              description: context.tr('verify.successDescription'),
+              title: 'Đã xác minh email!',
+              description: 'Email của bạn đã được xác minh thành công.',
             ),
             const SizedBox(height: AppSpacing.lg),
             AppButton(
-              label: context.tr('verify.continue'),
+              label: 'Tiếp tục',
               onPressed: () => context.go(RoutePaths.login),
             ),
           ],

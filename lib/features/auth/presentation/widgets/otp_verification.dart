@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
@@ -39,7 +38,7 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
   bool _isResending = false;
   bool _submitted = false;
   String? _errorMessage;
-  String? _infoKey;
+  String? _infoMessage;
 
   @override
   void initState() {
@@ -66,13 +65,13 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
 
   bool get _codeValid => _codePattern.hasMatch(_code.text.trim());
 
-  String? get _codeError => _submitted && !_codeValid ? 'validation.otpInvalid' : null;
+  String? get _codeError => _submitted && !_codeValid ? 'Vui lòng nhập đủ mã gồm 6 chữ số.' : null;
 
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
       _errorMessage = null;
-      _infoKey = null;
+      _infoMessage = null;
     });
     if (!_codeValid) return;
 
@@ -81,7 +80,7 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
       await widget.onVerify(_code.text.trim());
     } on AuthException catch (error) {
       startCooldownFrom(error);
-      if (mounted) setState(() => _errorMessage = error.describe(context));
+      if (mounted) setState(() => _errorMessage = error.message);
     } finally {
       if (mounted) setState(() => _isVerifying = false);
     }
@@ -91,14 +90,14 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
     setState(() {
       _isResending = true;
       _errorMessage = null;
-      _infoKey = null;
+      _infoMessage = null;
     });
     try {
       final pending = await widget.onResend();
       if (mounted) {
         setState(() {
           _pending = pending;
-          _infoKey = 'verify.resent';
+          _infoMessage = 'Đã gửi mã mới.';
         });
       }
     } on AuthException catch (error) {
@@ -109,7 +108,7 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
           if (error.isRateLimited && retryAfter != null) {
             _pending = _pending.withResendAvailableAt(DateTime.now().add(retryAfter));
           }
-          _errorMessage = error.describe(context);
+          _errorMessage = error.message;
         });
       }
     } finally {
@@ -126,10 +125,9 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          context.tr(
-            _pending.resumed ? 'verify.resumeDescription' : 'verify.description',
-            params: {'email': _pending.email},
-          ),
+          _pending.resumed
+              ? '${_pending.email} chưa được xác minh. Nhập mã đã gửi trước đó hoặc bấm "Gửi lại mã" để nhận mã mới.'
+              : 'Chúng tôi đã gửi mã gồm 6 chữ số tới ${_pending.email}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -138,23 +136,23 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
           keyboardType: TextInputType.number,
           maxLength: 6,
           decoration: InputDecoration(
-            labelText: context.tr('verify.codeLabel'),
-            errorText: _codeError != null ? context.tr(_codeError!) : null,
+            labelText: 'Mã xác minh',
+            errorText: _codeError,
           ),
         ),
         if (_errorMessage != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(_errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],
-        if (_infoKey != null) ...[
+        if (_infoMessage != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(context.tr(_infoKey!), style: Theme.of(context).textTheme.bodySmall),
+          Text(_infoMessage!, style: Theme.of(context).textTheme.bodySmall),
         ],
         const SizedBox(height: AppSpacing.md),
         AppButton(
           label: _isVerifying
-              ? context.tr('verify.submitting')
-              : cooldownLabel(context, context.tr('verify.submit')),
+              ? 'Đang xác minh…'
+              : cooldownLabel('Xác minh email'),
           isLoading: _isVerifying,
           onPressed: _isVerifying || isCoolingDown ? null : _submit,
         ),
@@ -163,13 +161,13 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
           onPressed: canResend ? _resend : null,
           child: Text(
             canResend
-                ? context.tr('verify.resend')
+                ? 'Gửi lại mã'
                 : _isResending
-                ? context.tr('verify.resending')
-                : context.tr('verify.resendIn', params: {'time': '${remaining.inSeconds}s'}),
+                ? 'Đang gửi…'
+                : 'Gửi lại mã sau ${remaining.inSeconds}s',
           ),
         ),
-        TextButton(onPressed: widget.onChangeEmail, child: Text(context.tr('verify.changeEmail'))),
+        TextButton(onPressed: widget.onChangeEmail, child: Text('Đổi email')),
       ],
     );
   }
