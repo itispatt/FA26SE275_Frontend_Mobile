@@ -10,6 +10,7 @@ import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
+import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 
 /// `GET /recipe-suggestions/ingredients` (manual pick, via [IngredientPicker])
 /// + `/images/recognize` (via [RoutePaths.customerAiCamera]) both feed the
@@ -197,7 +198,8 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                   children: [
                     RecipeCard(
                       recipe: result.recipe,
-                      onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: result.recipe),
+                      // Already the full `GET /recipes/{id}` payload — don't refetch.
+                      onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: FullRecipeDetail(result.recipe)),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     AppBadge(

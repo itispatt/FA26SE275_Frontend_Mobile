@@ -137,7 +137,7 @@ GoRouter buildAppRouter(AuthSession session) {
       // `'!keyReservation.contains(key)'`.
       GoRoute(
         path: RoutePaths.customerRecipeDetail,
-        builder: (context, state) => CustomerRecipeDetailScreen(recipe: state.extra as Recipe),
+        builder: (context, state) => CustomerRecipeDetailScreen.fromExtra(state.extra),
       ),
       GoRoute(
         path: RoutePaths.customerVideoExtraction,

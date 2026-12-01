@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
+import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
@@ -19,24 +20,42 @@ import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 
-final _leadingNumber = RegExp(r'^[\d.]+');
+/// Route `extra` for [RoutePaths.customerRecipeDetail] when the caller already
+/// holds the full `GET /recipes/{id}` payload (e.g. the AI suggestion screen,
+/// which fetches it to draw its cards) — the detail screen then skips its
+/// own fetch. Pass a plain [Recipe] (list summary) or a recipe id `String`
+/// otherwise.
+class FullRecipeDetail {
+  const FullRecipeDetail(this.recipe);
 
-/// Scales the leading numeric portion of a free-form quantity like "500g" or
-/// "4" by [factor], keeping the trailing unit text as-is.
-String _scaleQuantity(String quantity, double factor) {
-  final match = _leadingNumber.firstMatch(quantity);
-  if (match == null) return quantity;
-  final number = double.tryParse(match.group(0)!);
-  if (number == null) return quantity;
-  final scaled = number * factor;
-  final formatted = scaled == scaled.roundToDouble() ? scaled.toStringAsFixed(0) : scaled.toStringAsFixed(1);
-  return '$formatted${quantity.substring(match.end)}';
+  final Recipe recipe;
 }
 
 class CustomerRecipeDetailScreen extends StatefulWidget {
-  const CustomerRecipeDetailScreen({super.key, required this.recipe});
+  const CustomerRecipeDetailScreen({super.key, this.recipe, this.recipeId, this.hasFullDetail = false})
+    : assert(recipe != null || recipeId != null);
 
-  final Recipe recipe;
+  /// Opened from a route `extra`: a [Recipe], a [FullRecipeDetail] or a
+  /// recipe id `String` (e.g. from a notification, where only the id is known).
+  factory CustomerRecipeDetailScreen.fromExtra(Object? extra) {
+    return switch (extra) {
+      FullRecipeDetail(:final recipe) => CustomerRecipeDetailScreen(recipe: recipe, hasFullDetail: true),
+      Recipe recipe => CustomerRecipeDetailScreen(recipe: recipe),
+      String id => CustomerRecipeDetailScreen(recipeId: id),
+      _ => throw ArgumentError('Unsupported recipe detail extra: $extra'),
+    };
+  }
+
+  /// Summary (or full detail, see [hasFullDetail]) shown immediately; null
+  /// when only [recipeId] is known — the screen then shows a loader until
+  /// `GET /recipes/{id}` returns.
+  final Recipe? recipe;
+  final String? recipeId;
+
+  /// [recipe] already carries tools/ingredients/steps — skip `GET /recipes/{id}`.
+  final bool hasFullDetail;
+
+  String get id => recipe?.id ?? recipeId!;
 
   @override
   State<CustomerRecipeDetailScreen> createState() => _CustomerRecipeDetailScreenState();
@@ -50,16 +69,34 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   final _comment = TextEditingController();
   int _myRating = 0;
   Map<int, int> _ratingBreakdown = const {};
-  late int _servings;
   late Recipe _recipe;
   List<Comment> _comments = const [];
   bool _commentsLoading = true;
+  bool _detailLoading = true;
+
+  /// False only while opened by id and the first `GET /recipes/{id}` hasn't
+  /// returned yet — [_recipe] is unset until then.
+  bool _ready = false;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    _recipe = widget.recipe;
-    _servings = _recipe.servings < 1 ? 1 : _recipe.servings;
+    final initial = widget.recipe;
+    if (initial == null) {
+      _loadDetail();
+      return;
+    }
+    _recipe = initial;
+    _ready = true;
+    _detailLoading = !widget.hasFullDetail;
+    if (_detailLoading) _loadDetail();
+    _loadExtras();
+  }
+
+  /// Ratings, comments and bookmark state — all keyed on [_recipe], so only
+  /// started once it's set.
+  void _loadExtras() {
     _loadRating();
     _loadComments();
     _syncBookmark();
@@ -75,7 +112,66 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     if (_viewRecorded) return;
     if (!AuthScope.of(context).isAuthenticated) return;
     _viewRecorded = true;
-    _interactionService.recordView(_recipe.id, recommId: _recipe.recommId);
+    _interactionService.recordView(widget.id, recommId: widget.recipe?.recommId);
+  }
+
+  /// The recipe passed in via navigation usually comes from
+  /// `GET /recipes/search` / recommendations, whose `RecipeSummaryResponse`
+  /// has no tools/ingredients/steps — fetch the full `RecipeResponse` from
+  /// `GET /recipes/{id}`. Bookmark state and `recommId` are kept from the
+  /// current [_recipe] ([_syncBookmark] may already have corrected the
+  /// former; the latter only exists on recommendation results). When opened
+  /// by id this is the first load: it sets [_recipe] and then starts
+  /// [_loadExtras].
+  Future<void> _loadDetail() async {
+    try {
+      final detail = await _recipeService.getById(widget.id);
+      if (!mounted) return;
+      final firstLoad = !_ready;
+      setState(() {
+        _recipe = firstLoad ? detail : detail.copyWith(isBookmarked: _recipe.isBookmarked, recommId: _recipe.recommId);
+        _ready = true;
+        _detailLoading = false;
+      });
+      if (firstLoad) _loadExtras();
+    } catch (e) {
+      if (!mounted) return;
+      if (!_ready) {
+        setState(() => _loadError = '$e');
+        return;
+      }
+      setState(() => _detailLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// Full-screen loader / error for the open-by-id case, before [_recipe] exists.
+  Widget _buildNotReady() {
+    final error = _loadError;
+    return Scaffold(
+      appBar: AppBar(),
+      body: Center(
+        child: error == null
+            ? const CircularProgressIndicator()
+            : Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(error, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpacing.base),
+                    AppButton(
+                      label: 'Thử lại',
+                      onPressed: () {
+                        setState(() => _loadError = null);
+                        _loadDetail();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
   }
 
   /// The recipe passed in via navigation can have a stale `isBookmarked`
@@ -118,7 +214,10 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// breakdown and the signed-in customer's own score from `/recipe-ratings`.
   Future<void> _loadRating() async {
     try {
-      final results = await Future.wait([_recipeService.getRatingStats(_recipe.id), _recipeService.getMyRating(_recipe.id)]);
+      final results = await Future.wait([
+        _recipeService.getRatingStats(_recipe.id),
+        _recipeService.getMyRating(_recipe.id),
+      ]);
       if (!mounted) return;
       final stats = results[0] as RecipeRatingStats;
       final mine = results[1] as MyRecipeRating?;
@@ -237,6 +336,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!_ready) return _buildNotReady();
     final recipe = _recipe;
     final theme = Theme.of(context).textTheme;
 
@@ -267,45 +367,51 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
               tooltip: 'Lưu',
             ),
           ],
-          bottom: TabBar(
-            tabs: [
-              const Tab(text: 'Nguyên liệu'),
-              const Tab(text: 'Hướng dẫn'),
-              if (showReviews) const Tab(text: 'Đánh giá'),
-            ],
-          ),
         ),
         body: Column(
           children: [
-            if (recipe.videoUrl != null)
+            // Pinned media slot, shared by every tab: the guide video when
+            // there is one (cover image as its poster), otherwise the single
+            // cover image in the same 16:9 frame so the layout never shifts.
+            // Step photos stay with their step in the instructions tab.
+            if (recipe.videoUrl != null || recipe.thumbnailUrl != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.base, AppSpacing.base, 0),
-                child: RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl),
+                padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
+                child: recipe.videoUrl != null
+                    ? RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl)
+                    : _CoverImage(url: recipe.thumbnailUrl!),
               ),
+            TabBar(
+              tabs: [
+                const Tab(text: 'Nguyên liệu'),
+                const Tab(text: 'Hướng dẫn'),
+                if (showReviews) const Tab(text: 'Đánh giá'),
+              ],
+            ),
             Expanded(
               child: TabBarView(
                 children: [
                   _IngredientsTab(
                     recipe: recipe,
                     textTheme: theme,
-                    servings: _servings,
-                    onServingsChanged: (value) => setState(() => _servings = value),
                     onAddToCart: _addIngredientToCart,
+                    detailLoading: _detailLoading,
                   ),
-                  _InstructionsTab(recipe: recipe),
-                  if (showReviews) _ReviewsTab(
-                    recipe: recipe,
-                    ratingBreakdown: _ratingBreakdown,
-                    commentController: _comment,
-                    myRating: _myRating,
-                    onRatingChanged: (value) => setState(() => _myRating = value),
-                    onSubmit: _submitReview,
-                    comments: _comments,
-                    commentsLoading: _commentsLoading,
-                    onReply: _postReply,
-                    onEdit: _editComment,
-                    onDelete: _deleteComment,
-                  ),
+                  _InstructionsTab(recipe: recipe, detailLoading: _detailLoading),
+                  if (showReviews)
+                    _ReviewsTab(
+                      recipe: recipe,
+                      ratingBreakdown: _ratingBreakdown,
+                      commentController: _comment,
+                      myRating: _myRating,
+                      onRatingChanged: (value) => setState(() => _myRating = value),
+                      onSubmit: _submitReview,
+                      comments: _comments,
+                      commentsLoading: _commentsLoading,
+                      onReply: _postReply,
+                      onEdit: _editComment,
+                      onDelete: _deleteComment,
+                    ),
                 ],
               ),
             ),
@@ -320,142 +426,314 @@ class _IngredientsTab extends StatelessWidget {
   const _IngredientsTab({
     required this.recipe,
     required this.textTheme,
-    required this.servings,
-    required this.onServingsChanged,
     required this.onAddToCart,
+    required this.detailLoading,
   });
 
   final Recipe recipe;
   final TextTheme textTheme;
-  final int servings;
-  final ValueChanged<int> onServingsChanged;
   final ValueChanged<String> onAddToCart;
+  final bool detailLoading;
 
   @override
   Widget build(BuildContext context) {
     final theme = textTheme;
-    final factor = recipe.servings < 1 ? 1.0 : servings / recipe.servings;
     final hasUncataloged = recipe.ingredients.any((i) => !i.inCatalog) || recipe.uncatalogedTools.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        if (recipe.videoUrl == null && recipe.imageUrls.isNotEmpty) ...[
-          SizedBox(
-            height: 180,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              child: PageView.builder(
-                itemCount: recipe.imageUrls.length,
-                itemBuilder: (context, index) => Image.network(
-                  recipe.imageUrls[index],
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: AppColors.muted,
-                    child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
         // The AppBar truncates long titles to one line — show it in full here.
         Text(recipe.title, style: theme.titleLarge),
-        const SizedBox(height: AppSpacing.xs),
-        Text(recipe.description, style: theme.bodyMedium),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          children: [
-            AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
-            AppBadge(label: 'Chuẩn bị ${recipe.prepTimeMinutes} phút', variant: AppBadgeVariant.secondary, icon: Icons.schedule),
-            AppBadge(
-              label: 'Nướng ${recipe.bakeTimeMinutes} phút',
-              variant: AppBadgeVariant.secondary,
-              icon: Icons.local_fire_department_outlined,
-            ),
-            AppBadge(label: '${recipe.servings} phần ăn', variant: AppBadgeVariant.secondary, icon: Icons.people_outline),
-          ],
+        if (recipe.description.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
+        ],
+        const SizedBox(height: AppSpacing.base),
+        _RecipeStats(recipe: recipe),
+        const SizedBox(height: AppSpacing.md),
+        if (recipe.isPersonal) _PersonalRecipeNotice(hasUncataloged: hasUncataloged) else _AuthorCard(recipe: recipe),
+        const SizedBox(height: AppSpacing.lg),
+        _SectionHeader(
+          title: 'Nguyên liệu',
+          count: detailLoading ? null : recipe.ingredients.length,
+          subtitle: 'Cho ${recipe.servings} phần ăn',
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (recipe.isPersonal)
-          _PersonalRecipeNotice(hasUncataloged: hasUncataloged)
-        else
-        InkWell(
-          onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe),
-          child: Row(
-            children: [
-              UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 16),
-              const SizedBox(width: AppSpacing.sm),
-              Text('Bởi ${recipe.bakerStaffName}', style: theme.bodyMedium),
-              const Spacer(),
-              RatingBar(value: recipe.rating.average),
-              const SizedBox(width: 4),
-              Text('(${recipe.rating.count})', style: theme.bodySmall),
-            ],
-          ),
-        ),
-        const Divider(height: AppSpacing.lg),
-        Text('Nguyên liệu', style: theme.titleLarge),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Text('Số phần ăn', style: theme.titleMedium),
-            const Spacer(),
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: servings > 1 ? () => onServingsChanged(servings - 1) : null,
-            ),
-            Text('$servings', style: theme.titleMedium),
-            IconButton(icon: const Icon(Icons.add_circle_outline), onPressed: () => onServingsChanged(servings + 1)),
-          ],
-        ),
-        const Divider(),
-        for (final ingredient in recipe.ingredients)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Row(
-              children: [
-                const Icon(Icons.circle, size: 6, color: AppColors.mutedForeground),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.xs),
+          child: detailLoading
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : recipe.ingredients.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.base),
                   child: Text(
-                    '${ingredient.name} — ${_scaleQuantity(ingredient.quantity, factor)}',
-                    style: theme.bodyMedium,
+                    'Chưa có nguyên liệu.',
+                    style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
                   ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < recipe.ingredients.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _IngredientRow(
+                        ingredient: recipe.ingredients[i],
+                        showUncataloged: recipe.isPersonal && !recipe.ingredients[i].inCatalog,
+                        onAddToCart: onAddToCart,
+                      ),
+                    ],
+                  ],
                 ),
-                if (recipe.isPersonal && !ingredient.inCatalog)
-                  const AppBadge(label: 'AI tạo · chưa duyệt', variant: AppBadgeVariant.outline),
-                if (ingredient.productId != null)
-                  TextButton.icon(
-                    onPressed: () => onAddToCart(ingredient.productId!),
-                    icon: const Icon(Icons.add_shopping_cart_outlined, size: 16),
-                    label: const Text('Thêm'),
-                  ),
-              ],
-            ),
-          ),
-        if (recipe.tools.isNotEmpty) ...[
-          const Divider(height: AppSpacing.lg),
-          Text('Dụng cụ', style: theme.titleMedium),
+        ),
+        if (!detailLoading && recipe.tools.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _SectionHeader(title: 'Dụng cụ', count: recipe.tools.length),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
             children: [
               for (final tool in recipe.tools)
-                recipe.isPersonal && recipe.uncatalogedTools.contains(tool)
-                    ? Chip(
-                        avatar: const Icon(Icons.help_outline, size: 16, color: AppColors.mutedForeground),
-                        label: Text('$tool · chưa duyệt'),
-                      )
-                    : Chip(label: Text(tool)),
+                _ToolChip(label: tool, uncataloged: recipe.isPersonal && recipe.uncatalogedTools.contains(tool)),
             ],
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Single cover image in the pinned media slot when the recipe has no video —
+/// same 16:9 rounded frame as [RecipeVideoPlayer] so the layout is identical.
+class _CoverImage extends StatelessWidget {
+  const _CoverImage({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: AppColors.muted,
+            child: const Icon(Icons.broken_image_outlined, size: 32, color: AppColors.mutedForeground),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Four-column summary: difficulty, prep, bake and servings — value large,
+/// label small, so the key numbers read at a glance.
+class _RecipeStats extends StatelessWidget {
+  const _RecipeStats({required this.recipe});
+
+  final Recipe recipe;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (Icons.signal_cellular_alt, recipe.difficulty.label, 'Độ khó'),
+      (Icons.schedule, '${recipe.prepTimeMinutes} phút', 'Chuẩn bị'),
+      (Icons.local_fire_department_outlined, '${recipe.bakeTimeMinutes} phút', 'Nướng'),
+      (Icons.people_outline, '${recipe.servings}', 'Phần ăn'),
+    ];
+    final theme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const VerticalDivider(width: 1, indent: AppSpacing.xs, endIndent: AppSpacing.xs),
+              Expanded(
+                child: Column(
+                  children: [
+                    Icon(items[i].$1, size: 20, color: AppColors.primary),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      items[i].$2,
+                      style: theme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(items[i].$3, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tappable author card leading to the baker's profile — the chevron makes
+/// it obvious it navigates somewhere.
+class _AuthorCard extends StatelessWidget {
+  const _AuthorCard({required this.recipe});
+
+  final Recipe recipe;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      onTap: () => context.push(RoutePaths.customerBakerStaffProfile, extra: recipe),
+      child: Row(
+        children: [
+          UserAvatar(avatarUrl: recipe.bakerStaffAvatarUrl, radius: 20),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Công thức của', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                Text(
+                  recipe.bakerStaffName,
+                  style: theme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    RatingBar(value: recipe.rating.average),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${recipe.rating.average.toStringAsFixed(1)} (${recipe.rating.count})',
+                      style: theme.bodySmall,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+        ],
+      ),
+    );
+  }
+}
+
+/// Section title with an optional item count and a muted subtitle line.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.count, this.subtitle});
+
+  final String title;
+  final int? count;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(title, style: theme.titleLarge),
+            if (count != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Text('($count)', style: theme.titleMedium?.copyWith(color: AppColors.mutedForeground)),
+            ],
+          ],
+        ),
+        if (subtitle != null) Text(subtitle!, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+      ],
+    );
+  }
+}
+
+/// Name on the left (with the "AI tạo" marker under it), quantity
+/// right-aligned and bold so amounts line up for quick scanning.
+class _IngredientRow extends StatelessWidget {
+  const _IngredientRow({required this.ingredient, required this.showUncataloged, required this.onAddToCart});
+
+  final RecipeIngredient ingredient;
+  final bool showUncataloged;
+  final ValueChanged<String> onAddToCart;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final productId = ingredient.productId;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(ingredient.name, style: theme.bodyMedium),
+                if (showUncataloged) ...[
+                  const SizedBox(height: 2),
+                  const AppBadge(label: 'AI tạo · chưa duyệt', variant: AppBadgeVariant.outline),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(ingredient.quantity, style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+          if (productId != null)
+            IconButton(
+              onPressed: () => onAddToCart(productId),
+              icon: const Icon(Icons.add_shopping_cart_outlined, size: 20, color: AppColors.primary),
+              tooltip: 'Thêm vào giỏ',
+              visualDensity: VisualDensity.compact,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Outlined chip in the primary tone; an AI-created, not-yet-approved tool
+/// gets a "?" icon and a "chưa duyệt" suffix instead.
+class _ToolChip extends StatelessWidget {
+  const _ToolChip({required this.label, required this.uncataloged});
+
+  final String label;
+  final bool uncataloged;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = uncataloged ? AppColors.mutedForeground : AppColors.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.full),
+        border: Border.all(color: uncataloged ? AppColors.border : AppColors.primaryContainer),
+        color: uncataloged ? null : AppColors.surfaceContainerLow,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(uncataloged ? Icons.help_outline : Icons.handyman_outlined, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
+            uncataloged ? '$label · chưa duyệt' : label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -474,7 +752,11 @@ class _PersonalRecipeNotice extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const AppBadge(label: 'Công thức cá nhân · chỉ mình bạn thấy', variant: AppBadgeVariant.primary, icon: Icons.lock_outline),
+        const AppBadge(
+          label: 'Công thức cá nhân · chỉ mình bạn thấy',
+          variant: AppBadgeVariant.primary,
+          icon: Icons.lock_outline,
+        ),
         if (hasUncataloged) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -488,22 +770,35 @@ class _PersonalRecipeNotice extends StatelessWidget {
 }
 
 class _InstructionsTab extends StatelessWidget {
-  const _InstructionsTab({required this.recipe});
+  const _InstructionsTab({required this.recipe, required this.detailLoading});
 
   final Recipe recipe;
+  final bool detailLoading;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final steps = [...recipe.steps]..sort((a, b) => a.stepNumber.compareTo(b.stepNumber));
+    final totalMinutes = steps.fold<int>(0, (sum, s) => sum + s.durationMinutes);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        Text('Hướng dẫn thực hiện', style: theme.titleLarge),
-        const SizedBox(height: AppSpacing.sm),
-        for (final step in steps)
-          Padding(padding: const EdgeInsets.only(bottom: AppSpacing.sm), child: StepCard(step: step)),
+        _SectionHeader(
+          title: 'Hướng dẫn',
+          count: detailLoading ? null : steps.length,
+          subtitle: detailLoading || totalMinutes == 0 ? null : 'Tổng khoảng $totalMinutes phút thực hiện',
+        ),
+        const SizedBox(height: AppSpacing.base),
+        if (detailLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (steps.isEmpty)
+          Text('Chưa có hướng dẫn.', style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground))
+        else
+          for (var i = 0; i < steps.length; i++) StepCard(step: steps[i], isLast: i == steps.length - 1),
       ],
     );
   }
@@ -556,67 +851,48 @@ class _ReviewsTabState extends State<_ReviewsTab> {
     super.dispose();
   }
 
-  int _countAll(List<Comment> comments) =>
-      comments.fold(0, (sum, c) => sum + 1 + _countAll(c.replies));
+  int _countAll(List<Comment> comments) => comments.fold(0, (sum, c) => sum + 1 + _countAll(c.replies));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final recipe = widget.recipe;
-    final ratingCount = recipe.rating.count;
     final totalComments = _countAll(widget.comments);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Column(
-              children: [
-                Text(recipe.rating.average.toStringAsFixed(1), style: theme.headlineMedium),
-                RatingBar(value: recipe.rating.average, size: 16),
-                Text('$ratingCount đánh giá', style: theme.bodySmall),
-              ],
-            ),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(
-              child: Column(
-                children: [
-                  for (var star = 5; star >= 1; star--)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Text('$star', style: theme.bodySmall),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: LinearProgressIndicator(
-                              value: ratingCount == 0 ? 0 : (widget.ratingBreakdown[star] ?? 0) / ratingCount,
-                              color: AppColors.secondary,
-                              backgroundColor: AppColors.muted,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text('${widget.ratingBreakdown[star] ?? 0}', style: theme.bodySmall),
-                        ],
-                      ),
-                    ),
-                ],
+        _RatingSummary(rating: recipe.rating, breakdown: widget.ratingBreakdown),
+        const SizedBox(height: AppSpacing.md),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Đánh giá của bạn', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(
+                widget.myRating > 0 ? 'Bạn đã chấm ${widget.myRating} sao · chạm để đổi' : 'Chạm vào sao để chấm điểm',
+                style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.sm),
+              Center(
+                child: RatingBar(value: widget.myRating.toDouble(), size: 36, onChanged: widget.onRatingChanged),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppInput(
+                controller: widget.commentController,
+                label: 'Chia sẻ cảm nhận (không bắt buộc)',
+                maxLines: 3,
+                maxLength: Comment.maxLength,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(label: 'Gửi đánh giá', onPressed: widget.onSubmit),
+            ],
+          ),
         ),
-        const Divider(height: AppSpacing.lg),
-        Text('Viết đánh giá', style: theme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        RatingBar(value: widget.myRating.toDouble(), size: 28, onChanged: widget.onRatingChanged),
-        const SizedBox(height: AppSpacing.sm),
-        AppInput(controller: widget.commentController, label: 'Thêm bình luận', maxLines: 3, maxLength: Comment.maxLength),
-        const SizedBox(height: AppSpacing.sm),
-        AppButton(label: 'Đăng đánh giá', onPressed: widget.onSubmit),
         const SizedBox(height: AppSpacing.lg),
-        Text('Bình luận ($totalComments)', style: theme.titleMedium),
+        _SectionHeader(title: 'Bình luận', count: widget.commentsLoading ? null : totalComments),
+        const SizedBox(height: AppSpacing.sm),
         if (widget.commentsLoading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -624,8 +900,17 @@ class _ReviewsTabState extends State<_ReviewsTab> {
           )
         else if (widget.comments.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Text('Chưa có bình luận nào.', style: theme.bodySmall),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Column(
+              children: [
+                const Icon(Icons.chat_bubble_outline, size: 32, color: AppColors.mutedForeground),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Chưa có bình luận nào. Hãy là người đầu tiên!',
+                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                ),
+              ],
+            ),
           )
         else
           for (final comment in widget.comments)
@@ -728,41 +1013,57 @@ class _CommentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final isEditing = editingId == comment.id;
-    return Padding(
-      padding: EdgeInsets.only(left: depth * AppSpacing.xl.toDouble(), top: AppSpacing.sm),
-      child: Column(
+    final isReply = depth > 0;
+    final edited = comment.updatedAt != null && comment.updatedAt!.difference(comment.createdAt).inSeconds > 5;
+
+    final body = Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              UserAvatar(avatarUrl: comment.author?.avatarUrl, radius: 14),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                comment.isMine ? 'Bạn' : (comment.author?.fullName ?? 'Người dùng'),
-                style: theme.labelLarge,
-              ),
-              const Spacer(),
-              // A deleted comment (kept only because it has replies) can't be edited or deleted again.
-              if (comment.isMine && !comment.deleted)
-                PopupMenuButton<String>(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.more_horiz, size: 18),
-                  onSelected: (value) {
-                    if (value == 'edit') onEditTap(comment);
-                    if (value == 'delete') onDelete(comment);
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Sửa')),
-                    PopupMenuItem(value: 'delete', child: Text('Xóa')),
-                  ],
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 36),
+          UserAvatar(avatarUrl: comment.author?.avatarUrl, radius: isReply ? 14 : 18),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        comment.isMine ? 'Bạn' : (comment.author?.fullName ?? 'Người dùng'),
+                        style: theme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      '· ${_timeAgo(comment.createdAt)}${edited ? ' · đã sửa' : ''}',
+                      style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                    ),
+                    const Spacer(),
+                    // A deleted comment (kept only because it has replies) can't be edited or deleted again.
+                    if (comment.isMine && !comment.deleted)
+                      SizedBox(
+                        height: 24,
+                        width: 32,
+                        child: PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_horiz, size: 18, color: AppColors.mutedForeground),
+                          onSelected: (value) {
+                            if (value == 'edit') onEditTap(comment);
+                            if (value == 'delete') onDelete(comment);
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(value: 'edit', child: Text('Sửa')),
+                            PopupMenuItem(value: 'delete', child: Text('Xóa')),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
                 if (isEditing) ...[
                   TextField(
                     controller: edit,
@@ -770,65 +1071,194 @@ class _CommentTile extends StatelessWidget {
                     maxLines: 3,
                     maxLength: Comment.maxLength,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: AppButton(
-                      label: 'Lưu',
-                      size: AppButtonSize.sm,
-                      onPressed: () => onSaveEdit(comment),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(onPressed: () => onEditTap(comment), child: const Text('Hủy')),
+                      const SizedBox(width: AppSpacing.xs),
+                      AppButton(label: 'Lưu', size: AppButtonSize.sm, onPressed: () => onSaveEdit(comment)),
+                    ],
                   ),
                 ] else
-                  Text(
-                    comment.content,
-                    style: comment.deleted
-                        ? theme.bodySmall?.copyWith(fontStyle: FontStyle.italic, color: AppColors.mutedForeground)
-                        : theme.bodySmall,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: comment.deleted ? null : AppColors.surfaceContainerLow,
+                      border: comment.deleted ? Border.all(color: AppColors.border) : null,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(AppRadius.lg),
+                        bottomLeft: Radius.circular(AppRadius.lg),
+                        bottomRight: Radius.circular(AppRadius.lg),
+                      ),
+                    ),
+                    child: Text(
+                      comment.content,
+                      style: comment.deleted
+                          ? theme.bodySmall?.copyWith(fontStyle: FontStyle.italic, color: AppColors.mutedForeground)
+                          : theme.bodyMedium,
+                    ),
                   ),
                 // The backend refuses replies to a deleted comment.
-                if (!comment.deleted)
-                  TextButton(
+                if (!comment.deleted && !isEditing)
+                  TextButton.icon(
                     onPressed: () => onReplyTap(comment.id),
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
-                    child: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppColors.mutedForeground,
+                    ),
+                    icon: const Icon(Icons.reply, size: 16),
+                    label: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
                   ),
                 if (replyingToId == comment.id && !comment.deleted) ...[
                   TextField(
                     controller: reply,
-                    decoration: const InputDecoration(hintText: 'Viết phản hồi...'),
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText:
+                          'Phản hồi ${comment.isMine ? 'chính bạn' : (comment.author?.fullName ?? 'người dùng')}...',
+                    ),
                     maxLines: 2,
                     maxLength: Comment.maxLength,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: AppButton(
-                      label: 'Gửi',
-                      size: AppButtonSize.sm,
-                      onPressed: () => onPostReply(comment.id),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(onPressed: () => onReplyTap(comment.id), child: const Text('Hủy')),
+                      const SizedBox(width: AppSpacing.xs),
+                      AppButton(label: 'Gửi', size: AppButtonSize.sm, onPressed: () => onPostReply(comment.id)),
+                    ],
                   ),
                 ],
               ],
             ),
           ),
-          for (final child in comment.replies)
-            _CommentTile(
-              comment: child,
-              depth: depth + 1,
-              onReplyTap: onReplyTap,
-              replyingToId: replyingToId,
-              reply: reply,
-              onPostReply: onPostReply,
-              editingId: editingId,
-              edit: edit,
-              onEditTap: onEditTap,
-              onSaveEdit: onSaveEdit,
-              onDelete: onDelete,
+        ],
+      ),
+    );
+
+    final replies = [
+      for (final child in comment.replies)
+        _CommentTile(
+          comment: child,
+          depth: depth + 1,
+          onReplyTap: onReplyTap,
+          replyingToId: replyingToId,
+          reply: reply,
+          onPostReply: onPostReply,
+          editingId: editingId,
+          edit: edit,
+          onEditTap: onEditTap,
+          onSaveEdit: onSaveEdit,
+          onDelete: onDelete,
+        ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        body,
+        if (replies.isNotEmpty)
+          // Thread line under the parent's avatar; nesting deeper than one
+          // level isn't indented further so long threads keep their width.
+          Container(
+            margin: EdgeInsets.only(left: depth == 0 ? 17 : 0),
+            padding: EdgeInsets.only(left: depth == 0 ? AppSpacing.md : 0),
+            decoration: depth == 0
+                ? const BoxDecoration(
+                    border: Border(left: BorderSide(color: AppColors.border, width: 2)),
+                  )
+                : null,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: replies),
+          ),
+      ],
+    );
+  }
+}
+
+/// Big average + stars on the left, per-score bars on the right.
+class _RatingSummary extends StatelessWidget {
+  const _RatingSummary({required this.rating, required this.breakdown});
+
+  final Rating rating;
+  final Map<int, int> breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.base),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Row(
+        children: [
+          Column(
+            children: [
+              Text(
+                rating.average.toStringAsFixed(1),
+                style: theme.displaySmall?.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary),
+              ),
+              RatingBar(value: rating.average, size: 16),
+              const SizedBox(height: AppSpacing.xs),
+              Text('${rating.count} đánh giá', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+            ],
+          ),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              children: [
+                for (var star = 5; star >= 1; star--)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 10, child: Text('$star', style: theme.bodySmall)),
+                        const Icon(Icons.star_rounded, size: 14, color: AppColors.secondary),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.full),
+                            child: LinearProgressIndicator(
+                              minHeight: 8,
+                              value: rating.count == 0 ? 0 : (breakdown[star] ?? 0) / rating.count,
+                              color: AppColors.secondary,
+                              backgroundColor: AppColors.surfaceContainerHigh,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        SizedBox(
+                          width: 24,
+                          child: Text(
+                            '${breakdown[star] ?? 0}',
+                            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// Short Vietnamese relative time for comment headers.
+String _timeAgo(DateTime time) {
+  final diff = DateTime.now().difference(time.toLocal());
+  if (diff.inMinutes < 1) return 'vừa xong';
+  if (diff.inHours < 1) return '${diff.inMinutes} phút trước';
+  if (diff.inDays < 1) return '${diff.inHours} giờ trước';
+  if (diff.inDays < 7) return '${diff.inDays} ngày trước';
+  final local = time.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(local.day)}/${two(local.month)}/${local.year}';
 }

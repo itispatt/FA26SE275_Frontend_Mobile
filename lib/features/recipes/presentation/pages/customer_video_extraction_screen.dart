@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 
 /// What the customer picked in the "Tạo từ video" sheet (already validated
 /// against [VideoUploadLimits] and confirmed against the points price).
@@ -146,7 +147,9 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           ),
         ),
       );
-      context.pushReplacement(RoutePaths.customerRecipeDetail, extra: recipe);
+      // The extraction response already carries the full `RecipeResponse`
+      // (tools/ingredients/steps) — don't refetch it on the detail screen.
+      context.pushReplacement(RoutePaths.customerRecipeDetail, extra: FullRecipeDetail(recipe));
     } on VideoExtractionException catch (e) {
       _ticker?.cancel();
       if (mounted) _fail(e, refreshBalance: true);
