@@ -113,7 +113,9 @@ class RecipeSearchModel {
   /// `ingredientId`) — only used as a display key on mobile. The unit is
   /// `unitName` (null when the row has no unit).
   static RecipeIngredient _ingredientFromJson(Map<String, dynamic> json) {
-    final quantity = json['quantity'];
+    final raw = json['quantity'];
+    // 250.0 -> "250", 0.5 -> "0.5" (only keep decimals when really fractional).
+    final quantity = raw is num && raw == raw.truncate() ? raw.truncate().toString() : raw.toString();
     final unit = json['unitName'] as String? ?? '';
     return RecipeIngredient(
       id: json['id'] as String,

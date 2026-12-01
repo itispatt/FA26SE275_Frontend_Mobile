@@ -69,7 +69,9 @@ class RecipeStepItem {
   final num quantity;
   final String unit;
 
-  String get label => unit.isEmpty ? '$name ($quantity)' : '$name ($quantity $unit)';
+  String get _qty => quantity == quantity.truncate() ? '${quantity.truncate()}' : '$quantity';
+
+  String get label => unit.isEmpty ? '$name ($_qty)' : '$name ($_qty $unit)';
 }
 
 class RecipeStep {
