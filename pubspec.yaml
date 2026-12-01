@@ -46,6 +46,8 @@ dependencies:
   chewie: ^1.17.2
   image_picker: ^1.1.2
   google_fonts: ^6.2.1
+  webview_flutter: ^4.14.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

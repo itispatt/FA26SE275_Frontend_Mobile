@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
+import '../../features/orders/domain/entities/expected_points.dart';
 import '../../features/orders/domain/entities/order.dart';
 import '../../features/orders/data/models/create_order_dto.dart';
 import '../../features/orders/data/models/order_model.dart';
@@ -10,9 +11,26 @@ import '../../features/orders/data/models/order_model.dart';
 /// `API_REFERENCE.md` section 25). `StaffOrderController` (`/staff/orders`)
 /// is out of scope — this app has no staff role.
 class OrderService {
-  OrderService() : _dio = DioClient.instance.dio;
+  OrderService({Dio? dio}) : _dio = dio ?? DioClient.instance.dio;
 
   final Dio _dio;
+
+  /// `POST /orders/preview-points` — expected loyalty points for [items] with
+  /// an optional [voucherCode]. The backend accepts a null/blank voucher
+  /// (ignored) but rejects a wrong one with the same `VOUCHER_*` codes as
+  /// `/vouchers/validate`, so a blank code is left out of the body entirely.
+  Future<ExpectedPoints> previewPoints({required List<CreateOrderItemDTO> items, String? voucherCode}) async {
+    final code = voucherCode?.trim();
+    final res = await _dio.post<Map<String, dynamic>>(
+      ApiConstants.ordersPreviewPoints,
+      data: {'items': items.map((e) => e.toJson()).toList(), if (code != null && code.isNotEmpty) 'voucherCode': code},
+    );
+    final data = res.data!['data'] as Map<String, dynamic>;
+    return ExpectedPoints(
+      expectedPoints: (data['expectedPoints'] as num?)?.toInt() ?? 0,
+      pointBase: (data['pointBase'] as num?)?.toDouble() ?? 0,
+    );
+  }
 
   /// `GET /orders/me` only returns `OrderSummaryResponse` rows (no items/
   /// address) — fetch a single order with [getById] for the detail screen.

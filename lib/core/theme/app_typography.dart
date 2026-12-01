@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Type scale mirrored from Tailwind CSS v4's default `text-*` sizes.
-/// `--font-sans` (Inter) is mirrored 1:1 from the web app's `globals.css` —
-/// used for all UI text, prices, quantities, product copy. `--font-display`
+/// `--font-sans` on mobile is Be Vietnam Pro (web uses Inter) — chosen for
+/// crisper strokes and Vietnamese diacritics; used for all UI text, prices,
+/// quantities, product copy. `--font-display`
 /// is an **intentional mobile divergence**: web uses Calistoga, mobile uses
 /// Poppins SemiBold (product decision — mobile wants its own heading
 /// identity rather than mirroring web's editorial serif). Use [sans] for
@@ -27,12 +28,12 @@ class AppTypography {
   static const FontWeight semibold = FontWeight.w600;
   static const FontWeight bold = FontWeight.w700;
 
-  /// `--font-sans` — Inter, all UI text/forms/body copy.
+  /// `--font-sans` — Be Vietnam Pro, all UI text/forms/body copy.
   static TextStyle sans({
     required double fontSize,
     required FontWeight fontWeight,
     required Color color,
-  }) => GoogleFonts.inter(fontSize: fontSize, fontWeight: fontWeight, color: color);
+  }) => GoogleFonts.beVietnamPro(fontSize: fontSize, fontWeight: fontWeight, color: color);
 
   /// `--font-display` on mobile — Poppins, marketing/onboarding headings
   /// only (guest landing, auth welcome copy). Never inside list/detail/form

@@ -52,6 +52,8 @@ class Order {
     this.shippingService,
     this.deliveredAt,
     this.receivedConfirmedAt,
+    this.voucherCode,
+    this.voucherDiscountAmount = 0,
   });
 
   final String id;
@@ -73,8 +75,28 @@ class Order {
   final DateTime? deliveredAt;
   final DateTime? receivedConfirmedAt;
 
-  /// Shown once the carrier has handed the order over (`SHIPPING`/
-  /// `DELIVERED`) and the customer hasn't already confirmed receipt.
-  bool get canConfirmReceived =>
-      (status == OrderStatus.shipping || status == OrderStatus.delivered) && receivedConfirmedAt == null;
+  /// Voucher applied when the order was created, or null. The amount actually
+  /// taken off is [voucherDiscountAmount] — the authoritative figure, unlike
+  /// the estimate `/vouchers/validate` returned at checkout.
+  final String? voucherCode;
+  final double voucherDiscountAmount;
+
+  bool get hasVoucher => voucherCode != null && voucherCode!.isNotEmpty;
+
+  /// A PAYOS order still waiting for the customer to pay — the only state in
+  /// which `POST /payments/orders/{id}/payos-link` is accepted, so it is when
+  /// "pay again" makes sense.
+  bool get canPayAgain => paymentMethod == OrderPaymentMethod.payos && status == OrderStatus.awaitingPayment;
+
+  /// A PAYOS order that has been paid. The status only leaves
+  /// `AWAITING_PAYMENT` through the PayOS webhook, so any later status other
+  /// than `CANCELLED` means money was taken — and cancelling it needs a refund
+  /// (the backend only logs "needs refund" today).
+  bool get isPaidOnline =>
+      paymentMethod == OrderPaymentMethod.payos && status != OrderStatus.awaitingPayment && status != OrderStatus.cancelled;
+
+  /// Shown once the order is `DELIVERED` and the customer hasn't already
+  /// confirmed receipt. The backend rejects any earlier status with
+  /// `ORDER_NOT_DELIVERED`, so `SHIPPING` must not offer the button.
+  bool get canConfirmReceived => status == OrderStatus.delivered && receivedConfirmedAt == null;
 }

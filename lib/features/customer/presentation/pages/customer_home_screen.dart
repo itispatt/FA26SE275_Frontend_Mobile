@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -267,7 +268,7 @@ class _ProductBanner extends StatelessWidget {
                 Text(product.name, style: theme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(
-                  '${product.price.toStringAsFixed(0)}₫',
+                  formatVnd(product.defaultUnit?.price ?? product.price),
                   style: theme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
                 ),
               ],
@@ -276,10 +277,13 @@ class _ProductBanner extends StatelessWidget {
           AppButton(
             label: 'Thêm',
             size: AppButtonSize.sm,
-            onPressed: () {
-              CartScope.of(context).addProduct(product);
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
-            },
+            // Disabled when nothing can be bought (sold out / discontinued).
+            onPressed: !product.isPurchasable
+                ? null
+                : () {
+                    CartScope.of(context).addProduct(product);
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
+                  },
           ),
         ],
       ),

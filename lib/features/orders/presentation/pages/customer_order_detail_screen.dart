@@ -1,25 +1,45 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
+import '../../../../core/api/payment_service.dart';
+import '../../../payments/presentation/pages/payos_checkout_screen.dart';
+import '../../data/order_payment_poller.dart';
 import '../../domain/entities/order.dart';
+import '../order_texts.dart';
 
 /// `GET /orders/me` only returns an `OrderSummaryResponse` (id/status/total),
 /// not the full detail — so this screen is always navigated to with just an
 /// [orderId] and fetches the full [Order] itself, rather than receiving one
 /// pre-built from the list screen.
 class CustomerOrderDetailScreen extends StatefulWidget {
-  const CustomerOrderDetailScreen({super.key, required this.orderId});
+  const CustomerOrderDetailScreen({
+    super.key,
+    required this.orderId,
+    this.orderService,
+    this.paymentService,
+    this.paymentPollInterval = const Duration(seconds: 3),
+  });
 
   final String orderId;
+
+  /// Default to the real services; a test passes ones built on a fake Dio.
+  final OrderService? orderService;
+  final PaymentService? paymentService;
+
+  /// Gap between re-reads of an unpaid PAYOS order while waiting for the
+  /// webhook.
+  final Duration paymentPollInterval;
 
   @override
   State<CustomerOrderDetailScreen> createState() => _CustomerOrderDetailScreenState();
 }
 
-class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
+class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> with WidgetsBindingObserver {
   static const _timeline = [
     OrderStatus.pending,
     OrderStatus.confirmed,
@@ -28,52 +48,154 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     OrderStatus.delivered,
   ];
 
-  final _orderService = OrderService();
+  late final OrderService _orderService = widget.orderService ?? OrderService();
+  late final PaymentService _paymentService = widget.paymentService ?? PaymentService();
   Order? _order;
   bool _isLoading = true;
   bool _isActionInProgress = false;
   String? _error;
 
+  /// True while [_watchPayment] is re-reading an unpaid PAYOS order.
+  bool _isWatching = false;
+
+  /// Bumped by every [_watchPayment], so an older poll stops when a newer one
+  /// starts (e.g. "Kiểm tra lại" tapped during the automatic one).
+  int _watchGeneration = 0;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    _load(watchIfUnpaid: true);
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from a banking app (or the browser) after paying: the order may have
+  /// moved on, so look again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && (_order?.canPayAgain ?? false) && !_isWatching) {
+      _watchPayment();
+    }
+  }
+
+  /// [silent] keeps the current content on screen (pull-to-refresh) instead of
+  /// swapping it for a spinner. [watchIfUnpaid] is for the first load only:
+  /// arriving from checkout, a PAYOS order can still read `AWAITING_PAYMENT`
+  /// for a few seconds after paying, until the webhook lands.
+  Future<void> _load({bool silent = false, bool watchIfUnpaid = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final order = await _orderService.getById(widget.orderId);
       if (!mounted) return;
       setState(() {
         _order = order;
+        _error = null;
         _isLoading = false;
       });
+      if (watchIfUnpaid && order.canPayAgain) _watchPayment();
     } catch (e) {
       if (!mounted) return;
+      if (silent && _order != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Không thể làm mới đơn hàng.'))));
+        return;
+      }
       setState(() {
-        _error = 'Không thể tải đơn hàng: $e';
+        _error = apiErrorMessage(e, fallback: 'Không thể tải đơn hàng.');
         _isLoading = false;
       });
     }
   }
 
+  Future<void> _watchPayment() async {
+    final generation = ++_watchGeneration;
+    setState(() => _isWatching = true);
+    await pollUntilPaid(
+      interval: widget.paymentPollInterval,
+      fetch: () => _orderService.getById(widget.orderId),
+      isCancelled: () => !mounted || generation != _watchGeneration,
+      onUpdate: (order) {
+        if (mounted) setState(() => _order = order);
+      },
+    );
+    if (mounted && generation == _watchGeneration) setState(() => _isWatching = false);
+  }
+
+  /// "Pay again": `payos-link` hands back the still-valid link or a fresh one.
+  /// A null `checkoutUrl` means the order was paid in the meantime.
+  Future<void> _payAgain() async {
+    setState(() => _isActionInProgress = true);
+    try {
+      final link = await _paymentService.createPayosLink(widget.orderId);
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      if (!link.isAlreadyPaid) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => PayosCheckoutScreen(checkoutUrl: link.checkoutUrl!)),
+        );
+        if (!mounted) return;
+      }
+      // Whether the page was closed or the order was already paid, the
+      // order's own status is the truth — read it, waiting for the webhook.
+      _watchPayment();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Không mở được trang thanh toán.'))));
+    }
+  }
+
+  Future<bool> _confirmCancel(Order order) async {
+    final message = cancelConfirmationMessage(order);
+    if (message == null) return true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hủy đơn hàng'),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ đơn')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
+            child: const Text('Hủy đơn'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   Future<void> _cancel() async {
+    final order = _order;
+    if (order == null || !await _confirmCancel(order)) return;
+    if (!mounted) return;
     setState(() => _isActionInProgress = true);
     try {
       final updated = await _orderService.cancel(widget.orderId);
       if (!mounted) return;
+      // The poll (if running) is now pointless: the order is cancelled.
+      _watchGeneration++;
       setState(() {
         _order = updated;
         _isActionInProgress = false;
+        _isWatching = false;
       });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cancelSuccessMessage(updated))));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Hủy đơn hàng không thành công: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Hủy đơn hàng không thành công.'))));
     }
   }
 
@@ -89,7 +211,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Xác nhận đã nhận hàng không thành công: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Xác nhận đã nhận hàng không thành công.'))));
     }
   }
 
@@ -135,7 +257,9 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(order.code)),
-      body: ListView(
+      body: _refreshable(ListView(
+        // Always scrollable so pull-to-refresh also works on a short order.
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.base),
         children: [
           Row(
@@ -160,9 +284,20 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
                 ],
               ],
             )
-          else if (order.cancelReason != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+          else ...[
+            if (order.cancelReason != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+            ],
+            // The backend refunds the voucher on every cancel.
+            if (order.hasVoucher) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Mã giảm giá ${order.voucherCode} đã được hoàn lại.', style: theme.bodySmall?.copyWith(color: AppColors.success)),
+            ],
+          ],
+          if (order.canPayAgain) ...[
+            const SizedBox(height: AppSpacing.md),
+            _buildPaymentPending(theme),
           ],
           const SizedBox(height: AppSpacing.lg),
           Text('Địa chỉ giao hàng', style: theme.titleSmall),
@@ -217,6 +352,15 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               Text('${order.productsPrice.toStringAsFixed(0)}₫'),
             ],
           ),
+          // The discount actually charged (`OrderResponse.voucherDiscountAmount`),
+          // not the estimate shown at checkout.
+          if (order.hasVoucher)
+            Row(
+              children: [
+                Expanded(child: Text('Mã giảm giá (${order.voucherCode})')),
+                Text('-${order.voucherDiscountAmount.toStringAsFixed(0)}₫', style: const TextStyle(color: AppColors.success)),
+              ],
+            ),
           Row(
             children: [
               const Text('Phí vận chuyển'),
@@ -248,6 +392,47 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> {
               onPressed: _isActionInProgress ? null : _confirmReceived,
             ),
           ],
+        ],
+      )),
+    );
+  }
+
+  Widget _refreshable(Widget child) => RefreshIndicator(onRefresh: () => _load(silent: true), child: child);
+
+  /// Shown for a PAYOS order that has not been paid (yet). Either the customer
+  /// closed the payment page, or the webhook hasn't landed — [_isWatching]
+  /// covers the second case while the automatic re-check runs.
+  Widget _buildPaymentPending(TextTheme theme) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.hourglass_top_outlined, size: 18, color: AppColors.warning),
+              const SizedBox(width: AppSpacing.xs),
+              Text('Đơn hàng đang chờ thanh toán', style: theme.titleSmall),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _isWatching
+                ? 'Đang kiểm tra thanh toán của bạn…'
+                : 'Hoàn tất thanh toán qua PayOS để cửa hàng xử lý đơn. Nếu bạn đã thanh toán, hãy bấm "Kiểm tra lại".',
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: 'Thanh toán lại',
+            isLoading: _isActionInProgress,
+            onPressed: _isActionInProgress ? null : _payAgain,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: _isWatching ? 'Đang kiểm tra…' : 'Kiểm tra lại',
+            variant: AppButtonVariant.outline,
+            onPressed: _isWatching || _isActionInProgress ? null : _watchPayment,
+          ),
         ],
       ),
     );

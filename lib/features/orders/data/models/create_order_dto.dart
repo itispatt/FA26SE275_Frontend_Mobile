@@ -22,6 +22,7 @@ class CreateOrderDTO {
     required this.fullAddress,
     required this.shippingRateId,
     this.note = '',
+    this.voucherCode,
   });
 
   final List<CreateOrderItemDTO> items;
@@ -38,6 +39,10 @@ class CreateOrderDTO {
   final String shippingRateId;
   final String note;
 
+  /// Voucher the customer applied at checkout, or null for none. Left out of
+  /// the body when null/blank rather than sent as an empty string.
+  final String? voucherCode;
+
   Map<String, dynamic> toJson() => {
     'items': items.map((e) => e.toJson()).toList(),
     'paymentMethod': paymentMethod,
@@ -50,5 +55,6 @@ class CreateOrderDTO {
     'fullAddress': fullAddress,
     'shippingRateId': shippingRateId,
     'note': note,
+    if (voucherCode != null && voucherCode!.trim().isNotEmpty) 'voucherCode': voucherCode!.trim(),
   };
 }

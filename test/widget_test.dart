@@ -18,7 +18,7 @@ void main() {
     await tester.pumpWidget(const AppRoot());
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome'), findsWidgets);
+    expect(find.text('Chào mừng'), findsWidgets);
   });
 
   // The sign-in -> bottom-nav -> sign-out widget test that lived here was

@@ -5,17 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
-
-/// Formats a VND amount with `.`-grouped thousands, e.g. `50.000đ`.
-String _formatVnd(num value) {
-  final digits = value.round().toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-    buffer.write(digits[i]);
-  }
-  return '${buffer.toString()}đ';
-}
+import '../../core/utils/currency_utils.dart';
 
 class _ProductImagePlaceholder extends StatelessWidget {
   const _ProductImagePlaceholder();
@@ -163,16 +153,23 @@ class ProductCard extends StatelessWidget {
     }
 
     final hasDiscount = product.discountPercent > 0;
-    final isOutOfStock = product.stock <= 0;
+    // Out of stock covers every reason the backend won't sell it (sold out,
+    // discontinued, no unit buyable at the current stock) — the card has no
+    // room to tell them apart, and none of them can be added to the cart.
+    final isOutOfStock = !product.isPurchasable;
     final isLowStock = !isOutOfStock && product.stock <= product.minStock;
+    // How many of the *displayed* unit are left (stock is in base units).
+    final unitStock = product.maxQuantityFor(unit);
+    // `price` is what the customer is charged (discount applied); the
+    // strikethrough is the backend's undiscounted `sellingPrice`.
     final salePrice = unit?.price ?? product.price;
-    final originalPrice = hasDiscount ? (salePrice / (1 - product.discountPercent / 100)).round() : null;
-    final weightGram = unit?.weightGram;
+    final originalPrice = hasDiscount && unit?.listPrice != null ? unit!.listPrice!.round() : null;
+    final weightLabel = unit?.weightLabel;
     final unitLabel = unit == null
         ? ''
-        : weightGram == null
+        : weightLabel == null
         ? unit.name
-        : '${weightGram.round()}${unit.name}';
+        : '${unit.name} · $weightLabel';
 
     return Material(
       color: Colors.transparent,
@@ -283,7 +280,7 @@ class ProductCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          isOutOfStock ? 'Hết hàng' : 'Còn ${product.stock}',
+                          isOutOfStock ? 'Hết hàng' : 'Còn $unitStock',
                           style: theme.bodySmall?.copyWith(
                             fontSize: AppTypography.xs,
                             fontWeight: isOutOfStock || isLowStock ? FontWeight.w600 : FontWeight.normal,
@@ -307,7 +304,7 @@ class ProductCard extends StatelessWidget {
                             children: [
                               if (originalPrice != null)
                                 Text(
-                                  _formatVnd(originalPrice),
+                                  formatVnd(originalPrice),
                                   style: theme.bodySmall?.copyWith(
                                     fontSize: AppTypography.xs,
                                     color: AppColors.mutedForeground,
@@ -315,7 +312,7 @@ class ProductCard extends StatelessWidget {
                                   ),
                                 ),
                               Text(
-                                _formatVnd(salePrice),
+                                formatVnd(salePrice),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.bodyMedium?.copyWith(
@@ -329,7 +326,7 @@ class ProductCard extends StatelessWidget {
                         ),
                         _AddToCartControl(
                           quantity: cartQuantity,
-                          maxQuantity: product.stock,
+                          maxQuantity: isOutOfStock ? 0 : unitStock,
                           onChanged: (quantity) {
                             if (quantity <= 0) {
                               cartController.removeProduct(product.id, unit: unit);
