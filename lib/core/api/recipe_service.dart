@@ -250,49 +250,87 @@ class RecipeService {
     }
   }
 
-  /// Real backend call to `POST /api/v1/recipes/video-extractions`. Synchronous
-  /// and slow (usually 30s to a few minutes). The BE's worst case is longer
-  /// than one AI timeout: up to 3 min waiting for Gemini to process the file
-  /// plus up to 4 min per `generateContent` call, with retries/fallback models
-  /// on 429/5xx. So this overrides the client's 15s receive timeout with
-  /// 8 minutes, to let the BE answer (success or its own `AI_TIMEOUT`, which
-  /// refunds the points) instead of the client giving up first with an
-  /// unknown points outcome.
-  /// Each call costs points and creates a new PERSONAL recipe — there is no
-  /// idempotency key, so callers must never fire it twice for one tap.
-  /// The response is `{ recipe, discrepancies }`; only `recipe` is used here.
+  /// Poll cadence / ceiling for an extraction job. The BE closes jobs stuck
+  /// past 30 min as `AI_TIMEOUT` (scheduler runs each minute), so 31 min is
+  /// the longest a job can legitimately stay unfinished.
+  static const _jobPollInterval = Duration(seconds: 4);
+  static const _jobPollCeiling = Duration(minutes: 31);
+
+  /// `POST /api/v1/recipes/video-extractions` answers 202 right away with a
+  /// job; the AI work runs in the background and is polled via
+  /// `GET .../jobs/{jobId}`. Resubmitting the same `mediaId` while a job is
+  /// running or succeeded returns that job (`reused`) without charging again,
+  /// so a retry after a dropped connection is safe. Validation, 402 and
+  /// `EXTRACTION_BUSY` errors come back from the POST itself.
   /// The media must have been uploaded by the same user (403
   /// `MEDIA_ACCESS_DENIED` otherwise).
-  Future<Recipe> extractRecipeFromVideo(String mediaId) async {
+  Future<ExtractionJob> startRecipeExtraction(String mediaId) async {
     try {
-      final res = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.recipeVideoExtractions,
-        data: {'mediaId': mediaId},
-        options: Options(receiveTimeout: const Duration(minutes: 8)),
-      );
-      await _ensureCategoriesLoaded();
-      final data = res.data!['data'] as Map<String, dynamic>;
-      final model = RecipeSearchModel.fromJson(data['recipe'] as Map<String, dynamic>);
-      return model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? '');
+      final res = await _dio.post<Map<String, dynamic>>(ApiConstants.recipeVideoExtractions, data: {'mediaId': mediaId});
+      return ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      final response = e.response;
-      if (response == null) {
-        // Client timeout or dropped connection: the BE may well have finished
-        // and charged anyway.
+      throw _extractionError(e);
+    }
+  }
+
+  /// Starts (or re-attaches to) the job for [mediaId] and polls it until it
+  /// finishes. [onStarted] fires once the job id is known. Polling ends early
+  /// (returning null) when [shouldStop] turns true, e.g. the screen was left;
+  /// the BE job keeps running and the recipe shows up in "Của tôi".
+  /// Transient poll failures (no response, 5xx) are ignored.
+  Future<({Recipe recipe, bool reused})?> extractRecipeFromVideo(
+    String mediaId, {
+    void Function(ExtractionJob job)? onStarted,
+    bool Function()? shouldStop,
+  }) async {
+    var job = await startRecipeExtraction(mediaId);
+    final reused = job.reused;
+    onStarted?.call(job);
+    final deadline = DateTime.now().add(_jobPollCeiling);
+    while (!job.isFinished) {
+      if (DateTime.now().isAfter(deadline)) {
         throw const VideoExtractionException(
-          message: 'Mất kết nối trong lúc AI đang xử lý.',
+          message: 'AI xử lý quá lâu. Hãy kiểm tra mục "Của tôi" hoặc thử lại.',
           points: PointsOutcome.unknown,
           isConnectionLost: true,
         );
       }
-      final error = VideoExtractionException.fromExtraction(
-        statusCode: response.statusCode,
-        code: _backendCode(e),
-        backendMessage: _backendMessageOrNull(e),
-      );
-      if (error.isFeatureDisabled) videoExtractionUnavailable = true;
-      throw error;
+      await Future<void>.delayed(_jobPollInterval);
+      if (shouldStop?.call() ?? false) return null;
+      try {
+        final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeVideoExtractionJob(job.jobId));
+        job = ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        if (status == null || status >= 500) continue;
+        throw _extractionError(e);
+      }
     }
+    if (job.isFailed) {
+      throw _extractionError(null, code: job.errorCode, backendMessage: job.errorMessage);
+    }
+    await _ensureCategoriesLoaded();
+    final model = RecipeSearchModel.fromJson(job.result!['recipe'] as Map<String, dynamic>);
+    return (recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''), reused: reused);
+  }
+
+  VideoExtractionException _extractionError(DioException? e, {String? code, String? backendMessage}) {
+    if (e != null && e.response == null) {
+      // No answer to the POST: no job id yet, but resubmitting the same
+      // `mediaId` is idempotent on the BE.
+      return const VideoExtractionException(
+        message: 'Mất kết nối trong lúc gửi yêu cầu cho AI.',
+        points: PointsOutcome.unknown,
+        isConnectionLost: true,
+      );
+    }
+    final error = VideoExtractionException.fromExtraction(
+      statusCode: e?.response?.statusCode,
+      code: code ?? (e == null ? null : _backendCode(e)),
+      backendMessage: backendMessage ?? (e == null ? null : _backendMessageOrNull(e)),
+    );
+    if (error.isFeatureDisabled) videoExtractionUnavailable = true;
+    return error;
   }
 
   String? _backendCode(DioException e) {

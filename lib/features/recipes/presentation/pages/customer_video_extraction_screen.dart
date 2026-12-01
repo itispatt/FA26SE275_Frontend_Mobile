@@ -37,14 +37,13 @@ enum VideoExtractionExit {
 
 enum _Phase { uploading, extracting, failed }
 
-/// Full-screen flow for `POST /media/videos` → `POST /recipes/video-extractions`.
-/// The extraction is one synchronous request of 30s to several minutes that
-/// costs points on every call, so this screen:
-/// - fires it exactly once per explicit tap (no idempotency key on the BE),
-/// - blocks leaving while it runs (with an explicit "leave anyway" escape),
-/// - keeps the uploaded `mediaId` so a retry doesn't re-upload,
-/// - on a dropped connection, points the customer at "Của tôi" before any
-///   paid retry, since the BE may have finished and charged anyway.
+/// Full-screen flow for `POST /media/videos` → `POST /recipes/video-extractions`
+/// (202 + job) → polling `GET .../jobs/{jobId}`. The BE runs the AI job in the
+/// background and de-duplicates by `mediaId`, so this screen:
+/// - keeps the uploaded `mediaId` so a retry doesn't re-upload (resubmitting
+///   it re-attaches to the running/succeeded job without charging twice),
+/// - lets the customer leave while it runs: the recipe still lands in "Của tôi",
+/// - ignores transient network errors while polling.
 /// On success it replaces itself with the new recipe's detail screen.
 class CustomerVideoExtractionScreen extends StatefulWidget {
   const CustomerVideoExtractionScreen({super.key, required this.request});
@@ -136,14 +135,18 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       if (mounted) setState(() => _elapsedSeconds++);
     });
     try {
-      final recipe = await _recipeService.extractRecipeFromVideo(_mediaId!);
+      final done = await _recipeService.extractRecipeFromVideo(_mediaId!, shouldStop: () => !mounted);
       _ticker?.cancel();
-      if (!mounted) return;
+      if (done == null || !mounted) return;
+      final recipe = done.recipe;
       final price = widget.request.price;
+      // A reused job was already charged by the earlier call.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            price == null ? 'Đã tạo công thức cá nhân từ video' : 'Đã tạo công thức cá nhân, đã dùng $price điểm',
+            price == null || done.reused
+                ? 'Đã tạo công thức cá nhân từ video'
+                : 'Đã tạo công thức cá nhân, đã dùng $price điểm',
           ),
         ),
       );
@@ -175,8 +178,11 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     }
   }
 
-  /// A retry is a brand-new paid call — reconfirm the price first.
-  Future<void> _retryExtraction() async {
+  /// A retry after a failed job is a new paid job — reconfirm the price first.
+  /// After a lost connection the BE returns the existing job instead, so
+  /// [confirm] is false there.
+  Future<void> _retryExtraction({bool confirm = true}) async {
+    if (!confirm) return _extract();
     final price = widget.request.price;
     final ok = await showDialog<bool>(
       context: context,
@@ -210,14 +216,13 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         content: Text(
           uploading
               ? 'Chưa có điểm nào bị trừ. Bạn có thể chọn lại video sau.'
-              : 'Nếu thoát bây giờ, công thức vẫn có thể được tạo và điểm vẫn bị trừ. '
-                    'Hãy kiểm tra mục "Của tôi" trước khi thử lại.',
+              : 'AI vẫn tiếp tục xử lý ở nền. Công thức sẽ xuất hiện trong mục "Của tôi" khi xong.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(uploading ? 'Huỷ tải lên' : 'Vẫn thoát'),
+            child: Text(uploading ? 'Huỷ tải lên' : 'Thoát'),
           ),
         ],
       ),
@@ -301,7 +306,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         Text('Đã chờ $mm:$ss', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
         const SizedBox(height: AppSpacing.lg),
         Text(
-          'Thường mất 30 giây đến vài phút. Vui lòng giữ ứng dụng mở cho đến khi hoàn tất.',
+          'Thường mất 30 giây đến vài phút. Bạn có thể thoát, công thức sẽ xuất hiện trong "Của tôi" khi xong.',
           style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
           textAlign: TextAlign.center,
         ),
@@ -336,7 +341,13 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     if (e.isConnectionLost) {
       add(AppButton(label: 'Xem công thức của tôi', onPressed: () => _exit(VideoExtractionExit.refreshList)));
       if (_mediaId != null) {
-        add(AppButton(label: 'Vẫn thử lại', variant: AppButtonVariant.outline, onPressed: _retryExtraction));
+        add(
+          AppButton(
+            label: 'Thử lại',
+            variant: AppButtonVariant.outline,
+            onPressed: () => _retryExtraction(confirm: false),
+          ),
+        );
       }
     } else if (_mediaId == null && !e.isFeatureDisabled) {
       // Upload itself failed — free to retry.
@@ -387,7 +398,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         if (e.isConnectionLost) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Hãy kiểm tra mục "Của tôi" trước khi thử lại để tránh bị trừ điểm hai lần.',
+            'Thử lại sẽ nhận lại đúng lần xử lý trước, không bị trừ điểm hai lần.',
             style: theme.bodySmall,
             textAlign: TextAlign.center,
           ),
