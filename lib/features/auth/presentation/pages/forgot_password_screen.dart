@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -43,8 +42,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
   }
 
   String? get _emailError =>
-      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && (_newPassword.text.length < 8 || _newPassword.text.length > 72) ? 'validation.passwordLength' : null;
+      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'Vui lòng nhập địa chỉ email hợp lệ.' : null;
+  String? get _passwordError => _submitted && (_newPassword.text.length < 8 || _newPassword.text.length > 72) ? 'Mật khẩu phải có từ 8 đến 72 ký tự.' : null;
 
   Future<void> _requestCode() async {
     setState(() {
@@ -66,7 +65,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
       }
     } on AuthException catch (error) {
       startCooldownFrom(error);
-      if (mounted) setState(() => _errorMessage = error.describe(context));
+      if (mounted) setState(() => _errorMessage = error.message);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -95,12 +94,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
           _pending = null;
           _submitted = false;
           _newPassword.clear();
-          _errorMessage = context.tr('errors.resetCodeExpired');
+          _errorMessage = 'Mã đã hết hạn hoặc không còn hợp lệ. Vui lòng yêu cầu mã mới.';
         });
         return;
       }
       startCooldownFrom(error);
-      setState(() => _errorMessage = error.describe(context));
+      setState(() => _errorMessage = error.message);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -116,14 +115,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AuthHeader(title: context.tr('forgot.title'), description: context.tr('forgot.description')),
+              AuthHeader(title: 'Quên mật khẩu', description: 'Nhập email của bạn, chúng tôi sẽ gửi mã xác minh.'),
               const SizedBox(height: AppSpacing.lg),
               TextField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
-                  labelText: context.tr('login.email'),
-                  errorText: _emailError != null ? context.tr(_emailError!) : null,
+                  labelText: 'Email',
+                  errorText: _emailError,
                 ),
               ),
               if (_errorMessage != null) ...[
@@ -133,8 +132,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
               const SizedBox(height: AppSpacing.md),
               AppButton(
                 label: _isSubmitting
-                    ? context.tr('forgot.sending')
-                    : cooldownLabel(context, context.tr('forgot.sendCode')),
+                    ? 'Đang gửi…'
+                    : cooldownLabel('Gửi mã'),
                 isLoading: _isSubmitting,
                 onPressed: _isSubmitting || isCoolingDown ? null : _requestCode,
               ),
@@ -142,7 +141,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
               Center(
                 child: TextButton(
                   onPressed: () => context.go(RoutePaths.login),
-                  child: Text(context.tr('forgot.backToLogin')),
+                  child: Text('Quay lại đăng nhập'),
                 ),
               ),
             ],
@@ -156,7 +155,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AuthHeader(title: context.tr('forgot.otpTitle')),
+              AuthHeader(title: 'Kiểm tra email của bạn'),
               const SizedBox(height: AppSpacing.lg),
               OtpVerification(
                 initialPending: pending,
@@ -184,16 +183,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AuthHeader(
-                title: context.tr('forgot.newPasswordTitle'),
-                description: context.tr('forgot.newPasswordDescription'),
+                title: 'Tạo mật khẩu mới',
+                description: 'Chọn mật khẩu mới cho tài khoản của bạn.',
               ),
               const SizedBox(height: AppSpacing.lg),
               TextField(
                 controller: _newPassword,
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: context.tr('forgot.newPassword'),
-                  errorText: _passwordError != null ? context.tr(_passwordError!) : null,
+                  labelText: 'Mật khẩu mới',
+                  errorText: _passwordError,
                 ),
               ),
               if (_errorMessage != null) ...[
@@ -203,8 +202,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
               const SizedBox(height: AppSpacing.md),
               AppButton(
                 label: _isSubmitting
-                    ? context.tr('forgot.resetting')
-                    : cooldownLabel(context, context.tr('forgot.reset')),
+                    ? 'Đang đặt lại…'
+                    : cooldownLabel('Đặt lại mật khẩu'),
                 isLoading: _isSubmitting,
                 onPressed: _isSubmitting || isCoolingDown ? null : _submitNewPassword,
               ),
@@ -221,12 +220,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
               const SizedBox(height: AppSpacing.md),
               AuthHeader(
                 centered: true,
-                title: context.tr('forgot.doneTitle'),
-                description: context.tr('forgot.doneDescription'),
+                title: 'Đã đặt lại mật khẩu',
+                description: 'Mật khẩu của bạn đã được cập nhật. Bạn có thể đăng nhập ngay.',
               ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
-                label: context.tr('forgot.backToLogin'),
+                label: 'Quay lại đăng nhập',
                 onPressed: () => context.go(RoutePaths.login),
               ),
             ],

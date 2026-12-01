@@ -3,7 +3,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
-import 'core/l10n/locale_controller.dart';
 import 'core/network/dio_client.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/auth_scope.dart';
@@ -49,42 +48,36 @@ class AppRoot extends StatefulWidget {
 class _AppRootState extends State<AppRoot> {
   late final AuthSession _session = widget.session ?? AuthSession();
   final _cart = CartController();
-  final _locale = LocaleController();
   late final GoRouter _router = buildAppRouter(_session);
 
   @override
   void dispose() {
     _session.dispose();
     _cart.dispose();
-    _locale.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return LocaleScope(
-      controller: _locale,
-      child: AuthScope(
-        session: _session,
-        child: CartScope(
-          controller: _cart,
-          // Rebuild on language change so Material widgets pick up the new locale.
-          child: ListenableBuilder(
-            listenable: _locale,
-            builder: (context, _) => MaterialApp.router(
-              title: 'BakeAI',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.light,
-              routerConfig: _router,
-              locale: _locale.locale,
-              supportedLocales: [for (final code in supportedLanguages) Locale(code)],
-              localizationsDelegates: const [
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-            ),
-          ),
+    return AuthScope(
+      session: _session,
+      child: CartScope(
+        controller: _cart,
+        child: MaterialApp.router(
+          title: 'BakeAI',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          routerConfig: _router,
+          // Vietnamese is the only display language (team decision); the
+          // localization delegates stay so Material widgets such as the date
+          // picker and dialogs render in Vietnamese too.
+          locale: const Locale('vi'),
+          supportedLocales: const [Locale('vi')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
         ),
       ),
     );

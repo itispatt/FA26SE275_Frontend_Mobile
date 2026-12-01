@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -71,8 +70,8 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
   }
 
   String? get _emailError =>
-      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && _password.text.isEmpty ? 'validation.passwordRequired' : null;
+      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'Vui lòng nhập địa chỉ email hợp lệ.' : null;
+  String? get _passwordError => _submitted && _password.text.isEmpty ? 'Vui lòng nhập mật khẩu.' : null;
 
   Future<void> _submit() async {
     setState(() {
@@ -100,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
         return;
       }
       startCooldownFrom(error);
-      if (mounted) setState(() => _formError = error.describe(context));
+      if (mounted) setState(() => _formError = error.message);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -112,14 +111,14 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AuthHeader(title: context.tr('login.title'), description: context.tr('login.description')),
+          AuthHeader(title: 'Chào mừng trở lại', description: 'Đăng nhập vào tài khoản BakeAI của bạn.'),
           const SizedBox(height: AppSpacing.lg),
           TextField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
-              labelText: context.tr('login.email'),
-              errorText: _emailError != null ? context.tr(_emailError!) : null,
+              labelText: 'Email',
+              errorText: _emailError,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -127,11 +126,11 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
             controller: _password,
             obscureText: !_showPassword,
             decoration: InputDecoration(
-              labelText: context.tr('login.password'),
-              errorText: _passwordError != null ? context.tr(_passwordError!) : null,
+              labelText: 'Mật khẩu',
+              errorText: _passwordError,
               suffixIcon: IconButton(
                 icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                tooltip: _showPassword ? context.tr('login.hidePassword') : context.tr('login.showPassword'),
+                tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
                 onPressed: () => setState(() => _showPassword = !_showPassword),
               ),
             ),
@@ -145,14 +144,14 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
                   children: [
                     Checkbox(value: _rememberMe, onChanged: (v) => setState(() => _rememberMe = v ?? false)),
                     Flexible(
-                      child: Text(context.tr('login.rememberMe'), overflow: TextOverflow.ellipsis),
+                      child: Text('Ghi nhớ đăng nhập', overflow: TextOverflow.ellipsis),
                     ),
                   ],
                 ),
               ),
               TextButton(
                 onPressed: () => context.go(RoutePaths.forgotPassword),
-                child: Text(context.tr('login.forgotPassword')),
+                child: Text('Quên mật khẩu?'),
               ),
             ],
           ),
@@ -162,8 +161,8 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
           ],
           AppButton(
             label: _isSubmitting
-                ? context.tr('login.submitting')
-                : cooldownLabel(context, context.tr('login.submit')),
+                ? 'Đang đăng nhập…'
+                : cooldownLabel('Đăng nhập'),
             isLoading: _isSubmitting,
             onPressed: _isSubmitting || isCoolingDown ? null : _submit,
           ),
@@ -171,10 +170,10 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(context.tr('login.noAccount')),
+              Text('Chưa có tài khoản?'),
               TextButton(
                 onPressed: () => context.go(RoutePaths.register),
-                child: Text(context.tr('login.signUp')),
+                child: Text('Đăng ký'),
               ),
             ],
           ),

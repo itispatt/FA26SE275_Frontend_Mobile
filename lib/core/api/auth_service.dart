@@ -96,7 +96,7 @@ class AuthService {
         // Login already issued a refresh cookie for this staff/admin account;
         // revoke it so it can't silently restore a session on next launch.
         await _revokeSession();
-        throw const AuthException('errors.notCustomerAccount');
+        throw const AuthException('Tài khoản này không phải tài khoản khách hàng.');
       }
       await _tokenStorage.write(accessToken);
       try {
@@ -107,7 +107,7 @@ class AuthService {
         rethrow;
       }
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.loginFailed');
+      throw AuthException.fromError(e, 'Không thể đăng nhập.');
     }
   }
 
@@ -117,7 +117,7 @@ class AuthService {
       await _dio.post<void>(ApiConstants.register, data: dto.toJson());
       return _registration.issue(dto.email.trim().toLowerCase());
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.registerFailed');
+      throw AuthException.fromError(e, 'Không thể tạo tài khoản.');
     }
   }
 
@@ -131,13 +131,13 @@ class AuthService {
 
   Future<OtpPendingModel> resendRegistrationCode() async {
     final email = _registration._email;
-    if (email == null) throw const AuthException('errors.noPendingRegistration');
+    if (email == null) throw const AuthException('Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.');
     try {
       await _dio.post<void>(ApiConstants.resendVerification, data: {'email': email});
       _registration.bumpResendCooldown();
       return _registration.pending!;
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.resendFailed');
+      throw AuthException.fromError(e, 'Không gửi lại được mã. Vui lòng thử lại.');
     }
   }
 
@@ -148,12 +148,12 @@ class AuthService {
   /// home (mirrors the web app's `VerifyEmail.tsx`).
   Future<void> verifyRegistration(String code) async {
     final email = _registration._email;
-    if (email == null) throw const AuthException('errors.noPendingRegistration');
+    if (email == null) throw const AuthException('Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.');
     try {
       await _dio.post<void>(ApiConstants.verifyEmail, data: VerifyOtpDTO(email: email, code: code).toJson());
       _registration.clear();
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.verifyFailed');
+      throw AuthException.fromError(e, 'Không thể xác minh email.');
     }
   }
 
@@ -165,7 +165,7 @@ class AuthService {
       // No account lookup, so this never reveals whether an email exists.
       return _reset.issue(normalized);
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.resetRequestFailed');
+      throw AuthException.fromError(e, 'Không gửi được mã đặt lại mật khẩu. Vui lòng thử lại.');
     }
   }
 
@@ -173,31 +173,31 @@ class AuthService {
 
   Future<OtpPendingModel> resendPasswordResetCode() async {
     final email = _reset._email;
-    if (email == null) throw const AuthException('errors.noPendingRegistration');
+    if (email == null) throw const AuthException('Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.');
     try {
       await _dio.post<void>(ApiConstants.forgotPassword, data: {'email': email});
       _reset.bumpResendCooldown();
       return _reset.pending!;
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.resendFailed');
+      throw AuthException.fromError(e, 'Không gửi lại được mã. Vui lòng thử lại.');
     }
   }
 
   Future<void> verifyPasswordResetCode(String code) async {
     final email = _reset._email;
-    if (email == null) throw const AuthException('errors.noPendingRegistration');
+    if (email == null) throw const AuthException('Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.');
     try {
       await _dio.post<void>(ApiConstants.verifyPasswordResetCode, data: VerifyOtpDTO(email: email, code: code).toJson());
       _reset.confirm(code);
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.verifyFailed');
+      throw AuthException.fromError(e, 'Không thể xác minh email.');
     }
   }
 
   Future<void> resetPassword(String newPassword) async {
     final email = _reset._email;
     final code = _reset._confirmedCode;
-    if (email == null || code == null) throw const AuthException('errors.noPendingRegistration');
+    if (email == null || code == null) throw const AuthException('Không có yêu cầu nào đang chờ. Vui lòng thử lại từ đầu.');
     try {
       await _dio.post<void>(
         ApiConstants.resetPassword,
@@ -205,7 +205,7 @@ class AuthService {
       );
       _reset.clear();
     } catch (e) {
-      throw AuthException.fromError(e, 'errors.resetFailed');
+      throw AuthException.fromError(e, 'Không thể đặt lại mật khẩu. Vui lòng thử lại.');
     }
   }
 

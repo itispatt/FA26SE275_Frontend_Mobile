@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -41,13 +40,13 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
     super.dispose();
   }
 
-  String? get _nameError => _submitted && _name.text.trim().length < 2 ? 'validation.nameTooShort' : null;
+  String? get _nameError => _submitted && _name.text.trim().length < 2 ? 'Tên quá ngắn.' : null;
   String? get _emailError =>
-      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && (_password.text.length < 8 || _password.text.length > 72) ? 'validation.passwordLength' : null;
+      _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'Vui lòng nhập địa chỉ email hợp lệ.' : null;
+  String? get _passwordError => _submitted && (_password.text.length < 8 || _password.text.length > 72) ? 'Mật khẩu phải có từ 8 đến 72 ký tự.' : null;
   String? get _confirmError =>
-      _submitted && _confirmPassword.text != _password.text ? 'validation.passwordMismatch' : null;
-  String? get _termsError => _submitted && !_acceptTerms ? 'validation.termsRequired' : null;
+      _submitted && _confirmPassword.text != _password.text ? 'Mật khẩu không khớp.' : null;
+  String? get _termsError => _submitted && !_acceptTerms ? 'Bạn cần đồng ý với điều khoản để tiếp tục.' : null;
 
   Future<void> _submit() async {
     setState(() {
@@ -71,7 +70,7 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
       startCooldownFrom(error);
       if (mounted) {
         setState(() {
-          _formError = error.describe(context);
+          _formError = error.message;
           _emailExists = error.code == 'EMAIL_ALREADY_EXISTS';
         });
       }
@@ -86,14 +85,14 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AuthHeader(title: context.tr('register.title'), description: context.tr('register.description')),
+          AuthHeader(title: 'Tạo tài khoản', description: 'Tham gia BakeAI. Chúng tôi sẽ gửi mã qua email để xác minh địa chỉ của bạn.'),
           const SizedBox(height: AppSpacing.lg),
           TextField(
             controller: _name,
             decoration: InputDecoration(
-              labelText: context.tr('register.name'),
-              hintText: context.tr('register.namePlaceholder'),
-              errorText: _nameError != null ? context.tr(_nameError!) : null,
+              labelText: 'Họ và tên',
+              hintText: 'Nguyễn Văn A',
+              errorText: _nameError,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -101,8 +100,8 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
-              labelText: context.tr('register.email'),
-              errorText: _emailError != null ? context.tr(_emailError!) : null,
+              labelText: 'Email',
+              errorText: _emailError,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -110,8 +109,8 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
             controller: _password,
             obscureText: !_showPassword,
             decoration: InputDecoration(
-              labelText: context.tr('register.password'),
-              errorText: _passwordError != null ? context.tr(_passwordError!) : null,
+              labelText: 'Mật khẩu',
+              errorText: _passwordError,
               suffixIcon: IconButton(
                 icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                 onPressed: () => setState(() => _showPassword = !_showPassword),
@@ -123,21 +122,21 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
             controller: _confirmPassword,
             obscureText: !_showPassword,
             decoration: InputDecoration(
-              labelText: context.tr('register.confirmPassword'),
-              errorText: _confirmError != null ? context.tr(_confirmError!) : null,
+              labelText: 'Xác nhận mật khẩu',
+              errorText: _confirmError,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Checkbox(value: _acceptTerms, onChanged: (v) => setState(() => _acceptTerms = v ?? false)),
-              Expanded(child: Text(context.tr('register.terms'))),
+              Expanded(child: Text('Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật')),
             ],
           ),
           if (_termsError != null)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text(context.tr(_termsError!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              child: Text(_termsError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           if (_formError != null) ...[
             Text(_formError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -146,7 +145,7 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
           if (_emailExists) ...[
             // The account may exist but be unverified (the backend can't
             // re-register it), or the user may have forgotten they signed up.
-            Text(context.tr('register.emailExistsHint')),
+            Text('Đã đăng ký trước đó nhưng chưa xác minh email?'),
             Wrap(
               spacing: AppSpacing.sm,
               children: [
@@ -155,11 +154,11 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
                     AuthScope.of(context).service.resumeRegistration(_email.text);
                     context.go(RoutePaths.verifyEmail);
                   },
-                  child: Text(context.tr('register.verifyEmail')),
+                  child: Text('Xác minh email'),
                 ),
                 TextButton(
                   onPressed: () => context.go(RoutePaths.forgotPassword),
-                  child: Text(context.tr('login.forgotPassword')),
+                  child: Text('Quên mật khẩu?'),
                 ),
               ],
             ),
@@ -167,8 +166,8 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
           ],
           AppButton(
             label: _isSubmitting
-                ? context.tr('register.submitting')
-                : cooldownLabel(context, context.tr('register.submit')),
+                ? 'Đang tạo tài khoản…'
+                : cooldownLabel('Tạo tài khoản'),
             isLoading: _isSubmitting,
             onPressed: _isSubmitting || isCoolingDown ? null : _submit,
           ),
@@ -176,8 +175,8 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(context.tr('register.haveAccount')),
-              TextButton(onPressed: () => context.go(RoutePaths.login), child: Text(context.tr('register.logIn'))),
+              Text('Đã có tài khoản?'),
+              TextButton(onPressed: () => context.go(RoutePaths.login), child: Text('Đăng nhập')),
             ],
           ),
         ],

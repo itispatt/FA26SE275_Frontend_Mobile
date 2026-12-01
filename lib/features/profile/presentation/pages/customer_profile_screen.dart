@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/l10n/locale_controller.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -8,7 +7,6 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
-import '../../../../shared/widgets/language_switcher.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../../../core/api/loyalty_service.dart';
@@ -398,12 +396,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(RoutePaths.customerRequestQuote),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('Cài đặt'),
-                  trailing: const LanguageSwitcher(),
-                ),
               ],
             ),
           ),
@@ -418,7 +410,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             )
           else
             AppButton(
-              label: context.tr('profile.logout'),
+              label: 'Đăng xuất',
               variant: AppButtonVariant.outline,
               onPressed: () async {
                 await session.service.logout();
