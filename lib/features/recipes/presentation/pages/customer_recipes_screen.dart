@@ -184,7 +184,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         actions: [BookmarkIconButton(onReturn: _syncBookmarkFlags)],
         bottom: TabBar(
           controller: _tabs,
-          tabs: const [Tab(text: 'Công thức'), Tab(text: 'Của tôi')],
+          tabs: const [Tab(text: 'Hệ thống'), Tab(text: 'Của tôi')],
         ),
       ),
       floatingActionButton: _isPersonalTab

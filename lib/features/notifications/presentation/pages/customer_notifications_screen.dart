@@ -67,18 +67,15 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
         if (refId != null) {
           final recipeId = await _recipeService.getCommentRecipeId(refId);
           if (!mounted || recipeId.isEmpty) return;
-          final recipe = await _recipeService.getById(recipeId);
-          if (!mounted) return;
-          context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+          // The detail screen loads `GET /recipes/{id}` itself from the id.
+          context.push(RoutePaths.customerRecipeDetail, extra: recipeId);
         }
         break;
       case NotificationRefType.rating:
         if (refId != null) {
           final recipeId = await _recipeService.getRatingRecipeId(refId);
           if (!mounted || recipeId.isEmpty) return;
-          final recipe = await _recipeService.getById(recipeId);
-          if (!mounted) return;
-          context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+          context.push(RoutePaths.customerRecipeDetail, extra: recipeId);
         }
         break;
       case NotificationRefType.requestQuote:

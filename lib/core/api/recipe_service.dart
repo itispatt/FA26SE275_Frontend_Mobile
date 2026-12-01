@@ -251,8 +251,13 @@ class RecipeService {
   }
 
   /// Real backend call to `POST /api/v1/recipes/video-extractions`. Synchronous
-  /// and slow (30s to a few minutes; the BE's own AI timeout is ~4 minutes),
-  /// so this overrides the client's 15s receive timeout with 5 minutes.
+  /// and slow (usually 30s to a few minutes). The BE's worst case is longer
+  /// than one AI timeout: up to 3 min waiting for Gemini to process the file
+  /// plus up to 4 min per `generateContent` call, with retries/fallback models
+  /// on 429/5xx. So this overrides the client's 15s receive timeout with
+  /// 8 minutes, to let the BE answer (success or its own `AI_TIMEOUT`, which
+  /// refunds the points) instead of the client giving up first with an
+  /// unknown points outcome.
   /// Each call costs points and creates a new PERSONAL recipe — there is no
   /// idempotency key, so callers must never fire it twice for one tap.
   /// The response is `{ recipe, discrepancies }`; only `recipe` is used here.
@@ -263,7 +268,7 @@ class RecipeService {
       final res = await _dio.post<Map<String, dynamic>>(
         ApiConstants.recipeVideoExtractions,
         data: {'mediaId': mediaId},
-        options: Options(receiveTimeout: const Duration(minutes: 5)),
+        options: Options(receiveTimeout: const Duration(minutes: 8)),
       );
       await _ensureCategoriesLoaded();
       final data = res.data!['data'] as Map<String, dynamic>;
