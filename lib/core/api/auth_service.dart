@@ -141,7 +141,7 @@ class AuthService {
       // No account lookup, so this never reveals whether an email exists.
       return _reset.issue(normalized);
     } catch (e) {
-      throw AuthException('errors.noPendingRegistration', message: backendErrorMessage(e));
+      throw AuthException('errors.resetRequestFailed', message: backendErrorMessage(e));
     }
   }
 
@@ -181,7 +181,7 @@ class AuthService {
       );
       _reset.clear();
     } catch (e) {
-      throw AuthException('errors.noPendingRegistration', message: backendErrorMessage(e));
+      throw AuthException('errors.resetFailed', message: backendErrorMessage(e));
     }
   }
 

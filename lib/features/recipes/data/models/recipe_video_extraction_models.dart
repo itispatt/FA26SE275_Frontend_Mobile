@@ -87,6 +87,14 @@ class VideoExtractionException implements Exception {
           code: code,
           message: 'Bạn không đủ điểm thưởng để dùng tính năng này.',
         );
+      case 'MEDIA_ACCESS_DENIED':
+        // The media must have been uploaded by this same account.
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Video này không phải do bạn tải lên, hãy tải lại video.',
+          needsReupload: true,
+        );
       case 'MEDIA_NOT_FOUND':
         return VideoExtractionException(
           statusCode: statusCode,

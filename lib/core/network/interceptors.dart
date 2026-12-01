@@ -41,7 +41,10 @@ class AuthInterceptor extends Interceptor {
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = await _tokenStorage.read();
+    // Never send the bearer token to /api/v1/auth/*: the backend ignores it
+    // there, and a stale token has no business on login/register calls.
+    final isAuthEndpoint = options.path.contains(ApiConstants.authBase);
+    final token = isAuthEndpoint ? null : await _tokenStorage.read();
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
     }

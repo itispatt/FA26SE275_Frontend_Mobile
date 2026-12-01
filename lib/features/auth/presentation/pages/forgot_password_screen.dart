@@ -43,7 +43,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   String? get _emailError =>
       _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && _newPassword.text.length < 6 ? 'validation.passwordMin' : null;
+  String? get _passwordError => _submitted && (_newPassword.text.length < 8 || _newPassword.text.length > 72) ? 'validation.passwordLength' : null;
 
   Future<void> _requestCode() async {
     setState(() {

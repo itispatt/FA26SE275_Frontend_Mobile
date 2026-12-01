@@ -42,7 +42,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? get _nameError => _submitted && _name.text.trim().length < 2 ? 'validation.nameTooShort' : null;
   String? get _emailError =>
       _submitted && !_emailPattern.hasMatch(_email.text.trim()) ? 'validation.emailInvalid' : null;
-  String? get _passwordError => _submitted && _password.text.length < 6 ? 'validation.passwordMin' : null;
+  String? get _passwordError => _submitted && (_password.text.length < 8 || _password.text.length > 72) ? 'validation.passwordLength' : null;
   String? get _confirmError =>
       _submitted && _confirmPassword.text != _password.text ? 'validation.passwordMismatch' : null;
   String? get _termsError => _submitted && !_acceptTerms ? 'validation.termsRequired' : null;

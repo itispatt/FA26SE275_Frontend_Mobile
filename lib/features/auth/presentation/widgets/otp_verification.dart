@@ -61,7 +61,11 @@ class _OtpVerificationState extends State<OtpVerification> {
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
-  String? get _codeError => _submitted && _code.text.trim().length != 6 ? 'validation.passwordRequired' : null;
+  static final _codePattern = RegExp(r'^\d{6}$');
+
+  bool get _codeValid => _codePattern.hasMatch(_code.text.trim());
+
+  String? get _codeError => _submitted && !_codeValid ? 'validation.otpInvalid' : null;
 
   Future<void> _submit() async {
     setState(() {
@@ -69,7 +73,7 @@ class _OtpVerificationState extends State<OtpVerification> {
       _errorMessage = null;
       _infoKey = null;
     });
-    if (_code.text.trim().length != 6) return;
+    if (!_codeValid) return;
 
     setState(() => _isVerifying = true);
     try {
