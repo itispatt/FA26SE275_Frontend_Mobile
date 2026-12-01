@@ -1,5 +1,9 @@
 enum SkillLevel { beginner, intermediate, advanced }
 
+/// Gender values the app sends. The backend stores a free-form string, so
+/// the mobile app standardizes on these three (matches the BE auth guide).
+enum Gender { male, female, other }
+
 /// A hobby the customer can select, nested here rather than as a separate
 /// DTO since it's never fetched/paginated independently of a profile.
 class Hobby {
@@ -9,28 +13,27 @@ class Hobby {
   final String name;
 }
 
-/// Domain entity — what the presentation layer reads. Immutable (unlike the
-/// old `CustomerProfileDetails`, which was mutated in place with no backend);
-/// edits now go through [ProfileService.update] and replace this instance.
+/// Domain entity — what the presentation layer reads. Immutable; edits go
+/// through [ProfileService.update] and replace this instance.
+///
+/// [skillLevel] is null until the customer picks one (the backend returns
+/// `skillLevel: null`), which is what tells profile completion it's missing.
+/// [dateOfBirth] is the backend's `yyyy-MM-dd` string; [gender] is null when
+/// unset or when the stored value isn't one of [Gender].
 class CustomerProfile {
   const CustomerProfile({
     required this.phone,
     required this.address,
-    this.skillLevel = SkillLevel.beginner,
+    this.dateOfBirth,
+    this.gender,
+    this.skillLevel,
     this.hobbies = const [],
   });
 
   final String phone;
   final String address;
-  final SkillLevel skillLevel;
+  final String? dateOfBirth;
+  final Gender? gender;
+  final SkillLevel? skillLevel;
   final List<Hobby> hobbies;
-
-  CustomerProfile copyWith({String? phone, String? address, SkillLevel? skillLevel, List<Hobby>? hobbies}) {
-    return CustomerProfile(
-      phone: phone ?? this.phone,
-      address: address ?? this.address,
-      skillLevel: skillLevel ?? this.skillLevel,
-      hobbies: hobbies ?? this.hobbies,
-    );
-  }
 }

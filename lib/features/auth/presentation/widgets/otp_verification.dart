@@ -6,6 +6,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
+import 'rate_limit_cooldown.dart';
 
 /// Shared OTP step for sign-up and password reset: a 6-digit code field with
 /// a resend cooldown, mirroring the web app's OTP widget. The caller owns
@@ -30,7 +31,7 @@ class OtpVerification extends StatefulWidget {
   State<OtpVerification> createState() => _OtpVerificationState();
 }
 
-class _OtpVerificationState extends State<OtpVerification> {
+class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldown {
   final _code = TextEditingController();
   Timer? _ticker;
   late OtpPendingModel _pending;
@@ -79,6 +80,7 @@ class _OtpVerificationState extends State<OtpVerification> {
     try {
       await widget.onVerify(_code.text.trim());
     } on AuthException catch (error) {
+      startCooldownFrom(error);
       if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isVerifying = false);
@@ -100,7 +102,16 @@ class _OtpVerificationState extends State<OtpVerification> {
         });
       }
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.describe(context));
+      final retryAfter = error.retryAfter;
+      if (mounted) {
+        setState(() {
+          // Reuse the resend countdown for the backend's Retry-After.
+          if (error.isRateLimited && retryAfter != null) {
+            _pending = _pending.withResendAvailableAt(DateTime.now().add(retryAfter));
+          }
+          _errorMessage = error.describe(context);
+        });
+      }
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
@@ -115,7 +126,10 @@ class _OtpVerificationState extends State<OtpVerification> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          context.tr('verify.description', params: {'email': _pending.email}),
+          context.tr(
+            _pending.resumed ? 'verify.resumeDescription' : 'verify.description',
+            params: {'email': _pending.email},
+          ),
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -138,9 +152,11 @@ class _OtpVerificationState extends State<OtpVerification> {
         ],
         const SizedBox(height: AppSpacing.md),
         AppButton(
-          label: _isVerifying ? context.tr('verify.submitting') : context.tr('verify.submit'),
+          label: _isVerifying
+              ? context.tr('verify.submitting')
+              : cooldownLabel(context, context.tr('verify.submit')),
           isLoading: _isVerifying,
-          onPressed: _isVerifying ? null : _submit,
+          onPressed: _isVerifying || isCoolingDown ? null : _submit,
         ),
         const SizedBox(height: AppSpacing.sm),
         TextButton(

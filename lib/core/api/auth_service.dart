@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../constants/app_role.dart';
-import '../network/api_error.dart';
 import '../network/dio_client.dart';
 import '../network/interceptors.dart';
 import '../storage/token_storage.dart';
@@ -22,6 +21,7 @@ const _resendCooldown = Duration(seconds: 60);
 class _PendingChallenge {
   String? _email;
   late DateTime _resendAt;
+  bool _resumed = false;
 
   /// The most recently entered-and-confirmed-valid code, kept only for the
   /// password-reset flow: `/reset-password` re-checks the same code that
@@ -38,6 +38,7 @@ class _PendingChallenge {
       expiresAt: _resendAt.add(const Duration(minutes: 5)),
       resendAvailableAt: _resendAt,
       attemptsLeft: 0,
+      resumed: _resumed,
     );
   }
 
@@ -45,6 +46,18 @@ class _PendingChallenge {
     _email = email;
     _resendAt = DateTime.now().add(_resendCooldown);
     _confirmedCode = null;
+    _resumed = false;
+    return pending!;
+  }
+
+  /// Picks up a challenge whose code was sent in an earlier session (e.g. the
+  /// user signed up, closed the app, and came back). Resend is available
+  /// immediately since the old code may already be past its 10-minute TTL.
+  OtpPendingModel resume(String email) {
+    _email = email;
+    _resendAt = DateTime.now();
+    _confirmedCode = null;
+    _resumed = true;
     return pending!;
   }
 
@@ -57,6 +70,7 @@ class _PendingChallenge {
   void clear() {
     _email = null;
     _confirmedCode = null;
+    _resumed = false;
   }
 }
 
@@ -79,17 +93,21 @@ class AuthService {
       final accessToken = data['accessToken'] as String;
       final role = data['role'] as String?;
       if (role != 'CUSTOMER') {
+        // Login already issued a refresh cookie for this staff/admin account;
+        // revoke it so it can't silently restore a session on next launch.
+        await _revokeSession();
         throw const AuthException('errors.notCustomerAccount');
       }
       await _tokenStorage.write(accessToken);
-      // The login endpoint only returns identity + role; the full profile
-      // (name, phone, ...) comes from GET /api/v1/users/me.
-      final meRes = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
-      final me = meRes.data!['data'] as Map<String, dynamic>;
-      return UserAccount(name: me['fullName'] as String, email: me['email'] as String, role: AppRole.customer);
+      try {
+        return await _fetchMe();
+      } catch (_) {
+        // Don't leave a half-signed-in session behind if the profile fetch fails.
+        await _revokeSession();
+        rethrow;
+      }
     } catch (e) {
-      if (e is AuthException) rethrow;
-      throw AuthException('errors.invalidCredentials', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.loginFailed');
     }
   }
 
@@ -99,11 +117,17 @@ class AuthService {
       await _dio.post<void>(ApiConstants.register, data: dto.toJson());
       return _registration.issue(dto.email.trim().toLowerCase());
     } catch (e) {
-      throw AuthException('errors.emailExists', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.registerFailed');
     }
   }
 
   OtpPendingModel? get pendingRegistration => _registration.pending;
+
+  /// Starts email verification for an account registered earlier — used when
+  /// login returns `EMAIL_NOT_VERIFIED` or register returns
+  /// `EMAIL_ALREADY_EXISTS`. Makes no request; the user enters the code they
+  /// already received or taps resend.
+  OtpPendingModel resumeRegistration(String email) => _registration.resume(email.trim().toLowerCase());
 
   Future<OtpPendingModel> resendRegistrationCode() async {
     final email = _registration._email;
@@ -113,7 +137,7 @@ class AuthService {
       _registration.bumpResendCooldown();
       return _registration.pending!;
     } catch (e) {
-      throw AuthException('errors.otpResendCooldown', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.resendFailed');
     }
   }
 
@@ -129,7 +153,7 @@ class AuthService {
       await _dio.post<void>(ApiConstants.verifyEmail, data: VerifyOtpDTO(email: email, code: code).toJson());
       _registration.clear();
     } catch (e) {
-      throw AuthException('errors.otpInvalid', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.verifyFailed');
     }
   }
 
@@ -141,7 +165,7 @@ class AuthService {
       // No account lookup, so this never reveals whether an email exists.
       return _reset.issue(normalized);
     } catch (e) {
-      throw AuthException('errors.resetRequestFailed', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.resetRequestFailed');
     }
   }
 
@@ -155,7 +179,7 @@ class AuthService {
       _reset.bumpResendCooldown();
       return _reset.pending!;
     } catch (e) {
-      throw AuthException('errors.otpResendCooldown', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.resendFailed');
     }
   }
 
@@ -166,7 +190,7 @@ class AuthService {
       await _dio.post<void>(ApiConstants.verifyPasswordResetCode, data: VerifyOtpDTO(email: email, code: code).toJson());
       _reset.confirm(code);
     } catch (e) {
-      throw AuthException('errors.otpInvalid', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.verifyFailed');
     }
   }
 
@@ -181,7 +205,7 @@ class AuthService {
       );
       _reset.clear();
     } catch (e) {
-      throw AuthException('errors.resetFailed', message: backendErrorMessage(e));
+      throw AuthException.fromError(e, 'errors.resetFailed');
     }
   }
 
@@ -194,7 +218,63 @@ class AuthService {
         options: Options(extra: {isAuthRequestKey: true}, headers: {'X-Auth-Request': '1'}),
       );
     } finally {
-      await _tokenStorage.clear();
+      await _clearLocalSession();
     }
+  }
+
+  /// Restores the session on app launch from the persisted `refresh_token`
+  /// cookie: `/refresh` for a new access token, then `/users/me`. Returns
+  /// null (stay guest) when there's no valid cookie, the account isn't a
+  /// Customer, or the backend is unreachable — in the last case the cookie
+  /// is kept so the next launch can try again.
+  Future<UserAccount?> restoreSession() async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.refresh,
+        options: Options(extra: {isAuthRequestKey: true}, headers: {'X-Auth-Request': '1'}),
+      );
+      final data = res.data!['data'] as Map<String, dynamic>;
+      if (data['role'] != 'CUSTOMER') {
+        await _revokeSession();
+        return null;
+      }
+      await _tokenStorage.write(data['accessToken'] as String);
+      return await _fetchMe();
+    } catch (e) {
+      await _tokenStorage.clear();
+      // 401 INVALID_REFRESH_TOKEN / 403 ACCOUNT_DISABLED: the cookie is dead.
+      if (e is DioException && e.response != null) {
+        await DioClient.instance.cookieJar.deleteAll();
+      }
+      return null;
+    }
+  }
+
+  // The login endpoint only returns identity + role; the full profile
+  // (name, phone, ...) comes from GET /api/v1/users/me.
+  Future<UserAccount> _fetchMe() async {
+    final meRes = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
+    final me = meRes.data!['data'] as Map<String, dynamic>;
+    return UserAccount(
+      id: me['id'].toString(),
+      name: me['fullName'] as String,
+      email: me['email'] as String,
+      role: AppRole.customer,
+    );
+  }
+
+  /// Best-effort server-side revoke of the current refresh cookie, then wipes
+  /// local auth state regardless of whether the request succeeded.
+  Future<void> _revokeSession() async {
+    try {
+      await logout();
+    } catch (_) {
+      // logout() already cleared local state in its finally block.
+    }
+  }
+
+  Future<void> _clearLocalSession() async {
+    await _tokenStorage.clear();
+    await DioClient.instance.cookieJar.deleteAll();
   }
 }

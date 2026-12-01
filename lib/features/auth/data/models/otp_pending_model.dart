@@ -8,6 +8,7 @@ class OtpPendingModel {
     required this.expiresAt,
     required this.resendAvailableAt,
     required this.attemptsLeft,
+    this.resumed = false,
   });
 
   final String email;
@@ -15,4 +16,17 @@ class OtpPendingModel {
   final DateTime expiresAt;
   final DateTime resendAvailableAt;
   final int attemptsLeft;
+
+  /// True when the code was sent in an earlier session rather than just now,
+  /// so the OTP screen shouldn't claim "we've just sent a code".
+  final bool resumed;
+
+  OtpPendingModel withResendAvailableAt(DateTime value) => OtpPendingModel(
+    email: email,
+    name: name,
+    expiresAt: expiresAt,
+    resendAvailableAt: value,
+    attemptsLeft: attemptsLeft,
+    resumed: resumed,
+  );
 }

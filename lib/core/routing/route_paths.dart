@@ -11,6 +11,9 @@ class RoutePaths {
   static const verifyEmail = '/verify-email';
   static const forgotPassword = '/forgot-password';
 
+  /// Profile completion after sign-in — outside the shell, no bottom nav.
+  static const customerCompleteProfile = '/customer/complete-profile';
+
   // Customer shell tabs
   static const customerHome = '/customer';
   static const customerRecipes = '/customer/recipes';

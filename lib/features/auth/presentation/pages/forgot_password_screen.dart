@@ -10,6 +10,7 @@ import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_verification.dart';
+import '../widgets/rate_limit_cooldown.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -25,7 +26,7 @@ class ForgotPasswordScreen extends StatefulWidget {
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLimitCooldown {
   final _email = TextEditingController();
   final _newPassword = TextEditingController();
   _Step _step = _Step.email;
@@ -64,6 +65,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         });
       }
     } on AuthException catch (error) {
+      startCooldownFrom(error);
       if (mounted) setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -83,7 +85,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await session.service.resetPassword(_newPassword.text);
       if (mounted) setState(() => _step = _Step.done);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.describe(context));
+      if (!mounted) return;
+      if (error.code == 'INVALID_PASSWORD_RESET_CODE') {
+        // The code expired (10 min from sending) while the user was choosing
+        // a password: start over from the email step with a fresh code.
+        session.service.cancelPasswordReset();
+        setState(() {
+          _step = _Step.email;
+          _pending = null;
+          _submitted = false;
+          _newPassword.clear();
+          _errorMessage = context.tr('errors.resetCodeExpired');
+        });
+        return;
+      }
+      startCooldownFrom(error);
+      setState(() => _errorMessage = error.describe(context));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -115,9 +132,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
               AppButton(
-                label: _isSubmitting ? context.tr('forgot.sending') : context.tr('forgot.sendCode'),
+                label: _isSubmitting
+                    ? context.tr('forgot.sending')
+                    : cooldownLabel(context, context.tr('forgot.sendCode')),
                 isLoading: _isSubmitting,
-                onPressed: _isSubmitting ? null : _requestCode,
+                onPressed: _isSubmitting || isCoolingDown ? null : _requestCode,
               ),
               const SizedBox(height: AppSpacing.md),
               Center(
@@ -183,9 +202,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
               AppButton(
-                label: _isSubmitting ? context.tr('forgot.resetting') : context.tr('forgot.reset'),
+                label: _isSubmitting
+                    ? context.tr('forgot.resetting')
+                    : cooldownLabel(context, context.tr('forgot.reset')),
                 isLoading: _isSubmitting,
-                onPressed: _isSubmitting ? null : _submitNewPassword,
+                onPressed: _isSubmitting || isCoolingDown ? null : _submitNewPassword,
               ),
             ],
           ),

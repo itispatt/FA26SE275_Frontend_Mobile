@@ -1,3 +1,4 @@
+import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../storage/token_storage.dart';
@@ -31,11 +32,13 @@ const _publicAuthPaths = [
 class AuthInterceptor extends Interceptor {
   // ignore: prefer_initializing_formals — the public param name `dio` differs
   // from the private field `_dio`, which an initializing formal can't do.
-  AuthInterceptor({required Dio dio, TokenStorage? tokenStorage})
+  AuthInterceptor({required Dio dio, CookieJar? cookieJar, TokenStorage? tokenStorage})
     : _dio = dio,
+      _cookieJar = cookieJar,
       _tokenStorage = tokenStorage ?? TokenStorage();
 
   final Dio _dio;
+  final CookieJar? _cookieJar;
   final TokenStorage _tokenStorage;
   Future<String>? _refreshFuture;
 
@@ -71,15 +74,28 @@ class AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
+    final String accessToken;
     try {
-      final accessToken = await _refreshAccessToken();
-      final retryOptions = options..extra['retried'] = true;
-      retryOptions.headers['Authorization'] = 'Bearer $accessToken';
+      accessToken = await _refreshAccessToken();
+    } catch (refreshError) {
+      // Only a real answer from the backend (401 INVALID_REFRESH_TOKEN,
+      // 403 ACCOUNT_DISABLED, ...) means the session is dead. A network
+      // failure/timeout on /refresh says nothing about the session, so keep
+      // the user signed in and just fail this request.
+      final sessionRejected = refreshError is DioException && refreshError.response != null;
+      if (sessionRejected) await _forceLogout(clearCookies: true);
+      return handler.next(err);
+    }
+
+    final retryOptions = options..extra['retried'] = true;
+    retryOptions.headers['Authorization'] = 'Bearer $accessToken';
+    try {
       final response = await _dio.fetch<dynamic>(retryOptions);
       return handler.resolve(response);
-    } catch (_) {
-      await _forceLogout();
-      return handler.next(err);
+    } on DioException catch (retryError) {
+      // The retry has already been through this interceptor (a second 401
+      // forced logout there via the `retried` flag), so just surface it.
+      return handler.next(retryError);
     }
   }
 
@@ -98,8 +114,11 @@ class AuthInterceptor extends Interceptor {
     return accessToken;
   }
 
-  Future<void> _forceLogout() async {
+  /// [clearCookies] drops the refresh cookie once the backend has rejected
+  /// it, so the next launch doesn't retry a dead session.
+  Future<void> _forceLogout({bool clearCookies = false}) async {
     await _tokenStorage.clear();
+    if (clearCookies) await _cookieJar?.deleteAll();
     AuthEvents.instance.emitForcedLogout();
   }
 }

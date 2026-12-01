@@ -14,6 +14,7 @@ import '../../features/auth/presentation/pages/login_screen.dart';
 import '../../features/auth/presentation/pages/register_screen.dart';
 import '../../features/auth/presentation/pages/verify_email_screen.dart';
 import '../../features/auth/presentation/pages/forgot_password_screen.dart';
+import '../../features/onboarding/presentation/pages/profile_completion_screen.dart';
 
 import '../../features/customer/customer_shell.dart';
 import '../../features/customer/presentation/pages/customer_home_screen.dart';
@@ -38,7 +39,9 @@ import '../../features/loyalty/presentation/pages/customer_loyalty_history_scree
 
 GoRouter buildAppRouter(AuthSession session) {
   return GoRouter(
-    initialLocation: RoutePaths.guestHome,
+    // AuthSession.restore() runs before runApp, so a restored customer
+    // lands on their home instead of the guest landing page.
+    initialLocation: session.isAuthenticated ? RoutePaths.customerHome : RoutePaths.guestHome,
     refreshListenable: session,
     redirect: (context, state) {
       final path = state.matchedLocation;
@@ -47,6 +50,13 @@ GoRouter buildAppRouter(AuthSession session) {
       // Guest guard: unauthenticated users may only see guest/auth routes.
       if (!inCustomer) return null;
       if (!session.isAuthenticated) return RoutePaths.login;
+
+      // Profile completion gate: every customer route leads to the
+      // completion screen until it's done, and that screen bounces home
+      // once it isn't needed any more.
+      final onCompletion = path == RoutePaths.customerCompleteProfile;
+      if (session.needsProfileCompletion && !onCompletion) return RoutePaths.customerCompleteProfile;
+      if (!session.needsProfileCompletion && onCompletion) return RoutePaths.customerHome;
       return null;
     },
     routes: [
@@ -55,6 +65,10 @@ GoRouter buildAppRouter(AuthSession session) {
       GoRoute(path: RoutePaths.register, builder: (context, state) => const RegisterScreen()),
       GoRoute(path: RoutePaths.verifyEmail, builder: (context, state) => const VerifyEmailScreen()),
       GoRoute(path: RoutePaths.forgotPassword, builder: (context, state) => const ForgotPasswordScreen()),
+      GoRoute(
+        path: RoutePaths.customerCompleteProfile,
+        builder: (context, state) => const ProfileCompletionScreen(),
+      ),
 
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => CustomerShell(navigationShell: navigationShell),

@@ -6,10 +6,10 @@ import '../../features/profile/data/models/customer_profile_model.dart';
 import '../../features/profile/data/models/update_profile_dto.dart';
 
 /// Class-based service for the customer's own profile. The real backend
-/// splits this across two resources — `/users/me` (phone, address) and
-/// `/customers/me` (skillLevel, hobbies) — so [get]/[update] fan out to both
-/// and merge the result into one [CustomerProfile], keeping the shape the
-/// presentation layer already expects.
+/// splits this across two resources — `/users/me` (phone, address, date of
+/// birth, gender) and `/customers/me` (skillLevel, hobbies) — so
+/// [get]/[update] fan out to both and merge the result into one
+/// [CustomerProfile].
 class ProfileService {
   ProfileService() : _dio = DioClient.instance.dio;
 
@@ -26,11 +26,11 @@ class ProfileService {
     );
   }
 
-  /// The three PUTs below hit different backend resources and don't depend
-  /// on each other, so they run concurrently instead of one after another.
+  /// The PUTs below hit different backend resources and don't depend on each
+  /// other, so they run concurrently instead of one after another.
   Future<CustomerProfile> update(UpdateProfileDTO dto) async {
     final updates = <Future<void>>[];
-    if (dto.phone != null || dto.address != null) {
+    if (dto.touchesUsersMe) {
       updates.add(_updateUsersMe(dto));
     }
     if (dto.skillLevel != null) {
@@ -47,17 +47,25 @@ class ProfileService {
 
   /// The backend's PUT /users/me is a full replace — any field left out of
   /// the body gets set to null server-side. Fetch the current record first
-  /// so fullName/dateOfBirth/gender survive a phone/address edit.
+  /// so fields this update doesn't touch survive it.
   Future<void> _updateUsersMe(UpdateProfileDTO dto) async {
     final currentRes = await _dio.get<Map<String, dynamic>>(ApiConstants.usersMe);
     final current = currentRes.data!['data'] as Map<String, dynamic>;
     await _dio.put<void>(ApiConstants.usersMe, data: {
       'fullName': current['fullName'],
-      'phone': dto.phone ?? current['phone'],
-      'address': dto.address ?? current['address'],
-      'dateOfBirth': current['dateOfBirth'],
-      'gender': current['gender'],
+      'phone': _pick(dto.phone, current['phone']),
+      'address': _pick(dto.address, current['address']),
+      'dateOfBirth': _pick(dto.dateOfBirth, current['dateOfBirth']),
+      'gender': _pick(dto.gender, current['gender']),
     });
+  }
+
+  /// `null` keeps the current value; a blank string clears the field, sent
+  /// as `null` rather than `""` (BE guide: "Ô trống nên gửi null").
+  static Object? _pick(String? next, Object? current) {
+    if (next == null) return current;
+    final trimmed = next.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   Future<List<Hobby>> getAllHobbies() async {
@@ -70,6 +78,8 @@ class ProfileService {
     return CustomerProfile(
       phone: usersMe['phone'] as String? ?? '',
       address: usersMe['address'] as String? ?? '',
+      dateOfBirth: usersMe['dateOfBirth'] as String?,
+      gender: genderFromJson(usersMe['gender'] as String?),
       skillLevel: skillLevelFromJson(customersMe['skillLevel'] as String?),
       hobbies: ((customersMe['hobbies'] as List?) ?? const [])
           .map((e) => HobbyModel.fromJson(e as Map<String, dynamic>).toEntity())

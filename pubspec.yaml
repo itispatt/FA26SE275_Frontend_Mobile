@@ -48,6 +48,7 @@ dependencies:
   google_fonts: ^6.2.1
   webview_flutter: ^4.14.1
   url_launcher: ^6.3.3
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
