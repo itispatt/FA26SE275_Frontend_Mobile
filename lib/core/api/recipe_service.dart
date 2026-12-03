@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
@@ -207,6 +209,49 @@ class RecipeService {
       _bookmarkIdByRecipe.remove(id);
     } on DioException catch (e) {
       throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
+    }
+  }
+
+  /// `GET /api/v1/recipes/{id}/export-pdf`. Throws an [Exception] with a
+  /// Vietnamese message.
+  Future<({Uint8List bytes, String fileName})> exportRecipePdf(String id) async {
+    try {
+      final res = await _dio.get<List<int>>(
+        '${ApiConstants.recipes}/$id/export-pdf',
+        // The BE fetches step images first (up to 20s), past the 15s default.
+        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 60)),
+      );
+      return (bytes: Uint8List.fromList(res.data!), fileName: _pdfFileName(res.headers.value('content-disposition')));
+    } on DioException catch (e) {
+      throw Exception(switch ((e.response?.statusCode, _bytesErrorCode(e))) {
+        (_, 'RECIPE_NOT_FOUND') || (404, _) => 'Không tìm thấy công thức hoặc bạn không có quyền tải.',
+        (401, _) => 'Phiên đăng nhập đã hết hạn.',
+        (null, _) => 'Không thể tải PDF, hãy kiểm tra kết nối mạng.',
+        _ => 'Không tạo được file PDF, vui lòng thử lại.',
+      });
+    }
+  }
+
+  /// The BE builds the name without diacritics, so it is safe as a path
+  /// segment once any separator is stripped.
+  String _pdfFileName(String? disposition) {
+    final value = disposition ?? '';
+    final encoded = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false).firstMatch(value)?.group(1);
+    final plain = RegExp(r'filename="?([^";]+)"?', caseSensitive: false).firstMatch(value)?.group(1);
+    final name = encoded != null ? Uri.decodeComponent(encoded) : plain;
+    final safe = name?.replaceAll(RegExp(r'[/\\]'), '').trim();
+    return safe == null || safe.isEmpty ? 'recipe.pdf' : safe;
+  }
+
+  /// With [ResponseType.bytes] the error body arrives as bytes too.
+  String? _bytesErrorCode(DioException e) {
+    final data = e.response?.data;
+    if (data is! List<int>) return null;
+    try {
+      final json = jsonDecode(utf8.decode(data));
+      return json is Map && json['code'] is String ? json['code'] as String : null;
+    } on FormatException {
+      return null;
     }
   }
 
