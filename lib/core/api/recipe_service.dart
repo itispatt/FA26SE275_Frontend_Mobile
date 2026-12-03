@@ -106,8 +106,9 @@ class RecipeService {
     try {
       await Future.wait([_ensureBookmarksLoaded(), _ensureCategoriesLoaded()]);
       if (personalOnly) {
-        // BE does not filter by owner on its own — never send PERSONAL without
-        // a userId, or other users' personal recipes would leak into the list.
+        // The current BE already limits PERSONAL to the caller's own recipes.
+        // userId is still sent on purpose: an older deployment doesn't, and
+        // would leak other users' personal recipes into this list.
         userId = await _getMyUserId();
         if (userId.isEmpty) throw Exception('Không xác định được tài khoản hiện tại');
       }
@@ -214,6 +215,18 @@ class RecipeService {
   /// of the session instead of letting the customer hit the same wall again.
   bool videoExtractionUnavailable = false;
 
+  /// Used when `EXTRACTION_BUSY` comes without a readable `Retry-After`.
+  static const _defaultBusyRetryAfter = Duration(seconds: 120);
+
+  DateTime? _extractionBusyUntil;
+
+  /// Time left before another extraction may be submitted after
+  /// `EXTRACTION_BUSY`; zero when not blocked. In memory only.
+  Duration get extractionBusyRemaining {
+    final left = _extractionBusyUntil?.difference(DateTime.now());
+    return left == null || left.isNegative ? Duration.zero : left;
+  }
+
   /// Real backend call to `POST /api/v1/media/videos` (multipart, field
   /// `file`). Returns the media id to pass to [extractRecipeFromVideo]. No
   /// points are involved yet, so [cancelToken] can safely abort it.
@@ -309,8 +322,18 @@ class RecipeService {
     if (job.isFailed) {
       throw _extractionError(null, code: job.errorCode, backendMessage: job.errorMessage);
     }
+    final result = job.result;
+    if (result == null) {
+      // SUCCEEDED but the recipe has since been deleted. Resubmitting starts
+      // a new paid job.
+      throw const VideoExtractionException(
+        message: 'Công thức tạo từ video này đã bị xóa.',
+        points: PointsOutcome.kept,
+        canRetry: true,
+      );
+    }
     await _ensureCategoriesLoaded();
-    final model = RecipeSearchModel.fromJson(job.result!['recipe'] as Map<String, dynamic>);
+    final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
     return (recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''), reused: reused);
   }
 
@@ -324,9 +347,17 @@ class RecipeService {
         isConnectionLost: true,
       );
     }
+    final errorCode = code ?? (e == null ? null : _backendCode(e));
+    Duration? retryAfter;
+    if (errorCode == 'EXTRACTION_BUSY') {
+      final seconds = int.tryParse(e?.response?.headers.value('retry-after') ?? '');
+      retryAfter = seconds != null && seconds > 0 ? Duration(seconds: seconds) : _defaultBusyRetryAfter;
+      _extractionBusyUntil = DateTime.now().add(retryAfter);
+    }
     final error = VideoExtractionException.fromExtraction(
       statusCode: e?.response?.statusCode,
-      code: code ?? (e == null ? null : _backendCode(e)),
+      code: errorCode,
+      retryAfter: retryAfter,
       backendMessage: backendMessage ?? (e == null ? null : _backendMessageOrNull(e)),
     );
     if (error.isFeatureDisabled) videoExtractionUnavailable = true;

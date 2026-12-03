@@ -76,6 +76,9 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   Timer? _ticker;
   int _elapsedSeconds = 0;
 
+  /// Redraws the countdown while retrying is blocked by `EXTRACTION_BUSY`.
+  Timer? _busyTicker;
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +88,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   @override
   void dispose() {
     _ticker?.cancel();
+    _busyTicker?.cancel();
     _uploadCancel?.cancel();
     super.dispose();
   }
@@ -166,6 +170,13 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       _balanceAfter = null;
     });
     if (refreshBalance) _refreshBalance();
+    _busyTicker?.cancel();
+    if (e.code == 'EXTRACTION_BUSY') {
+      _busyTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (_recipeService.extractionBusyRemaining == Duration.zero) timer.cancel();
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   /// Refunds/charges just happened server-side, so show the real balance.
@@ -314,6 +325,11 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     );
   }
 
+  String _countdown(Duration left) {
+    final seconds = (left.inMilliseconds / 1000).ceil();
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
   Widget _buildFailed(VideoExtractionException e) {
     final theme = Theme.of(context).textTheme;
     final (title, icon) = switch (e) {
@@ -369,12 +385,27 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     } else if (e.code == 'CUSTOMER_PROFILE_NOT_FOUND') {
       add(AppButton(label: 'Hoàn thiện hồ sơ', onPressed: () => context.go(RoutePaths.customerProfile)));
     } else if (!e.isFeatureDisabled) {
-      if (e.canRetry && _mediaId != null) add(AppButton(label: 'Thử lại', onPressed: _retryExtraction));
+      final wait = _recipeService.extractionBusyRemaining;
+      final blocked = wait > Duration.zero;
+      // AppButton looks the same without onPressed, so dim it explicitly.
+      Widget gate(Widget button) => blocked ? Opacity(opacity: 0.5, child: button) : button;
+      if (e.canRetry && _mediaId != null) {
+        add(
+          gate(
+            AppButton(
+              label: blocked ? 'Thử lại sau ${_countdown(wait)}' : 'Thử lại',
+              onPressed: blocked ? null : _retryExtraction,
+            ),
+          ),
+        );
+      }
       add(
-        AppButton(
-          label: 'Chọn video khác',
-          variant: e.canRetry ? AppButtonVariant.outline : AppButtonVariant.primary,
-          onPressed: () => _exit(VideoExtractionExit.pickAnotherVideo),
+        gate(
+          AppButton(
+            label: 'Chọn video khác',
+            variant: e.canRetry ? AppButtonVariant.outline : AppButtonVariant.primary,
+            onPressed: blocked ? null : () => _exit(VideoExtractionExit.pickAnotherVideo),
+          ),
         ),
       );
     }

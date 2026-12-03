@@ -112,7 +112,12 @@ class VideoExtractionException implements Exception {
   bool get isFeatureDisabled => code == 'EXTRACTION_NOT_CONFIGURED';
 
   /// Maps a failed extraction response per the BE integration guide's table.
-  factory VideoExtractionException.fromExtraction({int? statusCode, String? code, String? backendMessage}) {
+  factory VideoExtractionException.fromExtraction({
+    int? statusCode,
+    String? code,
+    String? backendMessage,
+    Duration? retryAfter,
+  }) {
     switch (code) {
       case 'MEDIA_NOT_VIDEO':
         return VideoExtractionException(
@@ -163,12 +168,13 @@ class VideoExtractionException implements Exception {
           needsReupload: true,
         );
       case 'VIDEO_NOT_READABLE':
-        // Either rejected before charging or refunded after — never kept.
+        // 422 from the POST: rejected before charging. On a FAILED job (no
+        // status code): charged, then refunded.
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
           message: 'Không đọc được video trên máy chủ, hãy tải lại video.',
-          points: PointsOutcome.refunded,
+          points: statusCode == 422 ? PointsOutcome.notCharged : PointsOutcome.refunded,
           needsReupload: true,
         );
       case 'NOT_A_RECIPE':
@@ -224,7 +230,9 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Hệ thống đang bận xử lý nhiều video, vui lòng thử lại sau vài phút.',
+          message: retryAfter == null
+              ? 'Hệ thống đang bận xử lý nhiều video, vui lòng thử lại sau vài phút.'
+              : 'Hệ thống đang bận, thử lại sau ${(retryAfter.inSeconds / 60).ceil()} phút.',
           points: PointsOutcome.refunded,
           canRetry: true,
         );
