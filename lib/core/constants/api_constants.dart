@@ -67,6 +67,9 @@ class ApiConstants {
   /// [mediaVideos], never the file itself.
   static const recipeVideoExtractions = '/api/v1/recipes/video-extractions';
 
+  /// `GET` — poll one extraction job (the POST above only returns a `jobId`).
+  static String recipeVideoExtractionJob(String jobId) => '$recipeVideoExtractions/jobs/$jobId';
+
   /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 50MB.
   static const mediaVideos = '/api/v1/media/videos';
 

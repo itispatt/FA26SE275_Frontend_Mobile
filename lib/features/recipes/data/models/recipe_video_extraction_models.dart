@@ -23,6 +23,46 @@ class VideoUploadLimits {
   }
 }
 
+/// One extraction job as returned by `POST /recipes/video-extractions` (202)
+/// and `GET /recipes/video-extractions/jobs/{jobId}` (the `data` envelope).
+/// Any status other than `SUCCEEDED`/`FAILED` (`PENDING`, `PROCESSING`, ...)
+/// counts as still running.
+class ExtractionJob {
+  const ExtractionJob({
+    required this.jobId,
+    required this.status,
+    this.errorCode,
+    this.errorMessage,
+    this.reused = false,
+    this.result,
+  });
+
+  factory ExtractionJob.fromJson(Map<String, dynamic> json) => ExtractionJob(
+    jobId: json['jobId'] as String,
+    status: (json['status'] as String?) ?? 'PENDING',
+    errorCode: json['errorCode'] as String?,
+    errorMessage: json['errorMessage'] as String?,
+    reused: json['reused'] == true,
+    result: json['result'] as Map<String, dynamic>?,
+  );
+
+  final String jobId;
+  final String status;
+  final String? errorCode;
+  final String? errorMessage;
+
+  /// POST only: an earlier job for the same `mediaId` was returned, so no
+  /// points were charged again.
+  final bool reused;
+
+  /// `{recipe, discrepancies}`, only when [isSucceeded].
+  final Map<String, dynamic>? result;
+
+  bool get isSucceeded => status == 'SUCCEEDED';
+  bool get isFailed => status == 'FAILED';
+  bool get isFinished => isSucceeded || isFailed;
+}
+
 /// What happened to the customer's points when a call failed — drives the
 /// wording of the error screen, since the doc's refund rules differ per code.
 enum PointsOutcome {
@@ -72,7 +112,12 @@ class VideoExtractionException implements Exception {
   bool get isFeatureDisabled => code == 'EXTRACTION_NOT_CONFIGURED';
 
   /// Maps a failed extraction response per the BE integration guide's table.
-  factory VideoExtractionException.fromExtraction({int? statusCode, String? code, String? backendMessage}) {
+  factory VideoExtractionException.fromExtraction({
+    int? statusCode,
+    String? code,
+    String? backendMessage,
+    Duration? retryAfter,
+  }) {
     switch (code) {
       case 'MEDIA_NOT_VIDEO':
         return VideoExtractionException(
@@ -123,12 +168,13 @@ class VideoExtractionException implements Exception {
           needsReupload: true,
         );
       case 'VIDEO_NOT_READABLE':
-        // Either rejected before charging or refunded after — never kept.
+        // 422 from the POST: rejected before charging. On a FAILED job (no
+        // status code): charged, then refunded.
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
           message: 'Không đọc được video trên máy chủ, hãy tải lại video.',
-          points: PointsOutcome.refunded,
+          points: statusCode == 422 ? PointsOutcome.notCharged : PointsOutcome.refunded,
           needsReupload: true,
         );
       case 'NOT_A_RECIPE':
@@ -176,6 +222,33 @@ class VideoExtractionException implements Exception {
           statusCode: statusCode,
           code: code,
           message: 'AI xử lý quá lâu. Hãy thử lại hoặc dùng video ngắn hơn.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'EXTRACTION_BUSY':
+        // 503 from the POST: the BE already refunded.
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: retryAfter == null
+              ? 'Hệ thống đang bận xử lý nhiều video, vui lòng thử lại sau vài phút.'
+              : 'Hệ thống đang bận, thử lại sau ${(retryAfter.inSeconds / 60).ceil()} phút.',
+          points: PointsOutcome.refunded,
+          canRetry: true,
+        );
+      case 'JOB_NOT_FOUND':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Không tìm thấy tác vụ xử lý video này.',
+          points: PointsOutcome.unknown,
+          isConnectionLost: true,
+        );
+      case 'EXTRACTION_FAILED':
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Có lỗi hệ thống khi tạo công thức, vui lòng thử lại.',
           points: PointsOutcome.refunded,
           canRetry: true,
         );

@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -66,6 +70,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   final _recipeService = RecipeService();
   final _interactionService = InteractionHistoryService();
   bool _viewRecorded = false;
+  bool _exportingPdf = false;
   final _comment = TextEditingController();
   int _myRating = 0;
   Map<int, int> _ratingBreakdown = const {};
@@ -142,6 +147,33 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       }
       setState(() => _detailLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// Downloads the PDF to the temp directory and opens the share sheet, from
+  /// which the customer can save or send it.
+  Future<void> _exportPdf() async {
+    final messenger = ScaffoldMessenger.of(context);
+    // iPad anchors the share popover to this rect.
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _exportingPdf = true);
+    messenger.showSnackBar(const SnackBar(content: Text('Đang tạo PDF…')));
+    try {
+      final pdf = await _recipeService.exportRecipePdf(_recipe.id);
+      final dir = await getTemporaryDirectory();
+      final file = await File('${dir.path}/${pdf.fileName}').writeAsBytes(pdf.bytes);
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')], sharePositionOrigin: origin),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _exportingPdf = false);
     }
   }
 
@@ -350,6 +382,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
         appBar: AppBar(
           title: Text(recipe.title),
           actions: [
+            if (AuthScope.of(context).isAuthenticated)
+              IconButton(
+                icon: _exportingPdf
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.picture_as_pdf_outlined),
+                tooltip: 'Tải PDF',
+                onPressed: _exportingPdf ? null : _exportPdf,
+              ),
             if (recipe.isPersonal)
               IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xoá công thức', onPressed: _deleteRecipe),
             IconButton(

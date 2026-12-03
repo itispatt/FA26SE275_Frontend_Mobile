@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
@@ -334,6 +336,11 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   /// answers 402 when points are short).
   LoyaltyBalance? _balance;
 
+  /// Redraws while submitting is blocked by `EXTRACTION_BUSY`.
+  Timer? _busyTicker;
+
+  Duration get _busyRemaining => RecipeService().extractionBusyRemaining;
+
   bool get _hasEnoughPoints {
     final balance = _balance;
     return balance == null || balance.balance >= balance.recipeVideoPrice;
@@ -343,6 +350,18 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   void initState() {
     super.initState();
     _loadBalance();
+    if (_busyRemaining > Duration.zero) {
+      _busyTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (_busyRemaining == Duration.zero) timer.cancel();
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _busyTicker?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadBalance() async {
@@ -468,8 +487,14 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: video != null && _hasEnoughPoints ? _confirmAndStart : null,
-                child: const Text('Tạo công thức'),
+                onPressed: video != null && _hasEnoughPoints && _busyRemaining == Duration.zero
+                    ? _confirmAndStart
+                    : null,
+                child: Text(
+                  _busyRemaining == Duration.zero
+                      ? 'Tạo công thức'
+                      : 'Hệ thống đang bận, thử lại sau ${(_busyRemaining.inSeconds / 60).ceil()} phút',
+                ),
               ),
             ),
           ],
