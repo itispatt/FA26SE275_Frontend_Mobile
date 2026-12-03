@@ -156,7 +156,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           padding: const EdgeInsets.all(AppSpacing.base),
           children: [
             AppCard(
-              onTap: () => context.go(RoutePaths.customerAiIngredients),
+              onTap: () => context.push(RoutePaths.customerAiIngredients),
               child: Row(
                 children: [
                   const Icon(Icons.auto_awesome, color: AppColors.primary, size: 28),

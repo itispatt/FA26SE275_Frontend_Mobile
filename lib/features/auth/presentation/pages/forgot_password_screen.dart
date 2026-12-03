@@ -7,6 +7,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_verification.dart';
 import '../widgets/rate_limit_cooldown.dart';
@@ -107,6 +108,49 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
 
   @override
   Widget build(BuildContext context) {
+    // Reached with `go`, so there is no stack to pop: Back steps through the
+    // flow itself.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Future<void> _handleBack() async {
+    if (_isSubmitting) return;
+    switch (_step) {
+      case _Step.email:
+      case _Step.done:
+        context.go(RoutePaths.login);
+      case _Step.otp:
+        _restartFromEmail();
+      case _Step.newPassword:
+        // The code is already used up on this step, so going back means
+        // requesting a new one.
+        final discard = await confirmDiscard(
+          context,
+          title: 'Bỏ đặt lại mật khẩu?',
+          message: 'Bạn sẽ phải yêu cầu mã xác minh mới.',
+        );
+        if (discard && mounted) _restartFromEmail();
+    }
+  }
+
+  void _restartFromEmail() {
+    AuthScope.of(context).service.cancelPasswordReset();
+    setState(() {
+      _step = _Step.email;
+      _pending = null;
+      _submitted = false;
+      _errorMessage = null;
+      _newPassword.clear();
+    });
+  }
+
+  Widget _buildContent(BuildContext context) {
     final session = AuthScope.of(context);
 
     switch (_step) {
@@ -165,13 +209,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
                   if (mounted) setState(() => _step = _Step.newPassword);
                 },
                 onResend: session.service.resendPasswordResetCode,
-                onChangeEmail: () {
-                  session.service.cancelPasswordReset();
-                  setState(() {
-                    _step = _Step.email;
-                    _pending = null;
-                  });
-                },
+                onChangeEmail: _restartFromEmail,
               ),
             ],
           ),

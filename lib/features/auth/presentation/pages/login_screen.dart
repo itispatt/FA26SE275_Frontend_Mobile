@@ -7,6 +7,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/login_dto.dart';
+import '../../../../shared/widgets/back_to.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/rate_limit_cooldown.dart';
 
@@ -107,6 +108,14 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
 
   @override
   Widget build(BuildContext context) {
+    // Reached with `go`, so there is no stack to pop.
+    return BackTo(
+      path: RoutePaths.guestHome,
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     return AuthScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../data/models/recipe_suggestion_models.dart';
@@ -153,6 +154,8 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // Root navigator: on the tab's navigator, Android back exits the app.
+      useRootNavigator: true,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext).textTheme;
         final statusCode = e.statusCode;
@@ -161,58 +164,62 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
           402 => ('Không đủ điểm thưởng', Icons.toll_outlined),
           _ => ('Không thể nhận diện ảnh', Icons.error_outline),
         };
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.base,
-            AppSpacing.base,
-            AppSpacing.base,
-            AppSpacing.base + MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, color: AppColors.destructive),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: Text(title, style: theme.titleMedium)),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(e.message, style: theme.bodyMedium),
-              const SizedBox(height: AppSpacing.md),
-              if (statusCode == 402)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: AppButton(
-                    label: 'Xem lịch sử điểm',
-                    variant: AppButtonVariant.outline,
+        return SafeArea(
+          top: false,
+          minimum: EdgeInsets.zero,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.base,
+              AppSpacing.base,
+              AppSpacing.base,
+              AppSpacing.base + MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: AppColors.destructive),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: Text(title, style: theme.titleMedium)),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(e.message, style: theme.bodyMedium),
+                const SizedBox(height: AppSpacing.md),
+                if (statusCode == 402)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: AppButton(
+                      label: 'Xem lịch sử điểm',
+                      variant: AppButtonVariant.outline,
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        context.push(RoutePaths.customerLoyaltyHistory);
+                      },
+                    ),
+                  ),
+                if (statusCode == 429 || statusCode == 402)
+                  AppButton(
+                    label: 'Nhập tay nguyên liệu',
                     onPressed: () {
                       Navigator.of(sheetContext).pop();
-                      context.push(RoutePaths.customerLoyaltyHistory);
+                      _goManualEntry();
                     },
+                  )
+                else
+                  AppButton(
+                    label: 'Thử lại',
+                    onPressed: _lastSource == null
+                        ? null
+                        : () {
+                            Navigator.of(sheetContext).pop();
+                            _pickImage(_lastSource!);
+                          },
                   ),
-                ),
-              if (statusCode == 429 || statusCode == 402)
-                AppButton(
-                  label: 'Nhập tay nguyên liệu',
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    _goManualEntry();
-                  },
-                )
-              else
-                AppButton(
-                  label: 'Thử lại',
-                  onPressed: _lastSource == null
-                      ? null
-                      : () {
-                          Navigator.of(sheetContext).pop();
-                          _pickImage(_lastSource!);
-                        },
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -227,6 +234,21 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
       Navigator.of(context).pop(<SelectedIngredient>[]);
     } else {
       context.push(RoutePaths.customerAiIngredients);
+    }
+  }
+
+  /// A scan result was paid for with points, so don't drop it on one Back.
+  Future<void> _handleBack() async {
+    final discard = await confirmDiscard(
+      context,
+      title: 'Bỏ kết quả quét?',
+      message: 'Lượt quét này đã được tính. Bỏ đi thì bạn phải quét lại.',
+    );
+    if (!discard || !mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      _retake(); // The AI-Scan tab has nothing to pop to.
     }
   }
 
@@ -261,100 +283,106 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     final theme = Theme.of(context).textTheme;
     final result = _result;
     final hasConfirmable = _chosen.whereType<SelectedIngredient>().isNotEmpty || _manual.isNotEmpty;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Quét nguyên liệu')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.base),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_balance != null) ...[
-              _PointsCard(
-                balance: _balance!,
-                onViewHistory: () async {
-                  await context.push(RoutePaths.customerLoyaltyHistory);
-                  if (mounted) _loadBalance();
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(12)),
-                clipBehavior: Clip.antiAlias,
-                child: Center(
-                  child: _isProcessing
-                      ? const CircularProgressIndicator()
-                      : _image != null
-                          ? Image.file(_image!, fit: BoxFit.cover, width: double.infinity, height: double.infinity)
-                          : const Icon(Icons.camera_alt_outlined, size: 48, color: AppColors.mutedForeground),
+    return PopScope(
+      canPop: _result == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Quét nguyên liệu')),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_balance != null) ...[
+                _PointsCard(
+                  balance: _balance!,
+                  onViewHistory: () async {
+                    await context.push(RoutePaths.customerLoyaltyHistory);
+                    if (mounted) _loadBalance();
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(12)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Center(
+                    child: _isProcessing
+                        ? const CircularProgressIndicator()
+                        : _image != null
+                            ? Image.file(_image!, fit: BoxFit.cover, width: double.infinity, height: double.infinity)
+                            : const Icon(Icons.camera_alt_outlined, size: 48, color: AppColors.mutedForeground),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            if (_error != null) ...[
-              Text(_error!, style: theme.bodyMedium?.copyWith(color: AppColors.destructive)),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-            if (result != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              if (_error != null) ...[
+                Text(_error!, style: theme.bodyMedium?.copyWith(color: AppColors.destructive)),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (result != null) ...[
+                Text(
+                  'Còn ${result.remainingDailyQuota} lượt chụp hôm nay · ${result.pointsBalance} điểm',
+                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (_image == null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        label: 'Máy ảnh',
+                        variant: AppButtonVariant.outline,
+                        icon: const Icon(Icons.camera_outlined, size: 18),
+                        onPressed: _isProcessing || !_canAfford ? null : _pickFromCamera,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: AppButton(
+                        label: 'Thư viện ảnh',
+                        variant: AppButtonVariant.outline,
+                        icon: const Icon(Icons.photo_library_outlined, size: 18),
+                        onPressed: _isProcessing || !_canAfford ? null : _pickFromGallery,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                AppButton(
+                  label: 'Chụp lại',
+                  variant: AppButtonVariant.outline,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  onPressed: _isProcessing ? null : _retake,
+                ),
+              if (result != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                if (result.ingredients.isEmpty)
+                  Text('Không nhận diện được nguyên liệu nào, hãy nhập tay nhé.', style: theme.bodyMedium)
+                else ...[
+                  Text('Nguyên liệu đã nhận diện — chỉnh sửa nếu cần', style: theme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (var i = 0; i < result.ingredients.length; i++) _recognizedRow(context, i, result.ingredients[i]),
+                ],
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              Text('Hoặc nhập tay nguyên liệu', style: theme.titleMedium),
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                'Còn ${result.remainingDailyQuota} lượt chụp hôm nay · ${result.pointsBalance} điểm',
+                'Không cần chụp ảnh — bạn có thể tự thêm nguyên liệu nếu quét không nhận diện được.',
                 style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
               ),
               const SizedBox(height: AppSpacing.sm),
-            ],
-            if (_image == null)
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: 'Máy ảnh',
-                      variant: AppButtonVariant.outline,
-                      icon: const Icon(Icons.camera_outlined, size: 18),
-                      onPressed: _isProcessing || !_canAfford ? null : _pickFromCamera,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: AppButton(
-                      label: 'Thư viện ảnh',
-                      variant: AppButtonVariant.outline,
-                      icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      onPressed: _isProcessing || !_canAfford ? null : _pickFromGallery,
-                    ),
-                  ),
-                ],
-              )
-            else
-              AppButton(
-                label: 'Chụp lại',
-                variant: AppButtonVariant.outline,
-                icon: const Icon(Icons.refresh, size: 18),
-                onPressed: _isProcessing ? null : _retake,
-              ),
-            if (result != null) ...[
+              IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
               const SizedBox(height: AppSpacing.lg),
-              if (result.ingredients.isEmpty)
-                Text('Không nhận diện được nguyên liệu nào, hãy nhập tay nhé.', style: theme.bodyMedium)
-              else ...[
-                Text('Nguyên liệu đã nhận diện — chỉnh sửa nếu cần', style: theme.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                for (var i = 0; i < result.ingredients.length; i++) _recognizedRow(context, i, result.ingredients[i]),
-              ],
+              AppButton(label: 'Xác nhận', onPressed: hasConfirmable ? _confirm : null),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            Text('Hoặc nhập tay nguyên liệu', style: theme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Không cần chụp ảnh — bạn có thể tự thêm nguyên liệu nếu quét không nhận diện được.',
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
-            const SizedBox(height: AppSpacing.lg),
-            AppButton(label: 'Xác nhận', onPressed: hasConfirmable ? _confirm : null),
-          ],
+          ),
         ),
       ),
     );

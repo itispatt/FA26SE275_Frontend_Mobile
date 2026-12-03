@@ -32,6 +32,9 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   /// null when the form is building a brand-new request.
   QuoteRequest? _editingQuote;
   bool _showForm = false;
+
+  /// Form contents as opened, to tell whether closing it would lose anything.
+  String _formSnapshot = '';
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _phoneError;
@@ -81,6 +84,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       _selectedItems.clear();
       _phoneError = null;
       _showForm = true;
+      _formSnapshot = _formState();
     });
   }
 
@@ -95,6 +99,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         ..addAll(quote.items);
       _phoneError = null;
       _showForm = true;
+      _formSnapshot = _formState();
     });
   }
 
@@ -217,6 +222,33 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     );
   }
 
+  String _formState() => [
+        _content.text,
+        _contactPhone.text,
+        _contactName.text,
+        for (final item in _selectedItems) '${item.productUnitId}x${item.quantity}',
+      ].join('|');
+
+  /// Shared by the X button, "Huỷ" and system Back.
+  Future<void> _closeForm() async {
+    if (_isSubmitting) return;
+    if (_formState() != _formSnapshot) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Bỏ nội dung đã nhập?'),
+          content: const Text('Các thay đổi trong yêu cầu này sẽ không được lưu.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Ở lại')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Bỏ')),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    setState(() => _showForm = false);
+  }
+
   Future<void> _submit() async {
     final phone = _contactPhone.text.trim();
     final phoneValid = _phoneRegExp.hasMatch(phone);
@@ -297,24 +329,31 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_showForm ? (_editingQuote != null ? 'Sửa yêu cầu' : 'Yêu cầu mới') : 'Yêu cầu đặt sỉ'),
-        leading: _showForm
-            ? IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _showForm = false))
-            : null,
+    return PopScope(
+      // With the form open, Back returns to the list.
+      canPop: !_showForm,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeForm();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_showForm ? (_editingQuote != null ? 'Sửa yêu cầu' : 'Yêu cầu mới') : 'Yêu cầu đặt sỉ'),
+          leading: _showForm
+              ? IconButton(icon: const Icon(Icons.close), onPressed: _closeForm)
+              : null,
+        ),
+        body: _showForm ? _buildForm(context) : _buildList(context),
+        floatingActionButton: _showForm || _quotes.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: _openNewForm,
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.primaryForeground,
+                icon: const Icon(Icons.add),
+                label: const Text('Yêu cầu mới'),
+              ),
+        bottomNavigationBar: _showForm ? _buildFormActions(context) : null,
       ),
-      body: _showForm ? _buildForm(context) : _buildList(context),
-      floatingActionButton: _showForm || _quotes.isEmpty
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _openNewForm,
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.primaryForeground,
-              icon: const Icon(Icons.add),
-              label: const Text('Yêu cầu mới'),
-            ),
-      bottomNavigationBar: _showForm ? _buildFormActions(context) : null,
     );
   }
 
@@ -695,7 +734,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                     child: AppButton(
                       label: 'Hủy',
                       variant: AppButtonVariant.outline,
-                      onPressed: () => setState(() => _showForm = false),
+                      onPressed: _closeForm,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
