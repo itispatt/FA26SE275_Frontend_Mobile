@@ -6,6 +6,7 @@ import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/currency_utils.dart';
+import 'app_button.dart';
 
 class _ProductImagePlaceholder extends StatelessWidget {
   const _ProductImagePlaceholder();
@@ -33,16 +34,21 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// Circular icon button drawn at [size] but always hit-testable over a
+/// [kMinInteractiveDimension] (48dp) square — the visual stays compact while
+/// the touch target meets the Material minimum.
 class _CircleIconButton extends StatelessWidget {
   const _CircleIconButton({
     required this.icon,
     required this.backgroundColor,
     required this.iconColor,
     required this.size,
+    required this.tooltip,
     this.onTap,
   });
 
   final IconData icon;
+  final String tooltip;
   final Color backgroundColor;
   final Color iconColor;
   final double size;
@@ -51,24 +57,42 @@ class _CircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disabled = onTap == null;
-    return Material(
-      color: disabled ? backgroundColor.withValues(alpha: 0.4) : backgroundColor,
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(width: size, height: size, child: Icon(icon, size: size * 0.6, color: iconColor)),
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      child: Tooltip(
+        message: tooltip,
+        child: InkResponse(
+          onTap: onTap,
+          radius: kMinInteractiveDimension / 2,
+          child: SizedBox.square(
+            dimension: kMinInteractiveDimension,
+            child: Center(
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: disabled ? backgroundColor.withValues(alpha: 0.4) : backgroundColor,
+                ),
+                child: Icon(icon, size: size * 0.6, color: iconColor),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Add-to-cart control for a [ProductCard]: a lone "+" button when the
-/// product isn't in the cart yet, or an inline `[ − ] qty [ + ]` stepper once
-/// it is. Driven entirely by [quantity] (read from [CartController] by the
-/// parent) rather than owning local state, so it always reflects the cart's
-/// actual truth — e.g. a line removed from the cart screen is reflected here
-/// too, without the two falling out of sync.
+/// Add-to-cart row for a [ProductCard], always [kMinInteractiveDimension]
+/// tall so every card in the grid lines up: a full-width "Thêm vào giỏ"
+/// button when the product isn't in the cart yet, or a full-width
+/// `[ − ]  qty  [ + ]` stepper once it is. Driven entirely by [quantity]
+/// (read from [CartController] by the parent) rather than owning local
+/// state, so it always reflects the cart's actual truth — e.g. a line removed
+/// from the cart screen is reflected here too, without the two falling out
+/// of sync.
 class _AddToCartControl extends StatelessWidget {
   const _AddToCartControl({required this.quantity, required this.maxQuantity, required this.onChanged});
 
@@ -79,45 +103,57 @@ class _AddToCartControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (quantity <= 0) {
-      return _CircleIconButton(
-        icon: Icons.add,
-        backgroundColor: AppColors.primary,
-        iconColor: AppColors.primaryForeground,
-        size: 28,
-        onTap: maxQuantity > 0 ? () => onChanged(1) : null,
+      final available = maxQuantity > 0;
+      return SizedBox(
+        height: kMinInteractiveDimension,
+        width: double.infinity,
+        child: Center(
+          child: SizedBox(
+            width: double.infinity,
+            child: AppButton(
+              label: available ? 'Thêm vào giỏ' : 'Hết hàng',
+              size: AppButtonSize.sm,
+              icon: available ? const Icon(Icons.add_shopping_cart, size: 16) : null,
+              onPressed: available ? () => onChanged(1) : null,
+            ),
+          ),
+        ),
       );
     }
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(AppRadius.full),
-      ),
+    return SizedBox(
+      height: kMinInteractiveDimension,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           _CircleIconButton(
             icon: Icons.remove,
             backgroundColor: AppColors.primary,
             iconColor: AppColors.primaryForeground,
-            size: 24,
+            size: 32,
+            tooltip: 'Giảm số lượng',
             onTap: () => onChanged(quantity - 1),
           ),
-          Container(
-            constraints: const BoxConstraints(minWidth: 20),
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            alignment: Alignment.center,
-            child: Text(
-              '$quantity',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: AppTypography.sm, fontWeight: FontWeight.w500),
+          Expanded(
+            child: Container(
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(AppRadius.full),
+              ),
+              child: Text(
+                '$quantity',
+                textAlign: TextAlign.center,
+                semanticsLabel: 'Số lượng trong giỏ: $quantity',
+                style: const TextStyle(fontSize: AppTypography.sm, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
           _CircleIconButton(
             icon: Icons.add,
             backgroundColor: AppColors.primary,
             iconColor: AppColors.primaryForeground,
-            size: 24,
+            size: 32,
+            tooltip: 'Tăng số lượng',
             onTap: quantity < maxQuantity ? () => onChanged(quantity + 1) : null,
           ),
         ],
@@ -138,9 +174,43 @@ class ProductCard extends StatelessWidget {
   final Product product;
   final VoidCallback? onTap;
 
+  // Layout constants of the text block under the image — shared by [build]
+  // and [contentHeight] so the grid cell is always exactly as tall as the
+  // card, at any screen width and any system text size.
+  static const double _padH = 10;
+  static const double _padTop = AppSpacing.sm;
+  static const double _padBottom = 10;
+  static const double _gapBrandName = 2;
+  static const double _gapNameUnit = AppSpacing.xs;
+  static const double _gapUnitPrice = 6;
+  static const double _gapPriceControl = AppSpacing.xs;
+  static const double _border = 0.5;
+  static const double _tightLine = 1.2;
+  static const double _bodyLine = 1.4;
+
+  static double _line(TextScaler scaler, double fontSize, double lineHeight) => scaler.scale(fontSize) * lineHeight;
+
+  /// Height of everything below the square image, for the given text scale.
+  /// The grid sizes each cell as `cardWidth + contentHeight(scaler)`.
+  static double contentHeight(TextScaler scaler) =>
+      _border * 2 +
+      _padTop +
+      _line(scaler, AppTypography.xs, _tightLine) + // brand
+      _gapBrandName +
+      _line(scaler, AppTypography.sm, _tightLine) * 2 + // name (2 lines)
+      _gapNameUnit +
+      _line(scaler, AppTypography.xs, _bodyLine) + // unit · stock
+      _gapUnitPrice +
+      _line(scaler, AppTypography.xs, _bodyLine) + // strikethrough price
+      _line(scaler, AppTypography.sm, _bodyLine) + // sale price
+      _gapPriceControl +
+      kMinInteractiveDimension + // add-to-cart row
+      _padBottom;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
     final unit = product.defaultUnit;
     final cartController = CartScope.of(context);
 
@@ -182,7 +252,7 @@ class ProductCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.card,
             borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: AppColors.border, width: 0.5),
+            border: Border.all(color: AppColors.border, width: _border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,111 +303,129 @@ class ProductCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                padding: const EdgeInsets.fromLTRB(_padH, _padTop, _padH, _padBottom),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Reserve the brand line's height even when there is no
-                    // brand, so cards with and without a brand still line up
-                    // the rest of their content (name/price/add-to-cart row)
-                    // at the same vertical position in the grid.
+                    // Every line below sits in a box of fixed (text-scaled)
+                    // height, so all cards line up in the grid and
+                    // [contentHeight] can size the grid cell exactly.
+                    // The brand line is reserved even when there is no brand.
                     SizedBox(
-                      height: AppTypography.xs * 1.2,
+                      height: _line(scaler, AppTypography.xs, _tightLine),
                       child: product.brand.isEmpty
                           ? null
                           : Text(
                               product.brand,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.bodySmall?.copyWith(fontSize: AppTypography.xs, color: AppColors.mutedForeground),
+                              style: theme.bodySmall?.copyWith(
+                                fontSize: AppTypography.xs,
+                                color: AppColors.mutedForeground,
+                                height: _tightLine,
+                              ),
                             ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: _gapBrandName),
                     // Fixed height for 2 lines regardless of actual line
                     // count, so a 1-line name doesn't leave the rest of the
-                    // card (unit/stock/price row) sitting higher than on a
-                    // card with a 2-line name — keeps every cell in the grid
-                    // visually aligned instead of looking uneven.
+                    // card sitting higher than on a card with a 2-line name.
                     SizedBox(
-                      height: AppTypography.sm * 1.2 * 2,
+                      height: _line(scaler, AppTypography.sm, _tightLine) * 2,
                       child: Text(
                         product.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.bodyMedium?.copyWith(fontSize: AppTypography.sm, fontWeight: FontWeight.w500, height: 1.2),
+                        style: theme.bodyMedium?.copyWith(
+                          fontSize: AppTypography.sm,
+                          fontWeight: FontWeight.w500,
+                          height: _tightLine,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            unitLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.bodySmall?.copyWith(fontSize: AppTypography.xs, color: AppColors.mutedForeground),
-                          ),
-                        ),
-                        Text(
-                          isOutOfStock ? 'Hết hàng' : 'Còn $unitStock',
-                          style: theme.bodySmall?.copyWith(
-                            fontSize: AppTypography.xs,
-                            fontWeight: isOutOfStock || isLowStock ? FontWeight.w600 : FontWeight.normal,
-                            color: isOutOfStock
-                                ? AppColors.destructive
-                                : isLowStock
-                                ? AppColors.secondary
-                                : AppColors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (originalPrice != null)
-                                Text(
-                                  formatVnd(originalPrice),
-                                  style: theme.bodySmall?.copyWith(
-                                    fontSize: AppTypography.xs,
-                                    color: AppColors.mutedForeground,
-                                    decoration: TextDecoration.lineThrough,
-                                  ),
-                                ),
-                              Text(
-                                formatVnd(salePrice),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.bodyMedium?.copyWith(
-                                  fontSize: AppTypography.sm,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primary,
-                                ),
+                    const SizedBox(height: _gapNameUnit),
+                    SizedBox(
+                      height: _line(scaler, AppTypography.xs, _bodyLine),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              unitLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodySmall?.copyWith(
+                                fontSize: AppTypography.xs,
+                                color: AppColors.mutedForeground,
+                                height: _bodyLine,
                               ),
-                            ],
+                            ),
                           ),
+                          Flexible(
+                            child: Text(
+                              isOutOfStock ? 'Hết hàng' : 'Còn $unitStock',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodySmall?.copyWith(
+                                fontSize: AppTypography.xs,
+                                height: _bodyLine,
+                                fontWeight: isOutOfStock || isLowStock ? FontWeight.w600 : FontWeight.normal,
+                                color: isOutOfStock
+                                    ? AppColors.destructive
+                                    : isLowStock
+                                    ? AppColors.secondary
+                                    : AppColors.mutedForeground,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: _gapUnitPrice),
+                    // Strikethrough line is reserved even without a discount
+                    // so prices and the add-to-cart row line up across cards.
+                    SizedBox(
+                      height: _line(scaler, AppTypography.xs, _bodyLine),
+                      child: originalPrice == null
+                          ? null
+                          : Text(
+                              formatVnd(originalPrice),
+                              maxLines: 1,
+                              style: theme.bodySmall?.copyWith(
+                                fontSize: AppTypography.xs,
+                                height: _bodyLine,
+                                color: AppColors.mutedForeground,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                    ),
+                    SizedBox(
+                      height: _line(scaler, AppTypography.sm, _bodyLine),
+                      child: Text(
+                        formatVnd(salePrice),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodyMedium?.copyWith(
+                          fontSize: AppTypography.sm,
+                          height: _bodyLine,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
                         ),
-                        _AddToCartControl(
-                          quantity: cartQuantity,
-                          maxQuantity: isOutOfStock ? 0 : unitStock,
-                          onChanged: (quantity) {
-                            if (quantity <= 0) {
-                              cartController.removeProduct(product.id, unit: unit);
-                            } else if (cartQuantity == 0) {
-                              cartController.addProduct(product, quantity: quantity, unit: unit);
-                            } else {
-                              cartController.updateQuantity(product.id, quantity, unit: unit);
-                            }
-                          },
-                        ),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(height: _gapPriceControl),
+                    _AddToCartControl(
+                      quantity: cartQuantity,
+                      maxQuantity: isOutOfStock ? 0 : unitStock,
+                      onChanged: (quantity) {
+                        if (quantity <= 0) {
+                          cartController.removeProduct(product.id, unit: unit);
+                        } else if (cartQuantity == 0) {
+                          cartController.addProduct(product, quantity: quantity, unit: unit);
+                        } else {
+                          cartController.updateQuantity(product.id, quantity, unit: unit);
+                        }
+                      },
                     ),
                   ],
                 ),

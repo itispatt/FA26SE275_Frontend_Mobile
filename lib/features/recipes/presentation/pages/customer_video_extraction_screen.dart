@@ -265,6 +265,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           automaticallyImplyLeading: false,
           leading: IconButton(
             icon: Icon(failed ? Icons.arrow_back : Icons.close),
+            tooltip: failed ? 'Quay lại' : 'Đóng',
             onPressed: failed ? () => _exit(VideoExtractionExit.refreshList) : _confirmLeave,
           ),
         ),

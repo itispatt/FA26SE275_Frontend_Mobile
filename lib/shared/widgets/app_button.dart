@@ -38,7 +38,9 @@ class AppButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[icon!, const SizedBox(width: AppSpacing.xs)],
-              Text(label),
+              // Ellipsize instead of overflowing when the button is narrower
+              // than its label (tight layouts, large system text size).
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
             ],
           );
 

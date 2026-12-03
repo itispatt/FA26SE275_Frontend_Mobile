@@ -261,7 +261,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       body: _refreshable(ListView(
         // Always scrollable so pull-to-refresh also works on a short order.
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.base),
+        // + bottom system inset: this route sits outside the tab shell, so
+        // nothing else keeps the action buttons clear of the gesture bar.
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             children: [

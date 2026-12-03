@@ -209,7 +209,14 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
-                padding: const EdgeInsets.all(AppSpacing.base),
+                // + bottom system inset: this route sits outside the tab
+                // shell, so nothing else keeps "Lưu" clear of the gesture bar.
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.base,
+                  AppSpacing.base,
+                  AppSpacing.base,
+                  AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   AppInput(
                     controller: _receiverName,

@@ -340,7 +340,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         appBar: AppBar(
           title: Text(_showForm ? (_editingQuote != null ? 'Sửa yêu cầu' : 'Yêu cầu mới') : 'Yêu cầu đặt sỉ'),
           leading: _showForm
-              ? IconButton(icon: const Icon(Icons.close), onPressed: _closeForm)
+              ? IconButton(icon: const Icon(Icons.close), tooltip: 'Đóng', onPressed: _closeForm)
               : null,
         ),
         body: _showForm ? _buildForm(context) : _buildList(context),
@@ -577,7 +577,10 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border),
       ),
+      // Quantity stepper sits under the name (not beside it) so the name keeps
+      // the full width and every control can have a 48dp touch target.
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _ProductThumb(name: name, imageUrl: _imageFor(item)),
           const SizedBox(width: AppSpacing.md),
@@ -588,34 +591,39 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                 Text(name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (item.unitName.isNotEmpty)
                   Text(item.unitName, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-              ],
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(AppRadius.full),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _QtyButton(
-                  icon: Icons.remove,
-                  onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
+                const SizedBox(height: AppSpacing.xs),
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _QtyButton(
+                        icon: Icons.remove,
+                        tooltip: 'Giảm số lượng',
+                        onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
+                      ),
+                      _QtyField(
+                        key: ValueKey(item.productUnitId),
+                        quantity: item.quantity,
+                        onChanged: (q) => setState(() => _setQuantity(index, q)),
+                      ),
+                      _QtyButton(
+                        icon: Icons.add,
+                        tooltip: 'Tăng số lượng',
+                        onPressed: () => setState(() => _changeQuantity(index, 1)),
+                      ),
+                    ],
+                  ),
                 ),
-                _QtyField(
-                  key: ValueKey(item.productUnitId),
-                  quantity: item.quantity,
-                  onChanged: (q) => setState(() => _setQuantity(index, q)),
-                ),
-                _QtyButton(icon: Icons.add, onPressed: () => setState(() => _changeQuantity(index, 1))),
               ],
             ),
           ),
           IconButton(
             tooltip: 'Xóa',
-            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.delete_outline, color: AppColors.destructive, size: 20),
             onPressed: () => setState(() => _selectedItems.removeAt(index)),
           ),
@@ -865,18 +873,18 @@ class _QtyFieldState extends State<_QtyField> {
 }
 
 class _QtyButton extends StatelessWidget {
-  const _QtyButton({required this.icon, required this.onPressed});
+  const _QtyButton({required this.icon, required this.tooltip, required this.onPressed});
 
   final IconData icon;
+  final String tooltip;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
+    // Standard IconButton size: 48x48 touch target (Material minimum).
     return IconButton(
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-      padding: EdgeInsets.zero,
       iconSize: 18,
+      tooltip: tooltip,
       icon: Icon(icon),
       onPressed: onPressed,
     );

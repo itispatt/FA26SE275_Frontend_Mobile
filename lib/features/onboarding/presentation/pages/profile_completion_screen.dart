@@ -192,7 +192,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           leading: _step == 1 && !_isSaving
-              ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => setState(() => _step = 0))
+              ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Quay lại', onPressed: () => setState(() => _step = 0))
               : null,
           title: Text('Bước ${_step + 1}/2'),
           actions: [

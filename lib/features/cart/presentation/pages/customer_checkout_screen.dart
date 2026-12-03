@@ -547,7 +547,14 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       child: Scaffold(
         appBar: AppBar(title: const Text('Thanh toán')),
         body: ListView(
-          padding: const EdgeInsets.all(AppSpacing.base),
+          // + bottom system inset: this route sits outside the tab shell, so
+          // nothing else keeps the last button clear of the gesture bar.
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Text('Tóm tắt đơn hàng', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),

@@ -323,10 +323,17 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              _QuantityButton(icon: Icons.remove, onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null),
-              SizedBox(width: 48, child: Text('$_quantity', textAlign: TextAlign.center, style: theme.titleMedium)),
+              _QuantityButton(
+                icon: Icons.remove,
+                tooltip: 'Giảm số lượng',
+                onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+              ),
+              // 32 (not 48): each button now carries 8px of invisible tap
+              // area on either side, so the visible spacing stays the same.
+              SizedBox(width: 32, child: Text('$_quantity', textAlign: TextAlign.center, style: theme.titleMedium)),
               _QuantityButton(
                 icon: Icons.add,
+                tooltip: 'Tăng số lượng',
                 onPressed: !_canBuy || atMaxQuantity ? null : () => setState(() => _quantity++),
               ),
             ],
@@ -408,22 +415,37 @@ class _ProductImagePlaceholder extends StatelessWidget {
 }
 
 class _QuantityButton extends StatelessWidget {
-  const _QuantityButton({required this.icon, this.onPressed});
+  const _QuantityButton({required this.icon, required this.tooltip, this.onPressed});
 
   final IconData icon;
+  final String tooltip;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(AppRadius.full),
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.border)),
-        child: Icon(icon, size: 16, color: onPressed == null ? AppColors.mutedForeground : AppColors.foreground),
+    // 32px circle drawn inside a 48x48 tap target (Material minimum).
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: Tooltip(
+        message: tooltip,
+        child: InkResponse(
+          onTap: onPressed,
+          radius: 24,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.border)),
+                child: Icon(icon, size: 16, color: onPressed == null ? AppColors.mutedForeground : AppColors.foreground),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

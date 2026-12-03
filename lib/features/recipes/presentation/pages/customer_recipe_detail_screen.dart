@@ -444,7 +444,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
                 }
               },
-              tooltip: 'Lưu',
+              tooltip: recipe.isBookmarked ? 'Bỏ lưu' : 'Lưu',
             ),
           ],
         ),
@@ -828,7 +828,6 @@ class _IngredientRow extends StatelessWidget {
               onPressed: () => onAddToCart(productId),
               icon: const Icon(Icons.add_shopping_cart_outlined, size: 20, color: AppColors.primary),
               tooltip: 'Thêm vào giỏ',
-              visualDensity: VisualDensity.compact,
             ),
         ],
       ),
@@ -1246,7 +1245,8 @@ class _CommentTile extends StatelessWidget {
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                       minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      // Default `padded` tap target: the button still looks
+                      // compact but reserves a 48dp-tall touch area.
                       foregroundColor: AppColors.mutedForeground,
                     ),
                     icon: const Icon(Icons.reply, size: 16),

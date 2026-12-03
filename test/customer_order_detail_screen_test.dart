@@ -114,15 +114,15 @@ void main() {
       await _pump(tester, _Backend(_json(voucherCode: 'SALE10', voucherDiscount: 30000, total: 295000)));
 
       expect(find.text('Mã giảm giá (SALE10)'), findsOneWidget);
-      expect(find.text('-30000₫'), findsOneWidget);
-      expect(find.text('295000₫'), findsOneWidget, reason: 'total comes from OrderResponse, not recomputed');
+      expect(find.text('-30.000đ'), findsOneWidget);
+      expect(find.text('295.000đ'), findsOneWidget, reason: 'total comes from OrderResponse, not recomputed');
     });
 
     testWidgets('an order without a voucher has no voucher row', (tester) async {
       await _pump(tester, _Backend(_json(total: 325000)));
 
       expect(find.textContaining('Mã giảm giá'), findsNothing);
-      expect(find.text('325000₫'), findsOneWidget);
+      expect(find.text('325.000đ'), findsOneWidget);
     });
 
     testWidgets('a cancelled order with a voucher says it was given back', (tester) async {

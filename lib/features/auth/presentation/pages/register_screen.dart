@@ -122,6 +122,7 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
               errorText: _passwordError,
               suffixIcon: IconButton(
                 icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
                 onPressed: () => setState(() => _showPassword = !_showPassword),
               ),
             ),

@@ -176,17 +176,24 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Sản phẩm nổi bật', style: theme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            SizedBox(
-              height: 96,
-              child: PageView.builder(
-                itemCount: _products.length > 3 ? 3 : _products.length,
-                itemBuilder: (context, index) =>
-                    Padding(padding: const EdgeInsets.only(right: AppSpacing.sm), child: _ProductBanner(product: _products[index])),
+            // Section headings share one style (titleLarge) so both sections
+            // read at the same level; the AI card title above is a card title.
+            // No products → no heading over an empty box.
+            if (_products.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text('Sản phẩm nổi bật', style: theme.titleLarge),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                height: 96,
+                child: PageView.builder(
+                  itemCount: _products.length > 3 ? 3 : _products.length,
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: _ProductBanner(product: _products[index]),
+                  ),
+                ),
               ),
-            ),
+            ],
             if (_recommendations.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.lg),
               Text('Gợi ý riêng cho bạn', style: theme.titleLarge),

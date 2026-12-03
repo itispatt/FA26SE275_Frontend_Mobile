@@ -119,6 +119,7 @@ class _RecipeVideoPlayerState extends State<RecipeVideoPlayer> {
               : IconButton(
                   iconSize: 56,
                   icon: Icon(_hasError ? Icons.error_outline : Icons.play_circle_fill, color: Colors.white),
+                  tooltip: _hasError ? 'Thử phát lại video' : 'Phát video',
                   onPressed: _start,
                 ),
         ),
