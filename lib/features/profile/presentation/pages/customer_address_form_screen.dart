@@ -3,6 +3,7 @@ import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/shipping_service.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
 import '../../data/models/customer_address_dto.dart';
@@ -38,6 +39,31 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
   bool _isSaving = false;
   String? _error;
 
+  /// Form contents once loaded; null while loading (nothing to lose yet).
+  String? _snapshot;
+
+  String _formState() => [
+        _receiverName.text,
+        _receiverPhone.text,
+        _addressDetail.text,
+        _city?.code,
+        _district?.code,
+        _ward?.code,
+        _defaultAddress,
+      ].join('|');
+
+  bool get _isDirty => _snapshot != null && _formState() != _snapshot;
+
+  Future<void> _handleBack() async {
+    if (_isSaving) return;
+    final discard = await confirmDiscard(
+      context,
+      title: 'Bỏ thay đổi?',
+      message: 'Địa chỉ bạn đang nhập sẽ không được lưu.',
+    );
+    if (discard && mounted) Navigator.of(context).pop();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -66,7 +92,10 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
 
     final address = widget.address;
     if (address == null) {
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _snapshot = _formState();
+      });
       return;
     }
     final city = cities.where((c) => c.code == address.provinceCode).firstOrNull;
@@ -89,7 +118,10 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
         _ward = ward;
       });
     }
-    setState(() => _isLoading = false);
+    setState(() {
+      _isLoading = false;
+      _snapshot = _formState();
+    });
   }
 
   Future<void> _onCitySelected(AddressOption? city) async {
@@ -166,73 +198,79 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.address != null;
-    return Scaffold(
-      appBar: AppBar(title: Text(isEditing ? 'Sửa địa chỉ' : 'Thêm địa chỉ mới')),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.base),
-              children: [
-                AppInput(
-                  controller: _receiverName,
-                  label: 'Tên người nhận',
-                  hintText: 'Họ và tên',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppInput(
-                  controller: _receiverPhone,
-                  label: 'Số điện thoại',
-                  keyboardType: TextInputType.phone,
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<AddressOption>(
-                  initialValue: _city,
-                  decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
-                  items: [for (final c in _cities) DropdownMenuItem(value: c, child: Text(c.name))],
-                  onChanged: _onCitySelected,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<AddressOption>(
-                  initialValue: _district,
-                  decoration: const InputDecoration(labelText: 'Quận/Huyện'),
-                  items: [for (final d in _districts) DropdownMenuItem(value: d, child: Text(d.name))],
-                  onChanged: _city == null ? null : _onDistrictSelected,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<AddressOption>(
-                  initialValue: _ward,
-                  decoration: const InputDecoration(labelText: 'Phường/Xã'),
-                  items: [for (final w in _wards) DropdownMenuItem(value: w, child: Text(w.name))],
-                  onChanged: _district == null ? null : (w) => setState(() => _ward = w),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppInput(
-                  controller: _addressDetail,
-                  label: 'Địa chỉ chi tiết',
-                  hintText: 'Tên đường, số nhà',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Đặt làm địa chỉ mặc định'),
-                  value: _defaultAddress,
-                  onChanged: (value) => setState(() => _defaultAddress = value),
-                ),
-                if (_error != null) ...[
+    return PopScope(
+      canPop: !_isDirty && !_isSaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(isEditing ? 'Sửa địa chỉ' : 'Thêm địa chỉ mới')),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                children: [
+                  AppInput(
+                    controller: _receiverName,
+                    label: 'Tên người nhận',
+                    hintText: 'Họ và tên',
+                    onChanged: (_) => setState(() {}),
+                  ),
                   const SizedBox(height: AppSpacing.sm),
-                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  AppInput(
+                    controller: _receiverPhone,
+                    label: 'Số điện thoại',
+                    keyboardType: TextInputType.phone,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  DropdownButtonFormField<AddressOption>(
+                    initialValue: _city,
+                    decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
+                    items: [for (final c in _cities) DropdownMenuItem(value: c, child: Text(c.name))],
+                    onChanged: _onCitySelected,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  DropdownButtonFormField<AddressOption>(
+                    initialValue: _district,
+                    decoration: const InputDecoration(labelText: 'Quận/Huyện'),
+                    items: [for (final d in _districts) DropdownMenuItem(value: d, child: Text(d.name))],
+                    onChanged: _city == null ? null : _onDistrictSelected,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  DropdownButtonFormField<AddressOption>(
+                    initialValue: _ward,
+                    decoration: const InputDecoration(labelText: 'Phường/Xã'),
+                    items: [for (final w in _wards) DropdownMenuItem(value: w, child: Text(w.name))],
+                    onChanged: _district == null ? null : (w) => setState(() => _ward = w),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppInput(
+                    controller: _addressDetail,
+                    label: 'Địa chỉ chi tiết',
+                    hintText: 'Tên đường, số nhà',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Đặt làm địa chỉ mặc định'),
+                    value: _defaultAddress,
+                    onChanged: (value) => setState(() => _defaultAddress = value),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  AppButton(
+                    label: _isSaving ? 'Đang lưu…' : 'Lưu địa chỉ',
+                    isLoading: _isSaving,
+                    onPressed: _canSave ? _save : null,
+                  ),
                 ],
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: _isSaving ? 'Đang lưu…' : 'Lưu địa chỉ',
-                  isLoading: _isSaving,
-                  onPressed: _canSave ? _save : null,
-                ),
-              ],
-            ),
+              ),
+      ),
     );
   }
 }

@@ -41,6 +41,7 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
   late final List<String> _returnUrls = widget.returnUrls ?? ApiConstants.payosReturnUrls;
   bool _isLoading = true;
   String? _error;
+  bool _isConfirmingExit = false;
 
   @override
   void initState() {
@@ -70,6 +71,9 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
 
   NavigationDecision _onNavigationRequest(NavigationRequest request) {
     if (isPayosReturnUrl(request.url, _returnUrls)) {
+      // The exit dialog may be on top: close it first so the pop below
+      // closes this screen, not the dialog.
+      if (_isConfirmingExit) Navigator.of(context).pop(false);
       Navigator.of(context).pop();
       return NavigationDecision.prevent;
     }
@@ -104,35 +108,72 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
     _controller.loadRequest(Uri.parse(widget.checkoutUrl));
   }
 
+  /// System Back: step back inside the payment page first.
+  Future<void> _handleBack() async {
+    final canGoBack = await _controller.canGoBack();
+    if (!mounted) return;
+    if (canGoBack) {
+      await _controller.goBack();
+    } else {
+      await _close();
+    }
+  }
+
+  /// Asks before leaving a live payment page; a failed load has nothing to lose.
+  Future<void> _close() async {
+    if (_error != null) return Navigator.of(context).pop();
+    if (_isConfirmingExit) return;
+    _isConfirmingExit = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Thoát thanh toán?'),
+        content: const Text('Đơn hàng đã được tạo. Bạn có thể thanh toán lại trong chi tiết đơn.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Thoát')),
+        ],
+      ),
+    );
+    _isConfirmingExit = false;
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Đóng', onPressed: () => Navigator.of(context).pop()),
-        title: const Text('Thanh toán PayOS'),
-      ),
-      body: Stack(
-        children: [
-          if (_error == null)
-            WebViewWidget(controller: _controller)
-          else
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: AppSpacing.md),
-                    AppButton(label: 'Thử lại', onPressed: _retry),
-                  ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Đóng', onPressed: _close),
+          title: const Text('Thanh toán PayOS'),
+        ),
+        body: Stack(
+          children: [
+            if (_error == null)
+              WebViewWidget(controller: _controller)
+            else
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(label: 'Thử lại', onPressed: _retry),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          if (_isLoading && _error == null) const LinearProgressIndicator(),
-        ],
+            if (_isLoading && _error == null) const LinearProgressIndicator(),
+          ],
+        ),
       ),
     );
   }

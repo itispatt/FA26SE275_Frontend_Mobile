@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../data/models/otp_pending_model.dart';
+import '../../../../shared/widgets/back_to.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/otp_verification.dart';
 
@@ -43,6 +44,14 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Auth screens are reached with `go`, so there is no stack to pop.
+    return BackTo(
+      path: _verified ? RoutePaths.login : RoutePaths.register,
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final session = AuthScope.of(context);
 
     if (_verified) {

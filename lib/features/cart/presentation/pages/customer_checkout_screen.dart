@@ -8,6 +8,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../core/api/customer_address_service.dart';
@@ -84,6 +85,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     _recipientName.addListener(_onFormFieldChanged);
     _recipientPhone.addListener(_onFormFieldChanged);
     _addressDetail.addListener(_onFormFieldChanged);
+    _note.addListener(_onFormFieldChanged);
   }
 
   @override
@@ -119,6 +121,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     _recipientName.removeListener(_onFormFieldChanged);
     _recipientPhone.removeListener(_onFormFieldChanged);
     _addressDetail.removeListener(_onFormFieldChanged);
+    _note.removeListener(_onFormFieldChanged);
     _recipientName.dispose();
     _recipientPhone.dispose();
     _addressDetail.dispose();
@@ -211,7 +214,33 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       _recipientName.text = address.receiverName;
       _recipientPhone.text = address.receiverPhone;
       _addressDetail.text = address.addressDetail;
+      _autofilled = _shippingFormState();
     });
+  }
+
+  /// The shipping form as last filled from a saved address; the empty form
+  /// until then. Anything different from it was entered by hand.
+  String _autofilled = ['', '', '', null, null, null].join('|');
+
+  String _shippingFormState() => [
+        _recipientName.text,
+        _recipientPhone.text,
+        _addressDetail.text,
+        _city?.code,
+        _district?.code,
+        _ward?.code,
+      ].join('|');
+
+  bool get _hasTypedInput => _note.text.trim().isNotEmpty || _shippingFormState() != _autofilled;
+
+  Future<void> _handleBack() async {
+    if (_isSubmitting) return;
+    final discard = await confirmDiscard(
+      context,
+      title: 'Rời trang thanh toán?',
+      message: 'Thông tin giao hàng và ghi chú bạn vừa nhập sẽ không được lưu.',
+    );
+    if (discard && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _openAddressPicker() async {
@@ -472,7 +501,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       }
     }
     if (!mounted) return;
-    context.go(RoutePaths.customerOrderDetail, extra: order.id);
+    // Home first, then push: Back from the new order goes Home instead of
+    // walking through history and the (now stale) cart and out of the app.
+    final router = GoRouter.of(context);
+    router.go(RoutePaths.customerHome);
+    router.push(RoutePaths.customerOrderDetail, extra: order.id);
     if (notice != null)
       messenger.showSnackBar(
         SnackBar(content: Text(notice), duration: const Duration(seconds: 6)),
@@ -503,273 +536,281 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       shippingFee: _rate?.totalFee ?? 0,
     );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Thanh toán')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.base),
-        children: [
-          Text('Tóm tắt đơn hàng', style: theme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in items)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text('${item.product.name} x${item.quantity}'),
-                        ),
-                        Text('${item.subtotal.toStringAsFixed(0)}₫'),
-                      ],
+    return PopScope(
+      // Leaving mid-request would skip the cart cleanup and PayOS step while
+      // the order is still created.
+      canPop: !_isSubmitting && !_hasTypedInput,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Thanh toán')),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          children: [
+            Text('Tóm tắt đơn hàng', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('${item.product.name} x${item.quantity}'),
+                          ),
+                          Text('${item.subtotal.toStringAsFixed(0)}₫'),
+                        ],
+                      ),
                     ),
-                  ),
-                const Divider(),
-                Row(
-                  children: [
-                    const Text('Tạm tính'),
-                    const Spacer(),
-                    Text('${subtotal.toStringAsFixed(0)}₫'),
-                  ],
-                ),
-                if (pricing.hasVoucher)
+                  const Divider(),
                   Row(
                     children: [
-                      Expanded(
-                        child: Text('Giảm giá (${pricing.voucherCode})'),
-                      ),
+                      const Text('Tạm tính'),
+                      const Spacer(),
+                      Text('${subtotal.toStringAsFixed(0)}₫'),
+                    ],
+                  ),
+                  if (pricing.hasVoucher)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Giảm giá (${pricing.voucherCode})'),
+                        ),
+                        Text(
+                          '-${formatDong(pricing.voucherDiscount)}',
+                          style: const TextStyle(color: AppColors.success),
+                        ),
+                      ],
+                    ),
+                  Row(
+                    children: [
+                      const Text('Phí vận chuyển'),
+                      const Spacer(),
                       Text(
-                        '-${formatDong(pricing.voucherDiscount)}',
-                        style: const TextStyle(color: AppColors.success),
+                        _rate == null
+                            ? '—'
+                            : '${_rate!.totalFee.toStringAsFixed(0)}₫',
                       ),
                     ],
                   ),
-                Row(
-                  children: [
-                    const Text('Phí vận chuyển'),
-                    const Spacer(),
-                    Text(
-                      _rate == null
-                          ? '—'
-                          : '${_rate!.totalFee.toStringAsFixed(0)}₫',
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    const Text('Tổng cộng'),
-                    const Spacer(),
-                    Text(
-                      '${total.toStringAsFixed(0)}₫',
-                      style: theme.titleMedium?.copyWith(
-                        color: AppColors.primary,
+                  Row(
+                    children: [
+                      const Text('Tổng cộng'),
+                      const Spacer(),
+                      Text(
+                        '${total.toStringAsFixed(0)}₫',
+                        style: theme.titleMedium?.copyWith(
+                          color: AppColors.primary,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Số tiền cuối cùng do hệ thống xác nhận khi đặt hàng.',
-                  style: theme.bodySmall?.copyWith(
-                    color: AppColors.mutedForeground,
+                    ],
                   ),
-                ),
-                ..._buildPointsLines(pricing, theme),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Thông tin giao hàng', style: theme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          Builder(
-            builder: (context) {
-              final selected = _savedAddresses
-                  .where((a) => a.id == _selectedAddressId)
-                  .firstOrNull;
-              return AppCard(
-                onTap: _openAddressPicker,
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: selected == null
-                          ? Text(
-                              _savedAddresses.isEmpty
-                                  ? 'Chưa có địa chỉ đã lưu'
-                                  : 'Chọn địa chỉ nhận hàng',
-                              style: theme.bodyMedium,
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${selected.receiverName} · ${selected.receiverPhone}',
-                                  style: theme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  selected.fullAddress,
-                                  style: theme.bodySmall,
-                                ),
-                              ],
-                            ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right,
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Số tiền cuối cùng do hệ thống xác nhận khi đặt hàng.',
+                    style: theme.bodySmall?.copyWith(
                       color: AppColors.mutedForeground,
                     ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Hoặc chỉnh sửa thông tin giao hàng bên dưới',
-            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppInput(
-            controller: _recipientName,
-            label: 'Tên người nhận',
-            hintText: 'Họ và tên',
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppInput(
-            controller: _recipientPhone,
-            label: 'Số điện thoại người nhận',
-            keyboardType: TextInputType.phone,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (_addressError != null) ...[
-            Text(
-              _addressError!,
-              style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+                  ),
+                  ..._buildPointsLines(pricing, theme),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Thông tin giao hàng', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            Builder(
+              builder: (context) {
+                final selected = _savedAddresses
+                    .where((a) => a.id == _selectedAddressId)
+                    .firstOrNull;
+                return AppCard(
+                  onTap: _openAddressPicker,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: selected == null
+                            ? Text(
+                                _savedAddresses.isEmpty
+                                    ? 'Chưa có địa chỉ đã lưu'
+                                    : 'Chọn địa chỉ nhận hàng',
+                                style: theme.bodyMedium,
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${selected.receiverName} · ${selected.receiverPhone}',
+                                    style: theme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    selected.fullAddress,
+                                    style: theme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.mutedForeground,
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: AppSpacing.sm),
-          ],
-          DropdownButtonFormField<AddressOption>(
-            initialValue: _city,
-            decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
-            items: [
-              for (final c in _cities)
-                DropdownMenuItem(value: c, child: Text(c.name)),
-            ],
-            onChanged: _onCitySelected,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          DropdownButtonFormField<AddressOption>(
-            initialValue: _district,
-            decoration: const InputDecoration(labelText: 'Quận/Huyện'),
-            items: [
-              for (final d in _districts)
-                DropdownMenuItem(value: d, child: Text(d.name)),
-            ],
-            onChanged: _city == null ? null : _onDistrictSelected,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          DropdownButtonFormField<AddressOption>(
-            initialValue: _ward,
-            decoration: const InputDecoration(labelText: 'Phường/Xã'),
-            items: [
-              for (final w in _wards)
-                DropdownMenuItem(value: w, child: Text(w.name)),
-            ],
-            onChanged: _district == null ? null : _onWardSelected,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppInput(
-            controller: _addressDetail,
-            label: 'Địa chỉ chi tiết',
-            hintText: 'Tên đường, số nhà',
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppInput(
-            controller: _note,
-            label: 'Ghi chú đơn hàng (không bắt buộc)',
-            hintText: 'Ghi chú cho người giao hàng',
-            maxLines: 2,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Phương thức thanh toán', style: theme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          // Values must match the backend's `PaymentMethod` enum exactly
-          // (`COD` / `PAYOS` — see `order.enums.PaymentMethod`), not a
-          // Vietnamese label, since both `/shipping/rates` and `/orders`
-          // deserialize this field straight into that enum and reject
-          // anything else with a 400.
-          for (final method in const ['COD', 'PAYOS'])
-            RadioListTile<String>(
-              value: method,
-              groupValue: _paymentMethod,
-              title: Text(
-                method == 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản',
-              ),
-              onChanged: (value) => _onPaymentMethodChanged(value!),
-              contentPadding: EdgeInsets.zero,
+            Text(
+              'Hoặc chỉnh sửa thông tin giao hàng bên dưới',
+              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
             ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Phương thức vận chuyển', style: theme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          if (_ward == null)
-            Text(
-              'Chọn tỉnh/thành, quận/huyện và phường/xã để xem các phương thức vận chuyển.',
-              style: theme.bodySmall,
-            )
-          else if (_isLoadingRates)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: CircularProgressIndicator(),
+            const SizedBox(height: AppSpacing.sm),
+            AppInput(
+              controller: _recipientName,
+              label: 'Tên người nhận',
+              hintText: 'Họ và tên',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppInput(
+              controller: _recipientPhone,
+              label: 'Số điện thoại người nhận',
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_addressError != null) ...[
+              Text(
+                _addressError!,
+                style: theme.bodySmall?.copyWith(color: AppColors.destructive),
               ),
-            )
-          else if (_rateError != null)
-            Text(
-              _rateError!,
-              style: theme.bodySmall?.copyWith(color: AppColors.destructive),
-            )
-          else if (_rates.isEmpty)
-            Text(
-              'Không có phương thức vận chuyển nào cho địa chỉ này.',
-              style: theme.bodySmall,
-            )
-          else
-            for (final rate in _rates)
-              RadioListTile<ShippingRate>(
-                value: rate,
-                groupValue: _rate,
-                title: Text('${rate.carrierName} — ${rate.service}'),
-                subtitle: Text(
-                  rate.expected == null
-                      ? '${rate.totalFee.toStringAsFixed(0)}₫'
-                      : '${rate.expected} · ${rate.totalFee.toStringAsFixed(0)}₫',
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            DropdownButtonFormField<AddressOption>(
+              initialValue: _city,
+              decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
+              items: [
+                for (final c in _cities)
+                  DropdownMenuItem(value: c, child: Text(c.name)),
+              ],
+              onChanged: _onCitySelected,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<AddressOption>(
+              initialValue: _district,
+              decoration: const InputDecoration(labelText: 'Quận/Huyện'),
+              items: [
+                for (final d in _districts)
+                  DropdownMenuItem(value: d, child: Text(d.name)),
+              ],
+              onChanged: _city == null ? null : _onDistrictSelected,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<AddressOption>(
+              initialValue: _ward,
+              decoration: const InputDecoration(labelText: 'Phường/Xã'),
+              items: [
+                for (final w in _wards)
+                  DropdownMenuItem(value: w, child: Text(w.name)),
+              ],
+              onChanged: _district == null ? null : _onWardSelected,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppInput(
+              controller: _addressDetail,
+              label: 'Địa chỉ chi tiết',
+              hintText: 'Tên đường, số nhà',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppInput(
+              controller: _note,
+              label: 'Ghi chú đơn hàng (không bắt buộc)',
+              hintText: 'Ghi chú cho người giao hàng',
+              maxLines: 2,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Phương thức thanh toán', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            // Values must match the backend's `PaymentMethod` enum exactly
+            // (`COD` / `PAYOS` — see `order.enums.PaymentMethod`), not a
+            // Vietnamese label, since both `/shipping/rates` and `/orders`
+            // deserialize this field straight into that enum and reject
+            // anything else with a 400.
+            for (final method in const ['COD', 'PAYOS'])
+              RadioListTile<String>(
+                value: method,
+                groupValue: _paymentMethod,
+                title: Text(
+                  method == 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản',
                 ),
-                onChanged: (value) => setState(() => _rate = value),
+                onChanged: (value) => _onPaymentMethodChanged(value!),
                 contentPadding: EdgeInsets.zero,
               ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Mã giảm giá', style: theme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          _buildVoucherCard(
-            pricing,
-            theme,
-            subtotal,
-            enabled: items.isNotEmpty && !_isSubmitting,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppButton(
-            label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
-            isLoading: _isSubmitting,
-            onPressed: items.isEmpty || !_canSubmit ? null : _confirm,
-          ),
-        ],
+            const SizedBox(height: AppSpacing.lg),
+            Text('Phương thức vận chuyển', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            if (_ward == null)
+              Text(
+                'Chọn tỉnh/thành, quận/huyện và phường/xã để xem các phương thức vận chuyển.',
+                style: theme.bodySmall,
+              )
+            else if (_isLoadingRates)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_rateError != null)
+              Text(
+                _rateError!,
+                style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+              )
+            else if (_rates.isEmpty)
+              Text(
+                'Không có phương thức vận chuyển nào cho địa chỉ này.',
+                style: theme.bodySmall,
+              )
+            else
+              for (final rate in _rates)
+                RadioListTile<ShippingRate>(
+                  value: rate,
+                  groupValue: _rate,
+                  title: Text('${rate.carrierName} — ${rate.service}'),
+                  subtitle: Text(
+                    rate.expected == null
+                        ? '${rate.totalFee.toStringAsFixed(0)}₫'
+                        : '${rate.expected} · ${rate.totalFee.toStringAsFixed(0)}₫',
+                  ),
+                  onChanged: (value) => setState(() => _rate = value),
+                  contentPadding: EdgeInsets.zero,
+                ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Mã giảm giá', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            _buildVoucherCard(
+              pricing,
+              theme,
+              subtotal,
+              enabled: items.isNotEmpty && !_isSubmitting,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
+              isLoading: _isSubmitting,
+              onPressed: items.isEmpty || !_canSubmit ? null : _confirm,
+            ),
+          ],
+        ),
       ),
     );
   }

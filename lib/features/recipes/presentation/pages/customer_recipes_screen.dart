@@ -129,6 +129,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     final request = await showModalBottomSheet<VideoExtractionRequest>(
       context: context,
       isScrollControlled: true,
+      // Root navigator: on the tab's navigator, Android back exits the app.
+      useRootNavigator: true,
       builder: (_) => const _VideoExtractionSheet(),
     );
     if (request == null || !mounted) return;
