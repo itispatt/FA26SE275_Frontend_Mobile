@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/auth_scope.dart';
+import '../../../../core/realtime/notification_center.dart';
+import '../../../../shared/widgets/notification_badge.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -409,7 +411,19 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.notifications_outlined),
                     title: const Text('Thông báo'),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: ListenableBuilder(
+                      listenable: NotificationCenter.instance,
+                      builder: (context, _) {
+                        final count = NotificationCenter.instance.unreadCount;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (count > 0) NotificationCountPill(count: count),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        );
+                      },
+                    ),
                     onTap: () => context.push(RoutePaths.customerNotifications),
                   ),
                   const Divider(height: 1),

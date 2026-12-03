@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
@@ -6,6 +8,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/notification_service.dart';
 import '../../../../core/network/api_error_messages.dart';
+import '../../../../core/realtime/notification_center.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../domain/entities/notification.dart';
 import '../../../quotes/domain/entities/quote_request.dart';
@@ -24,12 +27,38 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   bool _isLoading = true;
   String? _error;
 
-  int get _unreadCount => _notifications.where((n) => !n.isRead).length;
+  final _center = NotificationCenter.instance;
+  StreamSubscription<AppNotification>? _liveSubscription;
+
+  /// The backend's total (`unread-count`), not just the unread ones among the
+  /// loaded page; falls back to the loaded page if that is higher (e.g. the
+  /// count request failed).
+  int get _unreadCount {
+    final loaded = _notifications.where((n) => !n.isRead).length;
+    return _center.unreadCount > loaded ? _center.unreadCount : loaded;
+  }
 
   @override
   void initState() {
     super.initState();
+    _center.addListener(_onCenterChanged);
+    // Pushed while this screen is open: show it on top right away.
+    _liveSubscription = _center.incoming.listen((n) {
+      if (!mounted || _notifications.any((e) => e.id == n.id)) return;
+      setState(() => _notifications = [n, ..._notifications]);
+    });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _center.removeListener(_onCenterChanged);
+    _liveSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _onCenterChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -39,6 +68,8 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
     });
     try {
       final response = await _notificationService.getAll();
+      // Keep the badge in step with what this screen shows.
+      unawaited(_center.refreshUnreadCount());
       if (!mounted) return;
       setState(() {
         _notifications = response.data;
@@ -60,6 +91,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   Future<void> _markAllRead() async {
     try {
       await _notificationService.markAllRead();
+      _center.markedAllRead();
       if (!mounted) return;
       setState(() {
         _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
@@ -76,6 +108,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       // target instead of leaving the tap with no response.
       try {
         final updated = await _notificationService.markRead(notification.id);
+        _center.markedRead();
         if (!mounted) return;
         setState(() {
           final index = _notifications.indexWhere((n) => n.id == updated.id);

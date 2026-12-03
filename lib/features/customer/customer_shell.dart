@@ -13,7 +13,8 @@ const customerTabs = [
   AppNavTab(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Trang chủ'),
   AppNavTab(icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book, label: 'Công thức'),
   AppNavTab(icon: Icons.storefront_outlined, selectedIcon: Icons.storefront, label: 'Cửa hàng'),
-  AppNavTab(icon: Icons.person_outlined, selectedIcon: Icons.person, label: 'Hồ sơ'),
+  // The notifications screen is reached from the profile tab.
+  AppNavTab(icon: Icons.person_outlined, selectedIcon: Icons.person, label: 'Hồ sơ', showsUnreadNotifications: true),
 ];
 
 class CustomerShell extends StatefulWidget {

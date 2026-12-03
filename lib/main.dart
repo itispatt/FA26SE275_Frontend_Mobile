@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/network/dio_client.dart';
+import 'core/realtime/live_notification_snackbar.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/auth_scope.dart';
 import 'core/routing/auth_session.dart';
@@ -50,8 +53,20 @@ class _AppRootState extends State<AppRoot> {
   final _cart = CartController();
   late final GoRouter _router = buildAppRouter(_session);
 
+  /// Root messenger, so live-notification snackbars can be shown from
+  /// outside any screen's context.
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final StreamSubscription<Object?> _liveNotifications;
+
+  @override
+  void initState() {
+    super.initState();
+    _liveNotifications = listenForLiveNotifications(router: _router, messengerKey: _messengerKey);
+  }
+
   @override
   void dispose() {
+    _liveNotifications.cancel();
     _session.dispose();
     _cart.dispose();
     super.dispose();
@@ -68,6 +83,7 @@ class _AppRootState extends State<AppRoot> {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           routerConfig: _router,
+          scaffoldMessengerKey: _messengerKey,
           // Vietnamese is the only display language (team decision); the
           // localization delegates stay so Material widgets such as the date
           // picker and dialogs render in Vietnamese too.

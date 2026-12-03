@@ -8,6 +8,7 @@ import '../../features/auth/domain/entities/user_account.dart';
 import '../../features/onboarding/data/onboarding_store.dart';
 import '../constants/app_role.dart';
 import '../network/auth_events.dart';
+import '../realtime/notification_center.dart';
 
 /// Session/auth-state holder for the router guard, plus the auth service the
 /// auth screens talk to. Call [signIn] with a user to authenticate; it is a
@@ -51,6 +52,11 @@ class AuthSession extends ChangeNotifier {
     // account's comments/bookmarks to the new one.
     RecipeService().resetSession();
     _user = user;
+    // Restart so a switched account never keeps the previous one's socket
+    // or count.
+    NotificationCenter.instance
+      ..stop()
+      ..start();
     _needsProfileCompletion = await _checkProfileCompletion(user);
     notifyListeners();
   }
@@ -67,6 +73,7 @@ class AuthSession extends ChangeNotifier {
     _user = null;
     _needsProfileCompletion = false;
     RecipeService().resetSession();
+    NotificationCenter.instance.stop();
     notifyListeners();
   }
 

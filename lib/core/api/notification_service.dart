@@ -31,6 +31,16 @@ class NotificationService {
     }
   }
 
+  /// `GET /notifications/unread-count` → `{unreadCount}`.
+  Future<int> getUnreadCount() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.notifications}/unread-count');
+      return ((res.data!['data'] as Map<String, dynamic>)['unreadCount'] as num?)?.toInt() ?? 0;
+    } on DioException catch (e) {
+      throw Exception('Không thể tải số thông báo chưa đọc: ${e.message}');
+    }
+  }
+
   Future<AppNotification> markRead(String id) async {
     try {
       final res = await _dio.patch<Map<String, dynamic>>('${ApiConstants.notifications}/$id/read');
