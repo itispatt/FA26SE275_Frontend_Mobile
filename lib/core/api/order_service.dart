@@ -3,6 +3,7 @@ import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/orders/domain/entities/expected_points.dart';
 import '../../features/orders/domain/entities/order.dart';
+import '../../features/orders/domain/entities/order_history.dart';
 import '../../features/orders/data/models/create_order_dto.dart';
 import '../../features/orders/data/models/order_model.dart';
 
@@ -48,6 +49,16 @@ class OrderService {
     final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.orders}/$id');
     final data = res.data!['data'] as Map<String, dynamic>;
     return OrderModel.fromJson(data).toEntity();
+  }
+
+  /// `GET /orders/{id}/history` — the order's timeline, oldest first, not
+  /// paged. (`GET /orders/{id}/tracking` is not used: it only repeats
+  /// status/createdAt/deliveredAt from [getById] plus `updatedAt`/
+  /// `cancelledAt`, with no carrier tracking data.)
+  Future<List<OrderHistoryEntry>> getHistory(String id) async {
+    final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.orders}/$id/history');
+    final data = res.data!['data'] as List? ?? const [];
+    return data.map((e) => OrderHistoryModel.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   Future<Order> create(CreateOrderDTO dto) async {

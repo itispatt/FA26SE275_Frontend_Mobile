@@ -47,4 +47,9 @@ class RoutePaths {
   static const customerNotifications = '/customer/notifications';
   static const customerLoyaltyHistory = '/customer/loyalty';
   static const customerRequestQuote = '/customer/request-quote';
+
+  /// Route pattern for one wholesale request — navigate with
+  /// [customerRequestQuoteDetailOf].
+  static const customerRequestQuoteDetail = '/customer/request-quote/:id';
+  static String customerRequestQuoteDetailOf(String id) => '/customer/request-quote/${Uri.encodeComponent(id)}';
 }

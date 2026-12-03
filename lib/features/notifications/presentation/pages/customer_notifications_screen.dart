@@ -8,6 +8,7 @@ import '../../../../core/api/notification_service.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../domain/entities/notification.dart';
+import '../../../quotes/domain/entities/quote_request.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
   const CustomerNotificationsScreen({super.key});
@@ -116,7 +117,15 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
         }
         break;
       case NotificationRefType.requestQuote:
-        context.push(RoutePaths.customerRequestQuote);
+        if (refId == null) {
+          context.push(RoutePaths.customerRequestQuote);
+          break;
+        }
+        // The detail screen pops with the loaded request when "Sửa" is tapped;
+        // the edit form lives on the list screen, so open it there.
+        final editQuote = await context.push<QuoteRequest>(RoutePaths.customerRequestQuoteDetailOf(refId));
+        if (!mounted || editQuote == null) return;
+        context.push(RoutePaths.customerRequestQuote, extra: editQuote);
         break;
       case NotificationRefType.product:
         break;

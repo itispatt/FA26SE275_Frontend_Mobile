@@ -1,5 +1,10 @@
 import '../../domain/entities/quote_request.dart';
 
+String? _handlerNameFromJson(dynamic value) {
+  if (value is Map && value['fullName'] is String) return value['fullName'] as String;
+  return null;
+}
+
 DateTime _dateFromJson(dynamic value) {
   if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
   return DateTime.now();
@@ -72,6 +77,8 @@ class QuoteRequestModel {
     this.content,
     this.rejectReason,
     this.resultNote,
+    this.handledByName,
+    this.handledAt,
     this.items = const [],
   });
 
@@ -82,6 +89,8 @@ class QuoteRequestModel {
   final QuoteStatus status;
   final String? rejectReason;
   final String? resultNote;
+  final String? handledByName;
+  final DateTime? handledAt;
   final DateTime createdAt;
   final int itemCount;
   final List<QuoteItemModel> items;
@@ -98,6 +107,8 @@ class QuoteRequestModel {
       status: _statusFromJson(json['status'] as String?),
       rejectReason: json['rejectReason'] as String?,
       resultNote: json['resultNote'] as String?,
+      handledByName: _handlerNameFromJson(json['handledBy']),
+      handledAt: json['handledAt'] is String ? DateTime.tryParse(json['handledAt'] as String) : null,
       createdAt: _dateFromJson(json['createdAt']),
       itemCount: items.length,
       items: items,
@@ -110,6 +121,7 @@ class QuoteRequestModel {
       contactPhone: json['contactPhone'] as String? ?? '',
       contactName: json['contactName'] as String?,
       status: _statusFromJson(json['status'] as String?),
+      handledByName: _handlerNameFromJson(json['handledBy']),
       createdAt: _dateFromJson(json['createdAt']),
       itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
     );
@@ -124,6 +136,8 @@ class QuoteRequestModel {
       status: status,
       rejectReason: rejectReason,
       resultNote: resultNote,
+      handledByName: handledByName,
+      handledAt: handledAt,
       createdAt: createdAt,
       itemCount: itemCount,
       items: items.map((e) => e.toEntity()).toList(),

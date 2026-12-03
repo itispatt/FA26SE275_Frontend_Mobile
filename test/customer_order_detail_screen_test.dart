@@ -10,6 +10,7 @@ import 'helpers/fake_dio.dart';
 const _orderPath = '/api/v1/orders/o-1';
 const _cancelPath = '/api/v1/orders/o-1/cancel';
 const _payosPath = '/api/v1/payments/orders/o-1/payos-link';
+const _historyPath = '/api/v1/orders/o-1/history';
 
 Map<String, dynamic> _json({
   String status = 'PENDING',
@@ -54,6 +55,11 @@ class _Backend {
   String? payosErrorCode;
   Map<String, dynamic>? onPayosPaidBecomes;
 
+  /// What `GET …/history` returns (oldest first), or an error when
+  /// [historyFails].
+  List<Map<String, dynamic>> history = [];
+  bool historyFails = false;
+
   late final FakeHttpAdapter adapter = FakeHttpAdapter(_respond);
 
   List<RequestOptions> get gets => adapter.requests.where((r) => r.method == 'GET' && r.path == _orderPath).toList();
@@ -65,6 +71,9 @@ class _Backend {
       final s = script;
       if (s != null && s.isNotEmpty) current = s.length > 1 ? s.removeAt(0) : s.first;
       return apiOk(current);
+    }
+    if (o.method == 'GET' && o.path == _historyPath) {
+      return historyFails ? apiError('INTERNAL_ERROR', status: 500) : apiOk(history);
     }
     if (o.path == _cancelPath) {
       return cancelErrorCode != null ? apiError(cancelErrorCode!) : apiOk(cancelResponse);
@@ -319,6 +328,75 @@ void main() {
       await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Xác nhận đã nhận hàng'));
 
       expect(find.widgetWithText(ElevatedButton, 'Xác nhận đã nhận hàng'), findsOneWidget);
+    });
+  });
+
+  group('order history timeline', () {
+    testWidgets('lists entries newest first in customer wording', (tester) async {
+      final backend = _Backend(_json(status: 'DELIVERED'))
+        ..history = [
+          {'action': 'CREATED', 'fromStatus': null, 'toStatus': 'PENDING', 'actorType': 'STAFF', 'note': 'Nhân viên tạo đơn hộ khách', 'createdAt': '2026-12-01T10:00:00'},
+          {'action': 'STATUS_CHANGED', 'fromStatus': 'SHIPPING', 'toStatus': 'DELIVERED', 'actorType': 'SYSTEM', 'note': 'Đồng bộ từ đơn vị vận chuyển', 'createdAt': '2026-12-03T15:30:00'},
+          // The backend records CONFIRMED here although the order stays DELIVERED.
+          {'action': 'RECEIVED_CONFIRMED', 'fromStatus': 'DELIVERED', 'toStatus': 'CONFIRMED', 'actorType': 'CUSTOMER', 'note': null, 'createdAt': '2026-12-03T18:00:00'},
+        ];
+      await _pump(tester, backend);
+
+      expect(find.text('Lịch sử đơn hàng'), findsOneWidget);
+      expect(find.text('Nhân viên tạo đơn hộ bạn'), findsOneWidget);
+      expect(find.text('Đồng bộ từ đơn vị vận chuyển'), findsNothing, reason: 'internal note restating the headline');
+      expect(find.text('Cửa hàng đã xác nhận đơn'), findsNothing, reason: 'received-confirmed must not read its toStatus');
+      final latest = tester.getTopLeft(find.text('Bạn đã xác nhận đã nhận hàng')).dy;
+      final delivered = tester.getTopLeft(find.text('Giao hàng thành công')).dy;
+      final created = tester.getTopLeft(find.text('Đặt hàng thành công')).dy;
+      expect(latest < delivered && delivered < created, isTrue);
+      expect(find.text('18:00 03/12/2026'), findsOneWidget);
+    });
+
+    testWidgets('a cancel entry shows who cancelled and why', (tester) async {
+      final backend = _Backend(_json(status: 'CANCELLED'))
+        ..history = [
+          {'action': 'CREATED', 'toStatus': 'PENDING', 'actorType': 'CUSTOMER', 'createdAt': '2026-12-01T10:00:00'},
+          {'action': 'CANCELLED', 'fromStatus': 'PENDING', 'toStatus': 'CANCELLED', 'actorType': 'STAFF', 'note': 'Hết hàng', 'createdAt': '2026-12-01T11:00:00'},
+        ];
+      await _pump(tester, backend);
+
+      expect(find.text('Cửa hàng đã hủy đơn hàng'), findsOneWidget);
+      expect(find.text('Lý do: Hết hàng'), findsOneWidget);
+    });
+
+    testWidgets('a history failure only affects the timeline and can be retried', (tester) async {
+      final backend = _Backend(_json())..historyFails = true;
+      await _pump(tester, backend);
+
+      expect(find.text('ORD-001'), findsOneWidget, reason: 'the order itself still shows');
+      expect(find.text('Không tải được lịch sử đơn hàng.'), findsOneWidget);
+
+      backend
+        ..historyFails = false
+        ..history = [
+          {'action': 'CREATED', 'toStatus': 'PENDING', 'actorType': 'CUSTOMER', 'createdAt': '2026-12-01T10:00:00'},
+        ];
+      final retry = find.widgetWithText(TextButton, 'Thử lại');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Không tải được lịch sử đơn hàng.'), findsNothing);
+      expect(find.text('Đặt hàng thành công'), findsOneWidget);
+    });
+
+    testWidgets('cancelling reloads the timeline', (tester) async {
+      final backend = _Backend(_json())..cancelResponse = _json(status: 'CANCELLED');
+      await _pump(tester, backend);
+      backend.history = [
+        {'action': 'CANCELLED', 'fromStatus': 'PENDING', 'toStatus': 'CANCELLED', 'actorType': 'CUSTOMER', 'createdAt': '2026-12-01T11:00:00'},
+      ];
+
+      await _tapButton(tester, 'Hủy đơn hàng');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bạn đã hủy đơn hàng'), findsOneWidget);
     });
   });
 

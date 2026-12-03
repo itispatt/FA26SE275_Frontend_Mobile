@@ -10,6 +10,7 @@ import '../../../../core/api/payment_service.dart';
 import '../../../payments/presentation/pages/payos_checkout_screen.dart';
 import '../../data/order_payment_poller.dart';
 import '../../domain/entities/order.dart';
+import '../../domain/entities/order_history.dart';
 import '../order_texts.dart';
 import '../../../../core/utils/currency_utils.dart';
 
@@ -55,6 +56,13 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   bool _isLoading = true;
   bool _isActionInProgress = false;
   String? _error;
+
+  /// `GET /orders/{id}/history`, oldest first. Loaded separately from the
+  /// order: a failure here only affects the timeline section, never the
+  /// rest of the screen.
+  List<OrderHistoryEntry>? _history;
+  bool _historyFailed = false;
+  int _historyGeneration = 0;
 
   /// True while [_watchPayment] is re-reading an unpaid PAYOS order.
   bool _isWatching = false;
@@ -104,6 +112,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         _error = null;
         _isLoading = false;
       });
+      _loadHistory();
       if (watchIfUnpaid && order.canPayAgain) _watchPayment();
     } catch (e) {
       if (!mounted) return;
@@ -118,6 +127,19 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     }
   }
 
+  Future<void> _loadHistory() async {
+    final generation = ++_historyGeneration;
+    if (_historyFailed) setState(() => _historyFailed = false);
+    try {
+      final history = await _orderService.getHistory(widget.orderId);
+      if (!mounted || generation != _historyGeneration) return;
+      setState(() => _history = history);
+    } catch (_) {
+      if (!mounted || generation != _historyGeneration) return;
+      setState(() => _historyFailed = true);
+    }
+  }
+
   Future<void> _watchPayment() async {
     final generation = ++_watchGeneration;
     setState(() => _isWatching = true);
@@ -126,7 +148,11 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       fetch: () => _orderService.getById(widget.orderId),
       isCancelled: () => !mounted || generation != _watchGeneration,
       onUpdate: (order) {
-        if (mounted) setState(() => _order = order);
+        if (!mounted) return;
+        final statusChanged = order.status != _order?.status;
+        setState(() => _order = order);
+        // Paid: the timeline gained a "đã thanh toán" entry.
+        if (statusChanged) _loadHistory();
       },
     );
     if (mounted && generation == _watchGeneration) setState(() => _isWatching = false);
@@ -192,6 +218,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         _isActionInProgress = false;
         _isWatching = false;
       });
+      _loadHistory();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cancelSuccessMessage(updated))));
     } catch (e) {
       if (!mounted) return;
@@ -209,11 +236,18 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         _order = updated;
         _isActionInProgress = false;
       });
+      _loadHistory();
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Xác nhận đã nhận hàng không thành công.'))));
     }
+  }
+
+  /// `10.0` -> `10`, `12.5` -> `12,5` (Vietnamese decimal comma).
+  String _formatPercent(double value) {
+    final text = value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
+    return text.replaceAll('.', ',');
   }
 
   String get _paymentMethodLabel {
@@ -360,6 +394,15 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
               Text(formatVnd(order.productsPrice)),
             ],
           ),
+          // Staff's manual wholesale discount (`OrderResponse.discountAmount`),
+          // applied before the voucher.
+          if (order.hasStaffDiscount)
+            Row(
+              children: [
+                Expanded(child: Text('Giảm giá sỉ (${_formatPercent(order.discountPercent)}%)')),
+                Text('-${formatVnd(order.discountAmount)}', style: const TextStyle(color: AppColors.success)),
+              ],
+            ),
           // The discount actually charged (`OrderResponse.voucherDiscountAmount`),
           // not the estimate shown at checkout.
           if (order.hasVoucher)
@@ -384,6 +427,8 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
               Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
             ],
           ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildHistory(theme),
           const SizedBox(height: AppSpacing.xl),
           if (order.status.isCancellable)
             AppButton(
@@ -402,6 +447,97 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ],
         ],
       )),
+    );
+  }
+
+  String _formatDateTime(DateTime d) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
+  }
+
+  /// Vertical timeline from `/history`, newest on top.
+  Widget _buildHistory(TextTheme theme) {
+    final history = _history;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    Widget body;
+    if (_historyFailed && history == null) {
+      body = Row(
+        children: [
+          Expanded(child: Text('Không tải được lịch sử đơn hàng.', style: muted)),
+          TextButton(onPressed: _loadHistory, child: const Text('Thử lại')),
+        ],
+      );
+    } else if (history == null) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    } else if (history.isEmpty) {
+      body = Text('Chưa có lịch sử cho đơn hàng này.', style: muted);
+    } else {
+      final entries = history.reversed.toList();
+      body = Column(
+        children: [
+          for (var i = 0; i < entries.length; i++)
+            _buildHistoryRow(theme, entries[i], isLatest: i == 0, isLast: i == entries.length - 1),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Lịch sử đơn hàng', style: theme.titleSmall),
+        const SizedBox(height: AppSpacing.sm),
+        body,
+      ],
+    );
+  }
+
+  Widget _buildHistoryRow(TextTheme theme, OrderHistoryEntry entry, {required bool isLatest, required bool isLast}) {
+    final isCancel = entry.action == OrderHistoryAction.cancelled;
+    final dotColor = !isLatest
+        ? AppColors.mutedForeground
+        : (isCancel ? AppColors.destructive : AppColors.primary);
+    final detail = orderHistoryDetail(entry);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: isLatest ? 12 : 10,
+                  height: isLatest ? 12 : 10,
+                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                ),
+                if (!isLast) Expanded(child: Container(width: 2, color: AppColors.border)),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    orderHistoryTitle(entry),
+                    style: (isLatest ? theme.titleSmall : theme.bodyMedium)?.copyWith(
+                      color: isLatest && isCancel ? AppColors.destructive : null,
+                    ),
+                  ),
+                  if (detail != null) Text(detail, style: theme.bodySmall),
+                  Text(_formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

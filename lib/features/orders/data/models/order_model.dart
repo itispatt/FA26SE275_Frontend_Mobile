@@ -1,4 +1,5 @@
 import '../../domain/entities/order.dart';
+import '../../domain/entities/order_history.dart';
 
 OrderStatus _statusFromJson(String? value) {
   switch (value) {
@@ -96,6 +97,8 @@ class OrderModel {
     this.receivedConfirmedAt,
     this.voucherCode,
     this.voucherDiscountAmount = 0,
+    this.discountPercent = 0,
+    this.discountAmount = 0,
   });
 
   final String id;
@@ -118,6 +121,8 @@ class OrderModel {
   final DateTime? receivedConfirmedAt;
   final String? voucherCode;
   final double voucherDiscountAmount;
+  final double discountPercent;
+  final double discountAmount;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     return OrderModel(
@@ -141,6 +146,8 @@ class OrderModel {
       receivedConfirmedAt: json['receivedConfirmedAt'] == null ? null : DateTime.parse(json['receivedConfirmedAt'] as String),
       voucherCode: json['voucherCode'] as String?,
       voucherDiscountAmount: (json['voucherDiscountAmount'] as num?)?.toDouble() ?? 0,
+      discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -166,6 +173,8 @@ class OrderModel {
       receivedConfirmedAt: receivedConfirmedAt,
       voucherCode: voucherCode,
       voucherDiscountAmount: voucherDiscountAmount,
+      discountPercent: discountPercent,
+      discountAmount: discountAmount,
     );
   }
 }
@@ -195,5 +204,52 @@ class OrderSummaryModel {
       total: (json['total'] as num?)?.toDouble() ?? 0,
       createdAt: json['createdAt'] == null ? DateTime.now() : DateTime.parse(json['createdAt'] as String),
     );
+  }
+}
+
+/// `OrderHistoryResponse` — one entry of `GET /orders/{id}/history`.
+class OrderHistoryModel {
+  static OrderHistoryEntry fromJson(Map<String, dynamic> json) {
+    final from = json['fromStatus'] as String?;
+    final to = json['toStatus'] as String?;
+    final createdAt = json['createdAt'] as String?;
+    return OrderHistoryEntry(
+      action: _historyActionFromJson(json['action'] as String?),
+      actor: _actorFromJson(json['actorType'] as String?),
+      // `fromStatus` is null on CREATED; don't let the parser's PENDING
+      // fallback invent one.
+      fromStatus: from == null ? null : _statusFromJson(from),
+      toStatus: to == null ? null : _statusFromJson(to),
+      note: json['note'] as String?,
+      createdAt: (createdAt == null ? null : DateTime.tryParse(createdAt)) ?? DateTime.now(),
+    );
+  }
+
+  static OrderHistoryAction _historyActionFromJson(String? value) {
+    switch (value) {
+      case 'CREATED':
+        return OrderHistoryAction.created;
+      case 'STATUS_CHANGED':
+        return OrderHistoryAction.statusChanged;
+      case 'CANCELLED':
+        return OrderHistoryAction.cancelled;
+      case 'RECEIVED_CONFIRMED':
+        return OrderHistoryAction.receivedConfirmed;
+      default:
+        return OrderHistoryAction.unknown;
+    }
+  }
+
+  static OrderActor _actorFromJson(String? value) {
+    switch (value) {
+      case 'CUSTOMER':
+        return OrderActor.customer;
+      case 'STAFF':
+        return OrderActor.staff;
+      case 'SYSTEM':
+        return OrderActor.system;
+      default:
+        return OrderActor.unknown;
+    }
   }
 }
