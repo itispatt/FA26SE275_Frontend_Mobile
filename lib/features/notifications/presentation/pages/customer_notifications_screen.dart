@@ -5,6 +5,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/notification_service.dart';
+import '../../../../core/network/api_error_messages.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../domain/entities/notification.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   final _recipeService = RecipeService();
   List<AppNotification> _notifications = [];
   bool _isLoading = true;
+  String? _error;
 
   int get _unreadCount => _notifications.where((n) => !n.isRead).length;
 
@@ -29,33 +32,67 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   }
 
   Future<void> _load() async {
-    final response = await _notificationService.getAll();
-    if (!mounted) return;
     setState(() {
-      _notifications = response.data;
-      _isLoading = false;
+      _isLoading = true;
+      _error = null;
     });
+    try {
+      final response = await _notificationService.getAll();
+      if (!mounted) return;
+      setState(() {
+        _notifications = response.data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = displayErrorMessage(e, fallback: 'Không thể tải thông báo.');
+      });
+    }
+  }
+
+  void _showError(Object e, String fallback) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: fallback))));
   }
 
   Future<void> _markAllRead() async {
-    await _notificationService.markAllRead();
-    if (!mounted) return;
-    setState(() {
-      _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
-    });
+    try {
+      await _notificationService.markAllRead();
+      if (!mounted) return;
+      setState(() {
+        _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e, 'Không thể đánh dấu đã đọc.');
+    }
   }
 
   Future<void> _handleTap(AppNotification notification) async {
     if (!notification.isRead) {
-      final updated = await _notificationService.markRead(notification.id);
-      if (!mounted) return;
-      setState(() {
-        final index = _notifications.indexWhere((n) => n.id == updated.id);
-        if (index != -1) _notifications[index] = updated;
-      });
+      // Marking as read is a side effect — if it fails, still open the
+      // target instead of leaving the tap with no response.
+      try {
+        final updated = await _notificationService.markRead(notification.id);
+        if (!mounted) return;
+        setState(() {
+          final index = _notifications.indexWhere((n) => n.id == updated.id);
+          if (index != -1) _notifications[index] = updated;
+        });
+      } catch (_) {}
     }
 
     if (!mounted) return;
+    try {
+      await _openTarget(notification);
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e, 'Không thể mở nội dung thông báo.');
+    }
+  }
+
+  Future<void> _openTarget(AppNotification notification) async {
     final refId = notification.refId;
     switch (notification.refType) {
       case NotificationRefType.order:
@@ -88,11 +125,36 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
     final theme = Theme.of(context).textTheme;
+
+    // Keep the AppBar (and its back button) while loading or on error so the
+    // screen is never a dead end.
+    if (_isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Thông báo')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Thông báo')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                const SizedBox(height: AppSpacing.md),
+                Text(_error!, textAlign: TextAlign.center, style: theme.bodyMedium),
+                const SizedBox(height: AppSpacing.base),
+                AppButton(label: 'Thử lại', onPressed: _load),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

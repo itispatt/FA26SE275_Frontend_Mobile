@@ -25,6 +25,7 @@ import '../../data/models/recipe_video_extraction_models.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 import '../widgets/extraction_warning.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Route `extra` for [RoutePaths.customerRecipeDetail] when the caller already
 /// holds the full `GET /recipes/{id}` payload (e.g. the AI suggestion screen,
@@ -181,11 +182,11 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     } catch (e) {
       if (!mounted) return;
       if (!_ready) {
-        setState(() => _loadError = '$e');
+        setState(() => _loadError = displayErrorMessage(e, fallback: 'Không thể tải công thức.'));
         return;
       }
       setState(() => _detailLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể tải lại công thức.'))));
     }
   }
 
@@ -210,7 +211,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     } catch (e) {
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Exception: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xuất PDF.'))));
     } finally {
       if (mounted) setState(() => _exportingPdf = false);
     }
@@ -335,7 +336,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       context.pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xoá công thức.'))));
     }
   }
 
@@ -371,7 +372,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể đăng đánh giá.'))));
     }
   }
 
@@ -381,7 +382,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       await _loadComments();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi phản hồi.'))));
     }
   }
 
@@ -391,7 +392,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       await _loadComments();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể sửa bình luận.'))));
     }
   }
 
@@ -401,7 +402,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       await _loadComments();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xoá bình luận.'))));
     }
   }
 
@@ -440,10 +441,10 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                   setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
                 } catch (e) {
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
                 }
               },
-              tooltip: 'Lưu',
+              tooltip: recipe.isBookmarked ? 'Bỏ lưu' : 'Lưu',
             ),
           ],
         ),
@@ -827,7 +828,6 @@ class _IngredientRow extends StatelessWidget {
               onPressed: () => onAddToCart(productId),
               icon: const Icon(Icons.add_shopping_cart_outlined, size: 20, color: AppColors.primary),
               tooltip: 'Thêm vào giỏ',
-              visualDensity: VisualDensity.compact,
             ),
         ],
       ),
@@ -1245,7 +1245,8 @@ class _CommentTile extends StatelessWidget {
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                       minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      // Default `padded` tap target: the button still looks
+                      // compact but reserves a 48dp-tall touch area.
                       foregroundColor: AppColors.mutedForeground,
                     ),
                     icon: const Icon(Icons.reply, size: 16),

@@ -6,6 +6,7 @@ import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Public profile of a BakerStaff, reached by tapping a recipe's author.
 ///
@@ -52,7 +53,7 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải trang thợ làm bánh.');
         _isLoading = false;
       });
     }

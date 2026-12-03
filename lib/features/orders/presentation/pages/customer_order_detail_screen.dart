@@ -11,6 +11,7 @@ import '../../../payments/presentation/pages/payos_checkout_screen.dart';
 import '../../data/order_payment_poller.dart';
 import '../../domain/entities/order.dart';
 import '../order_texts.dart';
+import '../../../../core/utils/currency_utils.dart';
 
 /// `GET /orders/me` only returns an `OrderSummaryResponse` (id/status/total),
 /// not the full detail — so this screen is always navigated to with just an
@@ -260,7 +261,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       body: _refreshable(ListView(
         // Always scrollable so pull-to-refresh also works on a short order.
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.base),
+        // + bottom system inset: this route sits outside the tab shell, so
+        // nothing else keeps the action buttons clear of the gesture bar.
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             children: [
@@ -340,7 +348,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
               child: Row(
                 children: [
                   Expanded(child: Text('${item.productName} (${item.unitName}) x${item.quantity}')),
-                  Text('${item.lineTotal.toStringAsFixed(0)}₫'),
+                  Text(formatVnd(item.lineTotal)),
                 ],
               ),
             ),
@@ -349,7 +357,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             children: [
               const Text('Tiền hàng'),
               const Spacer(),
-              Text('${order.productsPrice.toStringAsFixed(0)}₫'),
+              Text(formatVnd(order.productsPrice)),
             ],
           ),
           // The discount actually charged (`OrderResponse.voucherDiscountAmount`),
@@ -358,14 +366,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             Row(
               children: [
                 Expanded(child: Text('Mã giảm giá (${order.voucherCode})')),
-                Text('-${order.voucherDiscountAmount.toStringAsFixed(0)}₫', style: const TextStyle(color: AppColors.success)),
+                Text('-${formatVnd(order.voucherDiscountAmount)}', style: const TextStyle(color: AppColors.success)),
               ],
             ),
           Row(
             children: [
               const Text('Phí vận chuyển'),
               const Spacer(),
-              Text('${order.shippingFee.toStringAsFixed(0)}₫'),
+              Text(formatVnd(order.shippingFee)),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -373,7 +381,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             children: [
               Text('Tổng cộng', style: theme.titleMedium),
               const Spacer(),
-              Text('${order.total.toStringAsFixed(0)}₫', style: theme.titleMedium?.copyWith(color: AppColors.primary)),
+              Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
             ],
           ),
           const SizedBox(height: AppSpacing.xl),

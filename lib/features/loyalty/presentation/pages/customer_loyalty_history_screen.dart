@@ -5,6 +5,7 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../core/api/loyalty_service.dart';
 import '../../data/models/loyalty_transactions_response.dart';
 import '../../domain/entities/loyalty.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerLoyaltyHistoryScreen extends StatefulWidget {
   const CustomerLoyaltyHistoryScreen({super.key});
@@ -69,7 +70,7 @@ class _CustomerLoyaltyHistoryScreenState extends State<CustomerLoyaltyHistoryScr
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải điểm thưởng: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải điểm thưởng.');
         _isLoading = false;
       });
     }

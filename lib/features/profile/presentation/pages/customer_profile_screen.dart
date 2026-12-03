@@ -205,6 +205,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           actions: [
             IconButton(
               icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
+              tooltip: _isEditing ? 'Hủy chỉnh sửa' : 'Chỉnh sửa hồ sơ',
               onPressed: _isEditing ? _leaveEditMode : () => setState(() => _isEditing = true),
             ),
           ],

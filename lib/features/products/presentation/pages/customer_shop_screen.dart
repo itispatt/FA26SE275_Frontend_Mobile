@@ -5,10 +5,12 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/product_card.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/cart_icon_button.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerShopScreen extends StatefulWidget {
   const CustomerShopScreen({super.key});
@@ -56,7 +58,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải sản phẩm: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
         _isLoading = false;
       });
     }
@@ -71,6 +73,14 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   }
 
   void _applySearch() => setState(() => _query = _search.text);
+
+  void _clearFilters() {
+    _search.clear();
+    setState(() {
+      _query = '';
+      _categoryFilter = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,30 +154,51 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
           Expanded(
-            child: GridView.builder(
-              // Extra bottom padding so the last row can scroll clear of the
-              // cart FAB instead of sitting underneath it (the FAB floats
-              // over the body, it doesn't reserve space in the layout).
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.base,
-                AppSpacing.base,
-                AppSpacing.base,
-                AppSpacing.base + 72,
-              ),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: AppSpacing.md,
-                crossAxisSpacing: AppSpacing.md,
-                // Tall enough for a 2-line product name + brand + price
-                // row without the card's bottom padding overflowing.
-                childAspectRatio: 0.58,
-              ),
-              itemCount: _filtered.length,
-              itemBuilder: (context, index) {
-                final product = _filtered[index];
-                return ProductCard(
-                  product: product,
-                  onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final filtered = _filtered;
+                if (filtered.isEmpty) {
+                  final isFiltering = _query.trim().isNotEmpty || _categoryFilter != null;
+                  return isFiltering
+                      ? StateMessage(
+                          icon: Icons.search_off,
+                          message: 'Không tìm thấy sản phẩm phù hợp.',
+                          actionLabel: 'Xóa bộ lọc',
+                          onAction: _clearFilters,
+                        )
+                      : const StateMessage(icon: Icons.storefront_outlined, message: 'Cửa hàng chưa có sản phẩm nào.');
+                }
+                const columns = 2;
+                final cardWidth =
+                    (constraints.maxWidth - AppSpacing.base * 2 - AppSpacing.md * (columns - 1)) / columns;
+                // Square image + the card's text/add-to-cart block, computed
+                // for the actual width and system text size — a fixed aspect
+                // ratio overflowed on narrow screens or with larger text.
+                final cardHeight = cardWidth + ProductCard.contentHeight(MediaQuery.textScalerOf(context)) + 1;
+                return GridView.builder(
+                  // Extra bottom padding so the last row can scroll clear of the
+                  // cart FAB instead of sitting underneath it (the FAB floats
+                  // over the body, it doesn't reserve space in the layout).
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.base,
+                    AppSpacing.base,
+                    AppSpacing.base,
+                    AppSpacing.base + 72,
+                  ),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: AppSpacing.md,
+                    crossAxisSpacing: AppSpacing.md,
+                    mainAxisExtent: cardHeight,
+                  ),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final product = filtered[index];
+                    return ProductCard(
+                      product: product,
+                      onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
+                    );
+                  },
                 );
               },
             ),

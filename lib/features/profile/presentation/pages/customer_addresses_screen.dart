@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../domain/entities/customer_address.dart';
 import 'customer_address_form_screen.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Lists the customer's saved delivery addresses (max 5, one default) —
 /// backed by `/api/v1/customers/me/addresses`. Doubles as:
@@ -58,7 +59,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải địa chỉ: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải địa chỉ.');
         _isLoading = false;
       });
     }
@@ -77,7 +78,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
       _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không thể đặt làm mặc định: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể đặt làm địa chỉ mặc định.'))));
     }
   }
 
@@ -99,7 +100,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
         _load();
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không thể xóa địa chỉ: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xóa địa chỉ.'))));
       }
     }
   }

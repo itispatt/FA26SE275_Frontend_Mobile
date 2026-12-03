@@ -27,6 +27,7 @@ import '../../data/datasources/checkout_pricing_controller.dart';
 import '../../domain/entities/cart.dart';
 import '../cart_scope.dart';
 import '../widgets/voucher_picker_sheet.dart';
+import '../../../../core/utils/currency_utils.dart';
 
 class CustomerCheckoutScreen extends StatefulWidget {
   const CustomerCheckoutScreen({super.key, this.request});
@@ -546,7 +547,14 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       child: Scaffold(
         appBar: AppBar(title: const Text('Thanh toán')),
         body: ListView(
-          padding: const EdgeInsets.all(AppSpacing.base),
+          // + bottom system inset: this route sits outside the tab shell, so
+          // nothing else keeps the last button clear of the gesture bar.
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base,
+            AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Text('Tóm tắt đơn hàng', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
@@ -562,7 +570,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                           Expanded(
                             child: Text('${item.product.name} x${item.quantity}'),
                           ),
-                          Text('${item.subtotal.toStringAsFixed(0)}₫'),
+                          Text(formatVnd(item.subtotal)),
                         ],
                       ),
                     ),
@@ -571,7 +579,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                     children: [
                       const Text('Tạm tính'),
                       const Spacer(),
-                      Text('${subtotal.toStringAsFixed(0)}₫'),
+                      Text(formatVnd(subtotal)),
                     ],
                   ),
                   if (pricing.hasVoucher)
@@ -593,7 +601,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                       Text(
                         _rate == null
                             ? '—'
-                            : '${_rate!.totalFee.toStringAsFixed(0)}₫',
+                            : formatVnd(_rate!.totalFee),
                       ),
                     ],
                   ),
@@ -602,7 +610,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                       const Text('Tổng cộng'),
                       const Spacer(),
                       Text(
-                        '${total.toStringAsFixed(0)}₫',
+                        formatVnd(total),
                         style: theme.titleMedium?.copyWith(
                           color: AppColors.primary,
                         ),
@@ -788,8 +796,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                   title: Text('${rate.carrierName} — ${rate.service}'),
                   subtitle: Text(
                     rate.expected == null
-                        ? '${rate.totalFee.toStringAsFixed(0)}₫'
-                        : '${rate.expected} · ${rate.totalFee.toStringAsFixed(0)}₫',
+                        ? formatVnd(rate.totalFee)
+                        : '${rate.expected} · ${formatVnd(rate.totalFee)}',
                   ),
                   onChanged: (value) => setState(() => _rate = value),
                   contentPadding: EdgeInsets.zero,

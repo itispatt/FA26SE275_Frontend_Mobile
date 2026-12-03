@@ -189,11 +189,13 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                             ),
                           ),
                           IconButton(
+                            tooltip: 'Giảm số lượng',
                             icon: const Icon(Icons.remove_circle_outline),
                             onPressed: () => controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
                           ),
                           Text('${item.quantity}', style: theme.titleMedium),
                           IconButton(
+                            tooltip: 'Tăng số lượng',
                             icon: const Icon(Icons.add_circle_outline),
                             onPressed:
                                 item.product.cartLimitFor(item.unit) != null &&
@@ -241,29 +243,42 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                       ],
                       Row(
                         children: [
-                          Checkbox(
-                            value: allSelected,
-                            onChanged: (value) => setState(() {
-                              if (value ?? false) {
-                                _selectedKeys
-                                  ..clear()
-                                  ..addAll(validKeys);
-                              } else {
-                                _selectedKeys.clear();
-                              }
-                            }),
-                          ),
-                          GestureDetector(
-                            onTap: () => setState(() {
-                              if (allSelected) {
-                                _selectedKeys.clear();
-                              } else {
-                                _selectedKeys
-                                  ..clear()
-                                  ..addAll(validKeys);
-                              }
-                            }),
-                            child: Text('Tất cả', style: theme.bodyMedium),
+                          // Checkbox + label share one 48dp-tall tap target and
+                          // read as a single "Tất cả" checkbox to screen readers.
+                          MergeSemantics(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              onTap: () => setState(() {
+                                if (allSelected) {
+                                  _selectedKeys.clear();
+                                } else {
+                                  _selectedKeys
+                                    ..clear()
+                                    ..addAll(validKeys);
+                                }
+                              }),
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Checkbox(
+                                      value: allSelected,
+                                      onChanged: (value) => setState(() {
+                                        if (value ?? false) {
+                                          _selectedKeys
+                                            ..clear()
+                                            ..addAll(validKeys);
+                                        } else {
+                                          _selectedKeys.clear();
+                                        }
+                                      }),
+                                    ),
+                                    Text('Tất cả', style: theme.bodyMedium),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                           const Spacer(),
                           Text('Tổng cộng', style: theme.titleMedium),

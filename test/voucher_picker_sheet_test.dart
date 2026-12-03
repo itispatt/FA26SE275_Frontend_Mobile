@@ -76,10 +76,10 @@ void main() {
 
     expect(find.text('Giảm 10%'), findsWidgets); // name, plus the benefit line "Giảm 10% (tối đa …)"
     expect(find.text('SALE10'), findsOneWidget);
-    expect(find.text('Giảm 10% (tối đa 50000₫)'), findsOneWidget);
+    expect(find.text('Giảm 10% (tối đa 50.000đ)'), findsOneWidget);
     expect(find.text('Giảm 30k'), findsOneWidget);
     expect(find.text('GIAM30K'), findsOneWidget);
-    expect(find.text('Giảm 30000₫'), findsOneWidget);
+    expect(find.text('Giảm 30.000đ'), findsOneWidget);
     expect(find.text('Còn 7 lượt'), findsOneWidget);
     expect(find.byType(Checkbox), findsNWidgets(2));
   });
@@ -151,7 +151,7 @@ void main() {
       },
     );
 
-    expect(find.text('Đơn tối thiểu 500000₫ — chưa đủ điều kiện'), findsOneWidget);
+    expect(find.text('Đơn tối thiểu 500.000đ — chưa đủ điều kiện'), findsOneWidget);
 
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
@@ -163,7 +163,7 @@ void main() {
   testWidgets('a voucher whose minimum is met has no warning', (tester) async {
     await _openSheet(tester, loadVouchers: (_) => _page([_percent]), subtotal: 300000);
 
-    expect(find.text('Đơn tối thiểu 100000₫'), findsOneWidget);
+    expect(find.text('Đơn tối thiểu 100.000đ'), findsOneWidget);
     expect(find.textContaining('chưa đủ điều kiện'), findsNothing);
   });
 

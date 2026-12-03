@@ -22,15 +22,15 @@ Voucher _voucher({
 );
 
 void main() {
-  test('formatDong renders whole đồng with the ₫ suffix', () {
-    expect(formatDong(30000), '30000₫');
-    expect(formatDong(0), '0₫');
-    expect(formatDong(1234.6), '1235₫');
+  test('formatDong uses the app-wide formatVnd format (dot-grouped, đ suffix)', () {
+    expect(formatDong(30000), '30.000đ');
+    expect(formatDong(0), '0đ');
+    expect(formatDong(1234.6), '1.235đ');
   });
 
   group('voucherBenefitText', () {
     test('percentage with a cap', () {
-      expect(voucherBenefitText(_voucher(value: 10, cap: 50000)), 'Giảm 10% (tối đa 50000₫)');
+      expect(voucherBenefitText(_voucher(value: 10, cap: 50000)), 'Giảm 10% (tối đa 50.000đ)');
     });
 
     test('percentage without a cap', () {
@@ -42,17 +42,17 @@ void main() {
     });
 
     test('fixed amount', () {
-      expect(voucherBenefitText(_voucher(type: DiscountType.fixedAmount, value: 30000)), 'Giảm 30000₫');
+      expect(voucherBenefitText(_voucher(type: DiscountType.fixedAmount, value: 30000)), 'Giảm 30.000đ');
     });
 
     test('fixed amount ignores a stray cap', () {
-      expect(voucherBenefitText(_voucher(type: DiscountType.fixedAmount, value: 30000, cap: 99)), 'Giảm 30000₫');
+      expect(voucherBenefitText(_voucher(type: DiscountType.fixedAmount, value: 30000, cap: 99)), 'Giảm 30.000đ');
     });
   });
 
   group('voucherMinOrderText', () {
     test('shows the minimum when there is one', () {
-      expect(voucherMinOrderText(_voucher(minOrder: 200000)), 'Đơn tối thiểu 200000₫');
+      expect(voucherMinOrderText(_voucher(minOrder: 200000)), 'Đơn tối thiểu 200.000đ');
     });
 
     test('is null with no minimum', () {

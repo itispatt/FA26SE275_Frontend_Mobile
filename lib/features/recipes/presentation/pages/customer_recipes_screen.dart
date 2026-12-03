@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -15,6 +16,7 @@ import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import 'customer_video_extraction_screen.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerRecipesScreen extends StatefulWidget {
   const CustomerRecipesScreen({super.key});
@@ -160,7 +162,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
     }
   }
 
@@ -213,7 +215,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
               decoration: InputDecoration(
                 hintText: 'Tìm công thức theo tên',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _applySearch),
+                suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), tooltip: 'Tìm kiếm', onPressed: _applySearch),
               ),
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _applySearch(),
@@ -255,7 +257,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           children: [
             SizedBox(
               height: 300,
-              child: Center(child: Text(_error!, textAlign: TextAlign.center)),
+              child: StateMessage.error(message: _error!, onRetry: _load),
             ),
           ],
         ),
@@ -268,13 +270,11 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           children: [
             SizedBox(
               height: 300,
-              child: Center(
-                child: Text(
-                  _isPersonalTab
-                      ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
-                      : 'Không tìm thấy công thức nào',
-                  textAlign: TextAlign.center,
-                ),
+              child: StateMessage(
+                icon: _isPersonalTab ? Icons.video_library_outlined : Icons.search_off,
+                message: _isPersonalTab
+                    ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
+                    : 'Không tìm thấy công thức nào',
               ),
             ),
           ],
