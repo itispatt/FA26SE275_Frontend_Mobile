@@ -19,6 +19,8 @@ class RecipeSearchModel {
     required this.difficulty,
     required this.prepTimeMinutes,
     required this.cookTimeMinutes,
+    this.hasPrepTime = true,
+    this.hasCookTime = true,
     required this.servings,
     this.tools = const [],
     this.ingredients = const [],
@@ -56,6 +58,8 @@ class RecipeSearchModel {
   final RecipeDifficulty difficulty;
   final int prepTimeMinutes;
   final int cookTimeMinutes;
+  final bool hasPrepTime;
+  final bool hasCookTime;
   final int servings;
   final List<String> tools;
   final List<RecipeIngredient> ingredients;
@@ -82,6 +86,8 @@ class RecipeSearchModel {
       difficulty: recipeDifficultyFromApi(json['difficulty'] as String?),
       prepTimeMinutes: (json['prepTimeMinutes'] as num?)?.toInt() ?? 0,
       cookTimeMinutes: (json['cookTimeMinutes'] as num?)?.toInt() ?? 0,
+      hasPrepTime: json['prepTimeMinutes'] != null,
+      hasCookTime: json['cookTimeMinutes'] != null,
       servings: (json['servings'] as num?)?.toInt() ?? 1,
       averageRating: (json['averageRating'] as num?)?.toDouble() ?? 0,
       ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
@@ -133,6 +139,8 @@ class RecipeSearchModel {
       difficulty: difficulty,
       prepTimeMinutes: prepTimeMinutes,
       bakeTimeMinutes: cookTimeMinutes,
+      hasPrepTime: hasPrepTime,
+      hasBakeTime: hasCookTime,
       thumbnailUrl: imageUrls.isNotEmpty ? imageUrls.first : null,
       imageUrls: imageUrls,
       videoUrl: videoUrl,

@@ -296,3 +296,110 @@ class VideoExtractionException implements Exception {
   @override
   String toString() => message;
 }
+
+/// How sure the BE is that a [RecipeExtractionDiscrepancy] is a real mistake,
+/// from its `cause`: `AI_ESTIMATE` (an AI-estimated/converted number is
+/// involved) → [high], `VIDEO_INCONSISTENT` (the video contradicts itself)
+/// → [medium], none (`MISSING_DATA`) → [info].
+enum DiscrepancySeverity { high, medium, info }
+
+/// One `RecipeExtractionDiscrepancy` the BE recorded when it saved a recipe
+/// extracted from a video: a mismatch between a stated total and the sum of
+/// the steps, or a number the video never gave. Display-only.
+class RecipeExtractionDiscrepancy {
+  const RecipeExtractionDiscrepancy({
+    required this.type,
+    required this.message,
+    this.cause,
+    this.targetKey,
+    this.recipeIngredientId,
+  });
+
+  factory RecipeExtractionDiscrepancy.fromJson(Map<String, dynamic> json) => RecipeExtractionDiscrepancy(
+    type: json['type'] as String? ?? '',
+    cause: json['cause'] as String?,
+    targetKey: json['targetKey'] as String?,
+    recipeIngredientId: json['recipeIngredientId'] as String?,
+    message: json['message'] as String? ?? '',
+  );
+
+  static List<RecipeExtractionDiscrepancy> listFromJson(Object? json) => [
+    for (final e in json is List ? json : const [])
+      if (e is Map<String, dynamic>) RecipeExtractionDiscrepancy.fromJson(e),
+  ];
+
+  /// `INGREDIENT_QUANTITY` / `PREP_TIME` / `COOK_TIME` / `TOTAL_TIME` / `MISSING_DATA`.
+  final String type;
+
+  /// `AI_ESTIMATE` / `VIDEO_INCONSISTENT`; null for `MISSING_DATA`.
+  final String? cause;
+
+  /// Set when the discrepancy belongs to one ingredient (`i1`, `i2`, ...).
+  final String? targetKey;
+
+  /// The `recipe.ingredients[].id` it belongs to; null when that row was
+  /// since edited/removed (while [targetKey] is still set).
+  final String? recipeIngredientId;
+
+  /// Vietnamese sentence, shown as is.
+  final String message;
+
+  bool get isMissingData => type == 'MISSING_DATA';
+  bool get isTime => type == 'PREP_TIME' || type == 'COOK_TIME' || type == 'TOTAL_TIME';
+
+  DiscrepancySeverity get severity => switch (cause) {
+    'AI_ESTIMATE' => DiscrepancySeverity.high,
+    'VIDEO_INCONSISTENT' => DiscrepancySeverity.medium,
+    _ => DiscrepancySeverity.info,
+  };
+}
+
+/// [RecipeExtractionDiscrepancy] list grouped by where the UI shows it.
+class RecipeExtractionWarnings {
+  RecipeExtractionWarnings(this.all) {
+    for (final d in all) {
+      switch (d.type) {
+        case 'PREP_TIME':
+          prepTime.add(d);
+        case 'COOK_TIME':
+          cookTime.add(d);
+        case 'TOTAL_TIME':
+          totalTime.add(d);
+        case 'INGREDIENT_QUANTITY' || 'MISSING_DATA':
+          final ingredientId = d.recipeIngredientId;
+          if (ingredientId != null) {
+            (byIngredient[ingredientId] ??= []).add(d);
+          } else if (d.targetKey != null) {
+            orphan.add(d);
+          } else {
+            missingStepTime.add(d);
+          }
+      }
+    }
+  }
+
+  static final empty = RecipeExtractionWarnings(const []);
+
+  final List<RecipeExtractionDiscrepancy> all;
+  final Map<String, List<RecipeExtractionDiscrepancy>> byIngredient = {};
+  final List<RecipeExtractionDiscrepancy> prepTime = [];
+  final List<RecipeExtractionDiscrepancy> cookTime = [];
+  final List<RecipeExtractionDiscrepancy> totalTime = [];
+
+  /// `MISSING_DATA` not tied to an ingredient: some steps have no duration.
+  final List<RecipeExtractionDiscrepancy> missingStepTime = [];
+
+  /// Tied to an ingredient row that was since edited or removed.
+  final List<RecipeExtractionDiscrepancy> orphan = [];
+
+  bool get isEmpty => all.isEmpty;
+
+  List<RecipeExtractionDiscrepancy> forIngredient(String? recipeIngredientId) =>
+      recipeIngredientId == null ? const [] : byIngredient[recipeIngredientId] ?? const [];
+
+  List<RecipeExtractionDiscrepancy> get time => [...prepTime, ...cookTime, ...totalTime];
+
+  int get ingredientCount => all.where((d) => d.type == 'INGREDIENT_QUANTITY').length;
+  int get timeCount => all.where((d) => d.isTime).length;
+  int get missingCount => all.where((d) => d.isMissingData).length;
+}

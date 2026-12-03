@@ -10,10 +10,16 @@ import 'recipe_video_player.dart';
 /// content on the right — instruction, duration, the ingredients/tools the
 /// step uses, a highlighted note, then its photos and video.
 class StepCard extends StatelessWidget {
-  const StepCard({super.key, required this.step, this.isLast = false});
+  const StepCard({super.key, required this.step, this.isLast = false, this.durationMarker, this.ingredientMarker});
 
   final RecipeStep step;
   final bool isLast;
+
+  /// Shown in place of the duration pill (e.g. a "missing duration" warning).
+  final Widget? durationMarker;
+
+  /// Optional marker drawn after an ingredient chip (e.g. a quantity warning).
+  final Widget? Function(RecipeStepItem ingredient)? ingredientMarker;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +59,10 @@ class StepCard extends StatelessWidget {
                       children: [
                         Text('Bước ${step.stepNumber}', style: theme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                         const Spacer(),
-                        if (step.durationMinutes > 0) _DurationPill(minutes: step.durationMinutes),
+                        if (durationMarker != null)
+                          durationMarker!
+                        else if (step.durationMinutes > 0)
+                          _DurationPill(minutes: step.durationMinutes),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -65,8 +74,14 @@ class StepCard extends StatelessWidget {
                         runSpacing: AppSpacing.xs,
                         children: [
                           for (final ingredient in step.ingredients)
-                            _ItemChip(label: ingredient.label, icon: Icons.egg_outlined),
-                          for (final tool in step.tools) _ItemChip(label: tool.label, icon: Icons.handyman_outlined),
+                            _ItemChip(
+                              label: ingredient.label,
+                              icon: Icons.egg_outlined,
+                              pending: !ingredient.inCatalog,
+                              trailing: ingredientMarker?.call(ingredient),
+                            ),
+                          for (final tool in step.tools)
+                            _ItemChip(label: tool.label, icon: Icons.handyman_outlined, pending: !tool.inCatalog),
                         ],
                       ),
                     ],
@@ -147,28 +162,39 @@ class _DurationPill extends StatelessWidget {
   }
 }
 
-/// Same outlined primary-tone chip as the ingredients tab's tool chips.
+/// Same outlined primary-tone chip as the ingredients tab's tool chips; an
+/// AI-created, not-yet-approved item ([pending]) is muted with a "Mới · chờ
+/// duyệt" suffix, like the ingredients tab's markers.
 class _ItemChip extends StatelessWidget {
-  const _ItemChip({required this.label, required this.icon});
+  const _ItemChip({required this.label, required this.icon, this.pending = false, this.trailing});
 
   final String label;
   final IconData icon;
+  final bool pending;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final color = pending ? AppColors.mutedForeground : AppColors.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.primaryContainer),
-        color: AppColors.surfaceContainerLow,
+        border: Border.all(color: pending ? AppColors.border : AppColors.primaryContainer),
+        color: pending ? null : AppColors.surfaceContainerLow,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AppColors.primary),
+          Icon(pending ? Icons.help_outline : icon, size: 14, color: color),
           const SizedBox(width: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.primary)),
+          Flexible(
+            child: Text(
+              pending ? '$label · Mới · chờ duyệt' : label,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 4), trailing!],
         ],
       ),
     );
