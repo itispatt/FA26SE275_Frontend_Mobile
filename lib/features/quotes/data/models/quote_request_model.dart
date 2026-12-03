@@ -79,6 +79,8 @@ class QuoteRequestModel {
     this.resultNote,
     this.handledByName,
     this.handledAt,
+    this.orderId,
+    this.orderCode,
     this.items = const [],
   });
 
@@ -91,6 +93,8 @@ class QuoteRequestModel {
   final String? resultNote;
   final String? handledByName;
   final DateTime? handledAt;
+  final String? orderId;
+  final String? orderCode;
   final DateTime createdAt;
   final int itemCount;
   final List<QuoteItemModel> items;
@@ -109,6 +113,8 @@ class QuoteRequestModel {
       resultNote: json['resultNote'] as String?,
       handledByName: _handlerNameFromJson(json['handledBy']),
       handledAt: json['handledAt'] is String ? DateTime.tryParse(json['handledAt'] as String) : null,
+      orderId: json['orderId'] as String?,
+      orderCode: json['orderCode'] as String?,
       createdAt: _dateFromJson(json['createdAt']),
       itemCount: items.length,
       items: items,
@@ -122,6 +128,9 @@ class QuoteRequestModel {
       contactName: json['contactName'] as String?,
       status: _statusFromJson(json['status'] as String?),
       handledByName: _handlerNameFromJson(json['handledBy']),
+      // Added to the list response by the BE (2026-12-04); absent on older BE.
+      rejectReason: json['rejectReason'] as String?,
+      resultNote: json['resultNote'] as String?,
       createdAt: _dateFromJson(json['createdAt']),
       itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
     );
@@ -138,6 +147,8 @@ class QuoteRequestModel {
       resultNote: resultNote,
       handledByName: handledByName,
       handledAt: handledAt,
+      orderId: orderId,
+      orderCode: orderCode,
       createdAt: createdAt,
       itemCount: itemCount,
       items: items.map((e) => e.toEntity()).toList(),

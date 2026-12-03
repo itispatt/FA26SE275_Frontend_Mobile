@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 
@@ -38,6 +39,10 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
   late final _service = NotificationService();
   final _tokenStorage = TokenStorage();
   final _incoming = StreamController<AppNotification>.broadcast();
+  final _connected = StreamController<void>.broadcast();
+
+  /// Signed-in user, only for the debug log below.
+  String? _userId;
 
   /// Passed by reference to [StompConfig]; updated in [_beforeConnect].
   final Map<String, String> _connectHeaders = {};
@@ -56,8 +61,15 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
   /// Notifications pushed live while the app is open, newest event last.
   Stream<AppNotification> get incoming => _incoming.stream;
 
-  void start() {
+  /// Fires after every successful (re)connect + subscribe. The broker keeps
+  /// nothing for offline clients, so anything pushed while the socket was
+  /// down (background, network switch, reconnect delay) is never re-sent:
+  /// screens showing the notification list should reload from REST on this.
+  Stream<void> get connected => _connected.stream;
+
+  void start({String? userId}) {
     if (_client != null) return;
+    _userId = userId;
     final session = ++_session;
     WidgetsBinding.instance.addObserver(this);
     final base = ApiConstants.baseUrl.replaceAll(RegExp(r'/+$'), '');
@@ -68,16 +80,19 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
         reconnectDelay: _reconnectDelay,
         beforeConnect: () => _beforeConnect(session),
         onConnect: _onConnect,
+        onWebSocketDone: () => _log('DISCONNECT (reconnect in ${_reconnectDelay.inSeconds}s)'),
         // A rejected CONNECT (bad/expired token) closes the socket; the
         // client then reconnects via [_beforeConnect], which refreshes the
         // token. Nothing to surface to the user.
-        onStompError: (_) {},
-        onWebSocketError: (_) {},
+        // BE logs the matching `[WS] CONNECT rejected ...` line.
+        onStompError: (frame) => _log('CONNECT rejected / STOMP ERROR ${frame.headers['message'] ?? ''}'),
+        onWebSocketError: (e) => _log('SOCKET ERROR $e'),
       ),
     )..activate();
   }
 
   void stop() {
+    if (_client != null) _log('STOP (signed out)');
     _session++;
     WidgetsBinding.instance.removeObserver(this);
     _client?.deactivate();
@@ -106,6 +121,7 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
     await refreshUnreadCount();
     if (session != _session) return;
     final token = await _tokenStorage.read();
+    _log('CONNECTING /ws (SockJS)${token == null ? ' without token' : ''}');
     if (token == null) {
       _connectHeaders.remove('Authorization');
     } else {
@@ -114,8 +130,29 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onConnect(StompFrame _) {
+    _log('CONNECTED');
     // Each (re)connect is a new STOMP session, so subscribe again every time.
     _client?.subscribe(destination: _destination, callback: _onMessage);
+    _log('SUBSCRIBE destination=$_destination');
+    _connected.add(null);
+  }
+
+  /// Debug-only timeline, shaped like the BE's `[WS]` log lines
+  /// (`[WS] CONNECTED user=... session=...`) so both sides can be lined up
+  /// by userId and time when reporting a realtime problem. The time carries
+  /// its UTC offset: server and phone clocks may be in different zones.
+  void _log(String event) {
+    if (!kDebugMode) return;
+    debugPrint('[WS] ${_timestamp(DateTime.now())} $event user=$_userId');
+  }
+
+  /// `2026-12-04T08:00:01.123+07:00`.
+  static String _timestamp(DateTime local) {
+    final offset = local.timeZoneOffset;
+    final sign = offset.isNegative ? '-' : '+';
+    final abs = offset.abs();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${local.toIso8601String()}$sign${two(abs.inHours)}:${two(abs.inMinutes % 60)}';
   }
 
   void _onMessage(StompFrame frame) {

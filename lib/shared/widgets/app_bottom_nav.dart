@@ -17,8 +17,8 @@ class AppNavTab {
   final IconData selectedIcon;
   final String label;
 
-  /// Puts the unread-notification count ([NotificationCenter]) on the icon —
-  /// for the tab that leads to the notifications screen.
+  /// Puts a dot on the icon while there are unread notifications
+  /// ([NotificationCenter]) — no number; the count is on the home bell.
   final bool showsUnreadNotifications;
 }
 
@@ -103,7 +103,7 @@ class AppBottomNav extends StatelessWidget {
               ListenableBuilder(
                 listenable: NotificationCenter.instance,
                 builder: (context, child) =>
-                    NotificationBadge(count: NotificationCenter.instance.unreadCount, child: child!),
+                    NotificationDot(visible: NotificationCenter.instance.unreadCount > 0, child: child!),
                 child: Icon(selected ? tab.selectedIcon : tab.icon, color: color, size: 24),
               )
             else

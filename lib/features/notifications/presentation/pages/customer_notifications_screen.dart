@@ -29,6 +29,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
 
   final _center = NotificationCenter.instance;
   StreamSubscription<AppNotification>? _liveSubscription;
+  StreamSubscription<void>? _reconnectSubscription;
 
   /// The backend's total (`unread-count`), not just the unread ones among the
   /// loaded page; falls back to the loaded page if that is higher (e.g. the
@@ -47,6 +48,11 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       if (!mounted || _notifications.any((e) => e.id == n.id)) return;
       setState(() => _notifications = [n, ..._notifications]);
     });
+    // The socket doesn't replay what was pushed while it was down: catch up
+    // from REST after every (re)connect, keeping the current list on screen.
+    _reconnectSubscription = _center.connected.listen((_) {
+      if (mounted && !_isLoading) _load(silent: true);
+    });
     _load();
   }
 
@@ -54,6 +60,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   void dispose() {
     _center.removeListener(_onCenterChanged);
     _liveSubscription?.cancel();
+    _reconnectSubscription?.cancel();
     super.dispose();
   }
 
@@ -61,11 +68,15 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
     if (mounted) setState(() {});
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// [silent] refreshes in place (no spinner, errors ignored) — used to
+  /// catch up after a socket reconnect.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final response = await _notificationService.getAll();
       // Keep the badge in step with what this screen shows.
@@ -76,7 +87,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _isLoading = false;
         _error = displayErrorMessage(e, fallback: 'Không thể tải thông báo.');

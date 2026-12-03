@@ -56,7 +56,7 @@ class AuthSession extends ChangeNotifier {
     // or count.
     NotificationCenter.instance
       ..stop()
-      ..start();
+      ..start(userId: user.id);
     _needsProfileCompletion = await _checkProfileCompletion(user);
     notifyListeners();
   }

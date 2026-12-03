@@ -21,23 +21,20 @@ class NotificationBadge extends StatelessWidget {
   }
 }
 
-/// Inline unread count (e.g. at the end of a list row); render only when
-/// [count] > 0.
-class NotificationCountPill extends StatelessWidget {
-  const NotificationCountPill({super.key, required this.count});
+/// Small dot over an icon while there is anything unread (bottom nav).
+class NotificationDot extends StatelessWidget {
+  const NotificationDot({super.key, required this.visible, required this.child});
 
-  final int count;
+  final bool visible;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(right: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: AppColors.destructive, borderRadius: BorderRadius.circular(999)),
-      child: Text(
-        _countLabel(count),
-        style: const TextStyle(color: AppColors.destructiveForeground, fontSize: 12, fontWeight: FontWeight.w600),
-      ),
+    return Badge(
+      isLabelVisible: visible,
+      smallSize: 8,
+      backgroundColor: AppColors.destructive,
+      child: child,
     );
   }
 }

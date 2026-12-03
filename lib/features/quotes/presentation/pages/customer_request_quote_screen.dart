@@ -362,8 +362,12 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                                         : p.defaultUnit!.label,
                                     children: [
                                       // Still requestable: staff restock before
-                                      // creating the wholesale order.
-                                      if (!p.isPurchasable)
+                                      // creating the wholesale order. Judged
+                                      // from stock only — the BE's INACTIVE
+                                      // status also covers non-stock reasons
+                                      // (unit config), so it can't mean
+                                      // "hết hàng" by itself.
+                                      if (p.sellableUnits.every((u) => !p.isUnitAvailable(u)))
                                         const TextSpan(
                                           text: ' · Tạm hết hàng',
                                           style: TextStyle(color: AppColors.warning, fontWeight: FontWeight.w500),

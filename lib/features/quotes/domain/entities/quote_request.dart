@@ -62,6 +62,8 @@ class QuoteRequest {
     this.resultNote,
     this.handledByName,
     this.handledAt,
+    this.orderId,
+    this.orderCode,
     this.items = const [],
   });
 
@@ -78,6 +80,13 @@ class QuoteRequest {
 
   /// When it was claimed; only on the detail response.
   final DateTime? handledAt;
+
+  /// Order staff created for this request (`POST /staff/orders` with
+  /// `requestQuoteId`). Detail response only; null for requests marked
+  /// ORDERED without a linked order, for older ones, and again after the
+  /// linked order is cancelled (the request then returns to IN_PROGRESS).
+  final String? orderId;
+  final String? orderCode;
   final DateTime createdAt;
   final int itemCount;
   final List<QuoteItem> items;

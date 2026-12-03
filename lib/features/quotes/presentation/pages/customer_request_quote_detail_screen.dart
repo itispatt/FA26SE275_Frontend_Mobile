@@ -178,14 +178,20 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
             ],
             const SizedBox(height: AppSpacing.md),
             Text(
-              'Nhân viên đã tạo đơn hàng cho yêu cầu này. Bạn có thể thanh toán và theo dõi đơn trong mục Đơn hàng.',
+              quote.orderCode != null
+                  ? 'Nhân viên đã tạo đơn hàng ${quote.orderCode} cho yêu cầu này. Bạn có thể thanh toán và theo dõi đơn ngay.'
+                  : 'Nhân viên đã tạo đơn hàng cho yêu cầu này. Bạn có thể thanh toán và theo dõi đơn trong mục Đơn hàng.',
               style: theme.bodyMedium,
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton(
-              label: 'Xem đơn hàng',
+              label: quote.orderCode != null ? 'Xem đơn hàng ${quote.orderCode}' : 'Xem đơn hàng',
               variant: AppButtonVariant.outline,
-              onPressed: () => context.push(RoutePaths.customerOrderHistory),
+              // No linked order (marked ORDERED by hand, or an older request):
+              // fall back to the order list.
+              onPressed: () => quote.orderId != null
+                  ? context.push(RoutePaths.customerOrderDetail, extra: quote.orderId)
+                  : context.push(RoutePaths.customerOrderHistory),
             ),
           ],
           if (status == QuoteStatus.pending || status == QuoteStatus.inProgress) ...[

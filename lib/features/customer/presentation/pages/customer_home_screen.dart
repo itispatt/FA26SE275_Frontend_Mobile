@@ -5,6 +5,7 @@ import '../../../../core/utils/currency_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/notification_bell_button.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
@@ -128,7 +129,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
     if (_error != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Trang chủ')),
+        appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -150,7 +151,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final theme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Trang chủ')),
+      appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
