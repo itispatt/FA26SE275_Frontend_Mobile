@@ -6,6 +6,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerBookmarksScreen extends StatefulWidget {
   const CustomerBookmarksScreen({super.key});
@@ -36,7 +37,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể tải công thức đã lưu.'))));
     }
   }
 
@@ -47,7 +48,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
       setState(() => _bookmarked = _bookmarked.where((r) => r.id != recipe.id).toList());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể bỏ lưu công thức.'))));
     }
   }
 

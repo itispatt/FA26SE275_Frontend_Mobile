@@ -9,6 +9,7 @@ import '../../../../shared/widgets/cart_icon_button.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerShopScreen extends StatefulWidget {
   const CustomerShopScreen({super.key});
@@ -56,7 +57,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải sản phẩm: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
         _isLoading = false;
       });
     }

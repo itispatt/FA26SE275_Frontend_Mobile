@@ -16,6 +16,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../recipes/data/models/recipe_recommendation_response.dart';
 import '../../../recipes/domain/entities/recipe.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({super.key});
@@ -68,7 +69,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải trang chủ: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải trang chủ.');
         _isLoading = false;
       });
     }
@@ -95,7 +96,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e))));
     }
   }
 

@@ -1,12 +1,13 @@
+import '../../../core/utils/currency_utils.dart';
 import '../domain/entities/voucher.dart';
 
-/// Whole đồng with the app's usual `₫` suffix — same rendering the cart and
-/// checkout use (`toStringAsFixed(0)`).
-String formatDong(double value) => '${value.toStringAsFixed(0)}₫';
+/// Voucher amounts in the app's single price format ([formatVnd], e.g.
+/// `50.000đ`) so they read the same as cart, checkout and order prices.
+String formatDong(double value) => formatVnd(value);
 
 String _number(double value) => value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
 
-/// "Giảm 10% (tối đa 50000₫)" for a percentage voucher, "Giảm 30000₫" for a
+/// "Giảm 10% (tối đa 50.000đ)" for a percentage voucher, "Giảm 30.000đ" for a
 /// fixed amount. A percentage voucher without a cap just says "Giảm 10%".
 String voucherBenefitText(Voucher voucher) {
   switch (voucher.discountType) {

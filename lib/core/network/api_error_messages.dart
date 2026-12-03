@@ -60,3 +60,23 @@ String apiErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui
   if (byCode != null) return byCode;
   return backendErrorMessage(error, fallback: fallback) ?? fallback;
 }
+
+/// Message to show for any error a screen catches. The `core/api` services
+/// rethrow failures as `Exception('Không thể … : <detail>')` — that text is
+/// already Vietnamese and in context, so it is shown minus Dart's
+/// `Exception: ` prefix. A raw [DioException] goes through
+/// [apiErrorMessage]. Anything else (platform errors, `StateError`, a
+/// detail that is itself a Dio dump) falls back to [fallback], so a stack
+/// trace or `DioException [...]` string never reaches the customer.
+String displayErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui lòng thử lại.'}) {
+  if (backendErrorCode(error) != null || backendErrorMessage(error) != null) {
+    return apiErrorMessage(error, fallback: fallback);
+  }
+  const prefix = 'Exception: ';
+  final text = error.toString();
+  if (error is Exception && text.startsWith(prefix)) {
+    final message = text.substring(prefix.length).trim();
+    if (message.isNotEmpty && !message.contains('DioException')) return message;
+  }
+  return fallback;
+}

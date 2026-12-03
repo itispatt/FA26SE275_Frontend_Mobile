@@ -42,9 +42,18 @@ class AppButton extends StatelessWidget {
             ],
           );
 
+    // A disabled button must look disabled (faded, like the theme's
+    // `disabledBackgroundColor`). While [isLoading] the button is also
+    // non-interactive but keeps full color — the spinner already says "busy".
+    bool faded(Set<WidgetState> states) => !isLoading && states.contains(WidgetState.disabled);
+
     final style = ButtonStyle(
-      backgroundColor: WidgetStatePropertyAll(_background),
-      foregroundColor: WidgetStatePropertyAll(_foreground),
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => faded(states) ? _background.withValues(alpha: _background.a * 0.5) : _background,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => faded(states) ? _foreground.withValues(alpha: 0.5) : _foreground,
+      ),
       overlayColor: WidgetStatePropertyAll(_foreground.withValues(alpha: 0.08)),
       side: variant == AppButtonVariant.outline
           ? const WidgetStatePropertyAll(BorderSide(color: AppColors.border))

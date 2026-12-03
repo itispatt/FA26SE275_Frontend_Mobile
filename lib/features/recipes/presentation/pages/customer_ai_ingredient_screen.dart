@@ -11,6 +11,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
+import '../../../../core/network/api_error_messages.dart';
 
 /// `GET /recipe-suggestions/ingredients` (manual pick, via [IngredientPicker])
 /// + `/images/recognize` (via [RoutePaths.customerAiCamera]) both feed the
@@ -59,7 +60,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
       if (!mounted) return;
       setState(() {
         _isSearching = false;
-        _error = 'Không thể tìm công thức: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tìm công thức.');
       });
     }
   }

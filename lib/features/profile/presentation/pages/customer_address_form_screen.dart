@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
 import '../../data/models/customer_address_dto.dart';
 import '../../domain/entities/customer_address.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Add/edit a saved delivery address. Pops with `true` on success so the
 /// list screen knows to reload.
@@ -189,7 +190,7 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể lưu địa chỉ: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể lưu địa chỉ.');
         _isSaving = false;
       });
     }

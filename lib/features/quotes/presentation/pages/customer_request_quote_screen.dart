@@ -12,6 +12,7 @@ import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/quote_service.dart';
 import '../../data/models/create_quote_request_dto.dart';
 import '../../domain/entities/quote_request.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerRequestQuoteScreen extends StatefulWidget {
   const CustomerRequestQuoteScreen({super.key});
@@ -73,7 +74,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e))));
     }
   }
 
@@ -294,7 +295,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi yêu cầu báo giá.'))));
     }
   }
 
@@ -319,7 +320,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e))));
     }
   }
 

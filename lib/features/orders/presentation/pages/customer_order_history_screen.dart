@@ -7,6 +7,8 @@ import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../data/models/order_model.dart';
 import '../../domain/entities/order.dart';
+import '../../../../core/network/api_error_messages.dart';
+import '../../../../core/utils/currency_utils.dart';
 
 class CustomerOrderHistoryScreen extends StatelessWidget {
   const CustomerOrderHistoryScreen({super.key});
@@ -81,7 +83,7 @@ class _OrderListState extends State<_OrderList> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Không thể tải danh sách đơn hàng: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải danh sách đơn hàng.');
         _isLoading = false;
       });
     }
@@ -130,7 +132,7 @@ class _OrderListState extends State<_OrderList> {
                     Text(order.code, style: theme.titleMedium),
                     Text('${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year}', style: theme.bodySmall),
                     const SizedBox(height: AppSpacing.xs),
-                    Text('${order.total.toStringAsFixed(0)}₫', style: theme.titleSmall),
+                    Text(formatVnd(order.total), style: theme.titleSmall),
                   ],
                 ),
               ),

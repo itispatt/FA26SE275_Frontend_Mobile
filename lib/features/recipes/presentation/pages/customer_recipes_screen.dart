@@ -15,6 +15,7 @@ import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import 'customer_video_extraction_screen.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 class CustomerRecipesScreen extends StatefulWidget {
   const CustomerRecipesScreen({super.key});
@@ -160,7 +161,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
     }
   }
 

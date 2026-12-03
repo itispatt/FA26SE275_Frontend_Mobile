@@ -15,6 +15,7 @@ import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../data/models/recipe_suggestion_models.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Real camera/gallery capture via `image_picker`, sent to
 /// `POST /api/v1/recipe-suggestions/images/recognize`. Each recognized item
@@ -97,7 +98,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
       await _recognizeIngredients(_image!);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Không thể mở ${source == ImageSource.camera ? "máy ảnh" : "thư viện ảnh"}: $e');
+      setState(() => _error = 'Không thể mở ${source == ImageSource.camera ? "máy ảnh" : "thư viện ảnh"}.');
     }
   }
 
@@ -138,7 +139,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
       if (!mounted) return;
       setState(() {
         _isProcessing = false;
-        _error = 'Không thể nhận diện nguyên liệu: $e';
+        _error = displayErrorMessage(e, fallback: 'Không thể nhận diện nguyên liệu.');
       });
       _loadBalance();
     }

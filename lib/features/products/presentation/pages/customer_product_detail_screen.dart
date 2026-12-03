@@ -11,6 +11,7 @@ import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/currency_utils.dart';
 import '../../domain/entities/product.dart';
+import '../../../../core/network/api_error_messages.dart';
 
 /// Entry point for the product detail route. Resolves the [Product] first —
 /// [initialProduct] when the caller already has it (shop / home list, so the
@@ -55,7 +56,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
         _isLoading = false;
       });
     }
