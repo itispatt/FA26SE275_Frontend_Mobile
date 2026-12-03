@@ -336,7 +336,7 @@ class RecipeService {
   /// (returning null) when [shouldStop] turns true, e.g. the screen was left;
   /// the BE job keeps running and the recipe shows up in "Của tôi".
   /// Transient poll failures (no response, 5xx) are ignored.
-  Future<({Recipe recipe, bool reused})?> extractRecipeFromVideo(
+  Future<({Recipe recipe, bool reused, List<RecipeExtractionDiscrepancy> discrepancies})?> extractRecipeFromVideo(
     String mediaId, {
     void Function(ExtractionJob job)? onStarted,
     bool Function()? shouldStop,
@@ -379,7 +379,27 @@ class RecipeService {
     }
     await _ensureCategoriesLoaded();
     final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
-    return (recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''), reused: reused);
+    return (
+      recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''),
+      reused: reused,
+      discrepancies: RecipeExtractionDiscrepancy.listFromJson(result['discrepancies']),
+    );
+  }
+
+  /// `GET /recipes/video-extractions/recipes/{id}/discrepancies` — only the
+  /// recipe's owner may call it (403 otherwise), so it is skipped for anyone
+  /// else's recipe. Display-only extra: any failure yields an empty list.
+  Future<List<RecipeExtractionDiscrepancy>> getExtractionDiscrepancies(Recipe recipe) async {
+    try {
+      if (!recipe.isPersonal) {
+        final myUserId = await _getMyUserId();
+        if (myUserId.isEmpty || recipe.bakerStaffId != myUserId) return const [];
+      }
+      final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeExtractionDiscrepancies(recipe.id));
+      return RecipeExtractionDiscrepancy.listFromJson(res.data?['data']);
+    } catch (_) {
+      return const [];
+    }
   }
 
   VideoExtractionException _extractionError(DioException? e, {String? code, String? backendMessage}) {

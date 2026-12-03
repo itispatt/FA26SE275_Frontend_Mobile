@@ -63,15 +63,33 @@ class RecipeIngredient {
 /// `RecipeStepResponse.ingredients`/`.tools`, each line already carrying its
 /// own display name — no further lookup needed).
 class RecipeStepItem {
-  const RecipeStepItem({required this.name, required this.quantity, this.unit = ''});
+  const RecipeStepItem({
+    required this.name,
+    required this.quantity,
+    this.unit = '',
+    this.recipeIngredientId,
+    this.inCatalog = true,
+  });
 
   final String name;
-  final num quantity;
+
+  /// Null when the step names the item without an amount (e.g. a video
+  /// extraction where the video never said how much).
+  final num? quantity;
   final String unit;
 
-  String get _qty => quantity == quantity.truncate() ? '${quantity.truncate()}' : '$quantity';
+  /// Ingredient rows only: the `recipe.ingredients[].id` this line draws from.
+  final String? recipeIngredientId;
 
-  String get label => unit.isEmpty ? '$name ($_qty)' : '$name ($_qty $unit)';
+  /// False when the catalog item is still `AI_GENERATED` (not approved yet).
+  final bool inCatalog;
+
+  String get label {
+    final q = quantity;
+    if (q == null) return name;
+    final qty = q == q.truncate() ? '${q.truncate()}' : '$q';
+    return unit.isEmpty ? '$name ($qty)' : '$name ($qty $unit)';
+  }
 }
 
 class RecipeStep {
@@ -81,6 +99,7 @@ class RecipeStep {
     this.imageUrls = const [],
     this.videoUrl,
     this.durationMinutes = 0,
+    this.hasDuration = true,
     this.notes,
     this.ingredients = const [],
     this.tools = const [],
@@ -91,6 +110,9 @@ class RecipeStep {
   final List<String> imageUrls;
   final String? videoUrl;
   final int durationMinutes;
+
+  /// False when the BE sent `durationMinutes: null` ([durationMinutes] is then 0).
+  final bool hasDuration;
   final String? notes;
   final List<RecipeStepItem> ingredients;
   final List<RecipeStepItem> tools;
@@ -107,23 +129,30 @@ class RecipeStep {
           : [if (json['imageUrl'] != null) json['imageUrl'] as String],
       videoUrl: json['videoUrl'] as String?,
       durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
+      hasDuration: json['durationMinutes'] != null,
       notes: json['notes'] as String?,
       ingredients: (json['ingredients'] as List? ?? const [])
-          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'ingredientName'))
+          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'ingredientName', statusKey: 'ingredientStatus'))
           .toList(),
       tools: (json['tools'] as List? ?? const [])
-          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'toolName'))
+          .map((e) => _stepItemFromJson(e as Map<String, dynamic>, nameKey: 'toolName', statusKey: 'toolStatus'))
           .toList(),
     );
   }
 
   /// Step ingredient rows carry their recipe row's `unitName` (null = no
   /// unit); step tool rows have none.
-  static RecipeStepItem _stepItemFromJson(Map<String, dynamic> json, {required String nameKey}) {
+  static RecipeStepItem _stepItemFromJson(
+    Map<String, dynamic> json, {
+    required String nameKey,
+    required String statusKey,
+  }) {
     return RecipeStepItem(
       name: json[nameKey] as String? ?? '',
-      quantity: (json['quantity'] as num?) ?? 0,
+      quantity: json['quantity'] as num?,
       unit: json['unitName'] as String? ?? '',
+      recipeIngredientId: json['recipeIngredientId'] as String?,
+      inCatalog: json[statusKey] != 'AI_GENERATED',
     );
   }
 
@@ -148,6 +177,8 @@ class Recipe {
     required this.difficulty,
     required this.prepTimeMinutes,
     required this.bakeTimeMinutes,
+    this.hasPrepTime = true,
+    this.hasBakeTime = true,
     this.thumbnailUrl,
     this.imageUrls = const [],
     this.videoUrl,
@@ -181,6 +212,11 @@ class Recipe {
   final RecipeDifficulty difficulty;
   final int prepTimeMinutes;
   final int bakeTimeMinutes;
+
+  /// False when the BE sent `prepTimeMinutes` / `cookTimeMinutes` as null
+  /// (the int fields are then 0) — shown as "Chưa có".
+  final bool hasPrepTime;
+  final bool hasBakeTime;
   final String? thumbnailUrl;
 
   /// Full image gallery (search's `imageUrls`) — [thumbnailUrl] is just its
@@ -217,6 +253,8 @@ class Recipe {
       difficulty: difficulty,
       prepTimeMinutes: prepTimeMinutes,
       bakeTimeMinutes: bakeTimeMinutes,
+      hasPrepTime: hasPrepTime,
+      hasBakeTime: hasBakeTime,
       thumbnailUrl: thumbnailUrl,
       imageUrls: imageUrls,
       videoUrl: videoUrl,
