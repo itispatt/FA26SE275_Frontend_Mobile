@@ -8,14 +8,15 @@ import '../../../../core/api/loyalty_service.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
-import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../data/models/recipe_suggestion_models.dart';
+import '../widgets/scanning_view.dart';
 import '../../../../core/network/api_error_messages.dart';
 
 /// Real camera/gallery capture via `image_picker`, sent to
@@ -39,7 +40,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   ImageSource? _lastSource;
   IngredientImageRecognitionResult? _result;
 
-  /// Shown as the persistent points card up top; `null` while it's still
+  /// Shown as the points line up top; `null` while it's still
   /// loading or if [LoyaltyService.getBalance] failed (non-critical — the
   /// card just doesn't render rather than blocking the scan flow).
   LoyaltyBalance? _balance;
@@ -281,113 +282,154 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     }
   }
 
+  /// Three states: nothing scanned yet (or the scan failed), scanning, and
+  /// the result to review.
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
     final result = _result;
-    final hasConfirmable = _chosen.whereType<SelectedIngredient>().isNotEmpty || _manual.isNotEmpty;
     return PopScope(
-      canPop: _result == null,
+      canPop: result == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Quét nguyên liệu')),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.base),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_balance != null) ...[
-                _PointsCard(
-                  balance: _balance!,
-                  onViewHistory: () async {
-                    await context.push(RoutePaths.customerLoyaltyHistory);
-                    if (mounted) _loadBalance();
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              AspectRatio(
-                aspectRatio: 1,
-                child: Container(
-                  decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(12)),
-                  clipBehavior: Clip.antiAlias,
-                  child: Center(
-                    child: _isProcessing
-                        ? const CircularProgressIndicator()
-                        : _image != null
-                            ? Image.file(_image!, fit: BoxFit.cover, width: double.infinity, height: double.infinity)
-                            : const Icon(Icons.camera_alt_outlined, size: 48, color: AppColors.mutedForeground),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (_error != null) ...[
-                Text(_error!, style: theme.bodyMedium?.copyWith(color: AppColors.destructive)),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              if (result != null) ...[
-                Text(
-                  'Còn ${result.remainingDailyQuota} lượt chụp hôm nay · ${result.pointsBalance} điểm',
-                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              if (_image == null)
+        appBar: AppBar(
+          title: Text(result == null ? 'Quét nguyên liệu' : 'Kết quả quét'),
+          // The AI-Scan tab has no automatic back button; a result needs one.
+          leading: result == null ? null : BackButton(onPressed: _handleBack),
+        ),
+        body: _isProcessing && _image != null
+            ? ScanningView(image: _image!)
+            : result == null
+            ? _buildCapture(context)
+            : _buildResult(context, result),
+      ),
+    );
+  }
+
+  Widget _buildCapture(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final canScan = !_isProcessing && _canAfford;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.base),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_balance != null) ...[
+            _PointsLine(
+              balance: _balance!,
+              onViewHistory: () async {
+                await context.push(RoutePaths.customerLoyaltyHistory);
+                if (mounted) _loadBalance();
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: _Viewfinder(image: _image),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          if (_error != null) ...[
+            Text(
+              _error!,
+              style: theme.bodyMedium?.copyWith(color: AppColors.destructive),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          AppButton(
+            label: 'Chụp ảnh',
+            size: AppButtonSize.lg,
+            icon: const Icon(Icons.photo_camera_outlined, size: 18),
+            onPressed: canScan ? _pickFromCamera : null,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: 'Chọn từ thư viện',
+            variant: AppButtonVariant.outline,
+            size: AppButtonSize.lg,
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            onPressed: canScan ? _pickFromGallery : null,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextButton(onPressed: _goManualEntry, child: const Text('Nhập tay nguyên liệu')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResult(BuildContext context, IngredientImageRecognitionResult result) {
+    final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final selectedCount = {..._chosen.whereType<SelectedIngredient>(), ..._manual}.length;
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.base),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
                   children: [
+                    if (_image != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: Image.file(
+                          _image!,
+                          width: 72,
+                          height: 72,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.square(dimension: 72),
+                        ),
+                      ),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
-                      child: AppButton(
-                        label: 'Máy ảnh',
-                        variant: AppButtonVariant.outline,
-                        icon: const Icon(Icons.camera_outlined, size: 18),
-                        onPressed: _isProcessing || !_canAfford ? null : _pickFromCamera,
+                      child: Text(
+                        'Còn ${result.remainingDailyQuota} lượt chụp hôm nay · ${result.pointsBalance} điểm',
+                        style: muted,
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: AppButton(
-                        label: 'Thư viện ảnh',
-                        variant: AppButtonVariant.outline,
-                        icon: const Icon(Icons.photo_library_outlined, size: 18),
-                        onPressed: _isProcessing || !_canAfford ? null : _pickFromGallery,
-                      ),
+                    TextButton.icon(
+                      onPressed: _retake,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Chụp lại'),
                     ),
                   ],
-                )
-              else
-                AppButton(
-                  label: 'Chụp lại',
-                  variant: AppButtonVariant.outline,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  onPressed: _isProcessing ? null : _retake,
                 ),
-              if (result != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 if (result.ingredients.isEmpty)
                   Text('Không nhận diện được nguyên liệu nào, hãy nhập tay nhé.', style: theme.bodyMedium)
                 else ...[
-                  Text('Nguyên liệu đã nhận diện — chỉnh sửa nếu cần', style: theme.titleMedium),
+                  Text('Đã nhận diện (${result.ingredients.length})', style: theme.titleMedium),
+                  Text('Chỉnh sửa nếu cần', style: muted),
                   const SizedBox(height: AppSpacing.sm),
                   for (var i = 0; i < result.ingredients.length; i++) _recognizedRow(context, i, result.ingredients[i]),
                 ],
+                const SizedBox(height: AppSpacing.md),
+                Text('Thêm nguyên liệu', style: theme.titleMedium),
+                const SizedBox(height: AppSpacing.sm),
+                IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              Text('Hoặc nhập tay nguyên liệu', style: theme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Không cần chụp ảnh — bạn có thể tự thêm nguyên liệu nếu quét không nhận diện được.',
-                style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
-              const SizedBox(height: AppSpacing.lg),
-              AppButton(label: 'Xác nhận', onPressed: hasConfirmable ? _confirm : null),
-            ],
+            ),
           ),
         ),
-      ),
+        const Divider(height: 1, color: AppColors.border),
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          child: SizedBox(
+            width: double.infinity,
+            child: AppButton(
+              label: 'Xác nhận ($selectedCount)',
+              size: AppButtonSize.lg,
+              onPressed: selectedCount > 0 ? _confirm : null,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -437,43 +479,112 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   }
 }
 
-/// Persistent points summary at the top of the screen — balance plus the
-/// price of the scan it's about to be spent on (`ingredientImagePrice`), so
-/// the customer can decide *before* tapping camera/gallery. Tapping it opens
-/// [RoutePaths.customerLoyaltyHistory] for the full transaction history.
-class _PointsCard extends StatelessWidget {
-  const _PointsCard({required this.balance, required this.onViewHistory});
+/// One-line points summary: balance and the price of a scan, so the customer
+/// can decide *before* tapping the camera. Opens the points history.
+class _PointsLine extends StatelessWidget {
+  const _PointsLine({required this.balance, required this.onViewHistory});
 
   final LoyaltyBalance balance;
   final VoidCallback onViewHistory;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return AppCard(
-      onTap: onViewHistory,
-      child: Row(
-        children: [
-          const Icon(Icons.toll_outlined, color: AppColors.primary, size: 20),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${balance.balance} điểm', style: theme.titleMedium),
-                Text(
-                  balance.balance >= balance.ingredientImagePrice
-                      ? 'Mỗi lần quét: ${balance.ingredientImagePrice} điểm'
+    final affordable = balance.balance >= balance.ingredientImagePrice;
+    return Material(
+      color: AppColors.input,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        onTap: onViewHistory,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              const Icon(Icons.toll_outlined, color: AppColors.primary, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  affordable
+                      ? '${balance.balance} điểm · ${balance.ingredientImagePrice} điểm mỗi lần quét'
                       : 'Bạn cần ${balance.ingredientImagePrice} điểm, hiện có ${balance.balance}',
-                  style: theme.bodySmall?.copyWith(
-                    color: balance.balance >= balance.ingredientImagePrice ? AppColors.mutedForeground : AppColors.destructive,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: affordable ? null : AppColors.destructive),
                 ),
-              ],
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Square capture area with four corner marks; shows the picked photo when its
+/// scan failed.
+class _Viewfinder extends StatelessWidget {
+  const _Viewfinder({required this.image});
+
+  final File? image;
+
+  @override
+  Widget build(BuildContext context) {
+    const corner = BorderSide(color: AppColors.primary, width: 3);
+    const radius = Radius.circular(AppRadius.xl);
+    Widget mark(Alignment alignment) {
+      final top = alignment.y < 0;
+      final left = alignment.x < 0;
+      return Align(
+        alignment: alignment,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: SizedBox.square(
+            dimension: 32,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: top ? corner : BorderSide.none,
+                  bottom: top ? BorderSide.none : corner,
+                  left: left ? corner : BorderSide.none,
+                  right: left ? BorderSide.none : corner,
+                ),
+              ),
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
-        ],
+        ),
+      );
+    }
+
+    return AspectRatio(
+      aspectRatio: 1,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(radius),
+        child: ColoredBox(
+          color: AppColors.muted,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (image != null)
+                Image.file(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())
+              else
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.center_focus_weak, size: 48, color: AppColors.mutedForeground),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('Đặt nguyên liệu vào khung hình', style: Theme.of(context).textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+              mark(Alignment.topLeft),
+              mark(Alignment.topRight),
+              mark(Alignment.bottomLeft),
+              mark(Alignment.bottomRight),
+            ],
+          ),
+        ),
       ),
     );
   }
