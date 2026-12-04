@@ -6,6 +6,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../vouchers/domain/entities/voucher.dart';
 import '../../../vouchers/presentation/voucher_format.dart';
 
@@ -257,11 +258,12 @@ class _VoucherPickerSheetState extends State<VoucherPickerSheet> {
 
   List<Widget> _buildList(TextTheme theme) {
     if (_isLoading) {
-      return const [
-        Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.lg),
-            child: CircularProgressIndicator(),
+      return [
+        Semantics(
+          label: 'Đang tải mã giảm giá',
+          liveRegion: true,
+          child: const Column(
+            children: [_VoucherTileSkeleton(), _VoucherTileSkeleton(), _VoucherTileSkeleton()],
           ),
         ),
       ];
@@ -422,6 +424,51 @@ class _VoucherTile extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder shaped like [_VoucherTile]: checkbox, name, code badge,
+/// benefit line and one condition line, in the same bordered box.
+class _VoucherTileSkeleton extends StatelessWidget {
+  const _VoucherTileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.all(15),
+              child: AppSkeleton(width: 18, height: 18, borderRadius: 2),
+            ),
+            SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppSkeleton(width: 150, height: 14, borderRadius: 7),
+                  SizedBox(height: 6),
+                  AppSkeleton(width: 72, height: 20, borderRadius: AppRadius.full),
+                  SizedBox(height: AppSpacing.sm),
+                  AppSkeleton(width: 120, height: 14, borderRadius: 7),
+                  SizedBox(height: 6),
+                  AppSkeleton(width: 170, height: 12, borderRadius: 6),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

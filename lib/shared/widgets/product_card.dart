@@ -7,6 +7,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/currency_utils.dart';
 import 'app_button.dart';
+import 'skeleton.dart';
 
 class _ProductImagePlaceholder extends StatelessWidget {
   const _ProductImagePlaceholder();
@@ -433,6 +434,94 @@ class ProductCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Loading placeholder for one [ProductCard] cell in the Shop grid. Built from
+/// the card's own layout constants, so it is exactly as tall as a real card
+/// (`cardWidth + ProductCard.contentHeight(scaler)`) at any text size and the
+/// grid doesn't jump when products arrive.
+class ShopProductCardSkeleton extends StatelessWidget {
+  const ShopProductCardSkeleton({super.key});
+
+  /// A bar about the cap height of [fontSize], vertically centred in a box
+  /// as tall as the real text line.
+  static Widget _line(TextScaler scaler, double fontSize, double lineHeight, double widthFactor) {
+    final barHeight = scaler.scale(fontSize) * 0.8;
+    return SizedBox(
+      height: ProductCard._line(scaler, fontSize, lineHeight),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FractionallySizedBox(
+          widthFactor: widthFactor,
+          child: AppSkeleton(height: barHeight, borderRadius: barHeight / 2),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    const xs = AppTypography.xs;
+    const sm = AppTypography.sm;
+    const tight = ProductCard._tightLine;
+    const body = ProductCard._bodyLine;
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.border, width: ProductCard._border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AspectRatio(aspectRatio: 1, child: AppSkeleton(borderRadius: 0)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ProductCard._padH,
+              ProductCard._padTop,
+              ProductCard._padH,
+              ProductCard._padBottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _line(scaler, xs, tight, 0.4), // brand
+                const SizedBox(height: ProductCard._gapBrandName),
+                _line(scaler, sm, tight, 0.95), // name, line 1
+                _line(scaler, sm, tight, 0.6), // name, line 2
+                const SizedBox(height: ProductCard._gapNameUnit),
+                // unit · stock
+                SizedBox(
+                  height: ProductCard._line(scaler, xs, body),
+                  child: Row(
+                    children: [
+                      Expanded(child: _line(scaler, xs, body, 0.6)),
+                      AppSkeleton(width: 40, height: scaler.scale(xs) * 0.8, borderRadius: 6),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: ProductCard._gapUnitPrice),
+                // Strikethrough-price line stays empty, as on most real cards.
+                SizedBox(height: ProductCard._line(scaler, xs, body)),
+                _line(scaler, sm, body, 0.45), // sale price
+                const SizedBox(height: ProductCard._gapPriceControl),
+                // "Thêm vào giỏ" button row.
+                const SizedBox(
+                  height: kMinInteractiveDimension,
+                  child: Center(child: AppSkeleton(height: 36, borderRadius: AppRadius.md)),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

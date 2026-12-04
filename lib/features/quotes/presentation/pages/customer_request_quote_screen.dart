@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/currency_utils.dart';
@@ -626,7 +627,15 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Yêu cầu đặt sỉ')),
+        body: const Column(
+          children: [
+            _QuoteFilterSkeleton(),
+            Expanded(child: _QuoteListSkeleton()),
+          ],
+        ),
+      );
     }
 
     return PopScope(
@@ -725,7 +734,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
 
   Widget _buildListBody(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    if (_isFilterLoading) return const Center(child: CircularProgressIndicator());
+    if (_isFilterLoading) return const _QuoteListSkeleton();
     if (_listError != null && _quotes.isEmpty) {
       return StateMessage.error(
         message: _listError!,
@@ -1288,4 +1297,77 @@ class _DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorderPainter old) => old.color != color || old.radius != radius;
+}
+
+/// Placeholder for the status filter chip row (same 56dp strip and padding).
+class _QuoteFilterSkeleton extends StatelessWidget {
+  const _QuoteFilterSkeleton();
+
+  static const _chipWidths = [64.0, 96.0, 88.0, 80.0, 96.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
+        itemCount: _chipWidths.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+        itemBuilder: (_, i) => Center(child: AppSkeleton(width: _chipWidths[i], height: 32, borderRadius: AppRadius.sm)),
+      ),
+    );
+  }
+}
+
+/// Placeholder quote cards: status icon, "Yêu cầu #…" + date, status badge,
+/// divider, two lines of content and the item-count pill.
+class _QuoteListSkeleton extends StatelessWidget {
+  const _QuoteListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải yêu cầu đặt sỉ',
+      liveRegion: true,
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        itemCount: 3,
+        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+        itemBuilder: (_, _) => const AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AppSkeleton.circle(size: 40),
+                  SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeleton(width: 140, height: 16, borderRadius: 8),
+                        SizedBox(height: 6),
+                        AppSkeleton(width: 90, height: 12, borderRadius: 6),
+                      ],
+                    ),
+                  ),
+                  AppSkeleton(width: 72, height: 22, borderRadius: AppRadius.full),
+                ],
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Divider(height: 1),
+              ),
+              LinesSkeleton(lines: 2),
+              SizedBox(height: AppSpacing.sm),
+              AppSkeleton(width: 100, height: 24, borderRadius: AppRadius.full),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

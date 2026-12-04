@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/payment_service.dart';
@@ -772,12 +773,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                 style: theme.bodySmall,
               )
             else if (_isLoadingRates)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: CircularProgressIndicator(),
-                ),
-              )
+              const _ShippingRatesSkeleton()
             else if (_rateError != null)
               Text(
                 _rateError!,
@@ -928,4 +924,45 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
 
 extension<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
+}
+
+/// Placeholder for the shipping options while `/shipping/rates` loads: two
+/// rows shaped like the `RadioListTile`s (radio dot, carrier — service,
+/// ETA · fee).
+class _ShippingRatesSkeleton extends StatelessWidget {
+  const _ShippingRatesSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải phương thức vận chuyển',
+      liveRegion: true,
+      child: Column(
+        children: [
+          for (final width in const [180.0, 150.0])
+            SizedBox(
+              height: 72,
+              child: Row(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: AppSkeleton.circle(size: 20),
+                  ),
+                  const SizedBox(width: AppSpacing.base),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppSkeleton(width: width, height: 14, borderRadius: 7),
+                      const SizedBox(height: 8),
+                      const AppSkeleton(width: 110, height: 12, borderRadius: 6),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

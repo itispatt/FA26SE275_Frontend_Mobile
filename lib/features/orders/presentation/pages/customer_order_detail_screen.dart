@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/payment_service.dart';
@@ -264,7 +266,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Đơn hàng')),
+        body: _OrderDetailSkeleton(timelineSteps: _timeline.length),
+      );
     }
     if (_error != null || _order == null) {
       return Scaffold(
@@ -468,9 +473,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         ],
       );
     } else if (history == null) {
-      body = const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      body = Semantics(
+        label: 'Đang tải lịch sử đơn hàng',
+        liveRegion: true,
+        child: const _OrderHistorySkeleton(),
       );
     } else if (history.isEmpty) {
       body = Text('Chưa có lịch sử cho đơn hàng này.', style: muted);
@@ -579,6 +585,138 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ),
         ],
       ),
+    );
+  }
+}
+
+/// First-load placeholder mirroring the order detail layout section by
+/// section (status → timeline → address → shipping/payment → items →
+/// totals → history), so the page fills in without jumping.
+class _OrderDetailSkeleton extends StatelessWidget {
+  const _OrderDetailSkeleton({required this.timelineSteps});
+
+  final int timelineSteps;
+
+  static Widget _amountRow({double labelWidth = 88, double valueWidth = 72, double height = 14}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          AppSkeleton(width: labelWidth, height: height, borderRadius: height / 2),
+          const Spacer(),
+          AppSkeleton(width: valueWidth, height: height, borderRadius: height / 2),
+        ],
+      ),
+    );
+  }
+
+  static Widget _iconRow(double width) {
+    return Row(
+      children: [
+        const AppSkeleton.circle(size: 16),
+        const SizedBox(width: AppSpacing.xs),
+        AppSkeleton(width: width, height: 12, borderRadius: 6),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải chi tiết đơn hàng',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          // Status + badge
+          const Row(
+            children: [
+              AppSkeleton(width: 88, height: 18, borderRadius: 9),
+              Spacer(),
+              AppSkeleton(width: 84, height: 24, borderRadius: AppRadius.full),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          // Progress timeline
+          Row(
+            children: [
+              for (var i = 0; i < timelineSteps; i++) ...[
+                const AppSkeleton.circle(size: 18),
+                if (i != timelineSteps - 1) const Expanded(child: AppSkeleton(height: 2, borderRadius: 1)),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          // Shipping address
+          const AppSkeleton(width: 128, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.sm),
+          const LinesSkeleton(lines: 2),
+          const SizedBox(height: AppSpacing.sm),
+          _iconRow(180),
+          const SizedBox(height: AppSpacing.sm),
+          _iconRow(140),
+          const SizedBox(height: AppSpacing.lg),
+          // Items
+          const AppSkeleton(width: 80, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.xs),
+          _amountRow(labelWidth: 200),
+          _amountRow(labelWidth: 160),
+          _amountRow(labelWidth: 180),
+          const Divider(),
+          // Totals
+          _amountRow(),
+          _amountRow(labelWidth: 104, valueWidth: 56),
+          const SizedBox(height: AppSpacing.xs),
+          _amountRow(labelWidth: 96, valueWidth: 96, height: 18),
+          const SizedBox(height: AppSpacing.lg),
+          // History
+          const AppSkeleton(width: 120, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.sm),
+          const _OrderHistorySkeleton(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Placeholder for the order history timeline: dot + title + timestamp rows.
+class _OrderHistorySkeleton extends StatelessWidget {
+  const _OrderHistorySkeleton();
+
+  static const rows = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < rows; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == rows - 1 ? 0 : AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(
+                  width: 20,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Center(child: AppSkeleton.circle(size: 10)),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Fixed widths per row so they differ but never change on rebuild.
+                    AppSkeleton(width: 160.0 - i * 24, height: 14, borderRadius: 7),
+                    const SizedBox(height: 6),
+                    const AppSkeleton(width: 110, height: 12, borderRadius: 6),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

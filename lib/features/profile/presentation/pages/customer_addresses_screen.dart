@@ -6,6 +6,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../domain/entities/customer_address.dart';
 import 'customer_address_form_screen.dart';
 import '../../../../core/network/api_error_messages.dart';
@@ -112,7 +113,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(selectable ? 'Chọn địa chỉ nhận hàng' : 'Địa chỉ giao hàng')),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const _AddressesSkeleton()
           : _error != null
           ? Center(child: Text(_error!))
           : ListView(
@@ -215,6 +216,52 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// First-load placeholder: address cards (name · phone + actions on the
+/// first line, two lines of address underneath).
+class _AddressesSkeleton extends StatelessWidget {
+  const _AddressesSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải địa chỉ',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 48,
+                      child: Row(
+                        children: [
+                          AppSkeleton(width: 170.0 - i * 20, height: 14, borderRadius: 7),
+                          const Spacer(),
+                          const AppSkeleton(width: 32, height: 14, borderRadius: 7),
+                          const SizedBox(width: AppSpacing.base),
+                          const AppSkeleton(width: 20, height: 20, borderRadius: 4),
+                          const SizedBox(width: 14),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    const LinesSkeleton(lines: 2),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

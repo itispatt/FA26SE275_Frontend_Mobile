@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../products/domain/entities/product.dart';
@@ -122,10 +123,65 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  /// Static entry card to the AI ingredient picker — needs no data, so it is
+  /// shown as-is during the first load too.
+  Widget _buildAiCard(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return AppCard(
+      onTap: () => context.push(RoutePaths.customerAiIngredients),
+      child: Row(
+        children: [
+          const Icon(Icons.auto_awesome, color: AppColors.primary, size: 28),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Mình có thể làm món gì với nguyên liệu này?', style: theme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                Text('Cho chúng tôi biết nguyên liệu của bạn để AI gợi ý công thức.', style: theme.bodySmall),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
+        body: Semantics(
+          label: 'Đang tải trang chủ',
+          liveRegion: true,
+          child: ListView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.base),
+            children: [
+              _buildAiCard(context),
+              const SizedBox(height: AppSpacing.lg),
+              const _HomeSectionTitleSkeleton(width: 168),
+              const SizedBox(height: AppSpacing.sm),
+              const _ProductBannerSkeleton(),
+              // Recommendations are CUSTOMER-only (see `_load`), so guests
+              // get no recipe placeholders that would then vanish.
+              if (AuthScope.of(context).isAuthenticated) ...[
+                const SizedBox(height: AppSpacing.lg),
+                const _HomeSectionTitleSkeleton(width: 190),
+                const SizedBox(height: AppSpacing.xs),
+                const AppSkeleton(width: 260, height: 12, borderRadius: 6),
+                const SizedBox(height: AppSpacing.md),
+                const RecipeCardSkeleton(),
+                const SizedBox(height: AppSpacing.md),
+                const RecipeCardSkeleton(),
+              ],
+            ],
+          ),
+        ),
+      );
     }
     if (_error != null) {
       return Scaffold(
@@ -157,26 +213,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.base),
           children: [
-            AppCard(
-              onTap: () => context.push(RoutePaths.customerAiIngredients),
-              child: Row(
-                children: [
-                  const Icon(Icons.auto_awesome, color: AppColors.primary, size: 28),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Mình có thể làm món gì với nguyên liệu này?', style: theme.titleMedium),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text('Cho chúng tôi biết nguyên liệu của bạn để AI gợi ý công thức.', style: theme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-            ),
+            _buildAiCard(context),
             // Section headings share one style (titleLarge) so both sections
             // read at the same level; the AI card title above is a card title.
             // No products → no heading over an empty box.
@@ -295,6 +332,54 @@ class _ProductBanner extends StatelessWidget {
                   },
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Placeholder for a section heading (titleLarge).
+class _HomeSectionTitleSkeleton extends StatelessWidget {
+  const _HomeSectionTitleSkeleton({required this.width});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => AppSkeleton(width: width, height: 22, borderRadius: 11);
+}
+
+/// Placeholder for one [_ProductBanner]: 72×72 image, name + price, "Thêm"
+/// button, in the same 96-tall slot as the real banner carousel.
+class _ProductBannerSkeleton extends StatelessWidget {
+  const _ProductBannerSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 96,
+      child: Padding(
+        padding: EdgeInsets.only(right: AppSpacing.sm),
+        child: AppCard(
+          padding: EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: [
+              AppSkeleton(width: 72, height: 72, borderRadius: AppRadius.md),
+              SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LinesSkeleton(lines: 1, lineHeight: 14),
+                    SizedBox(height: 6),
+                    AppSkeleton(width: 72, height: 14, borderRadius: 7),
+                  ],
+                ),
+              ),
+              SizedBox(width: AppSpacing.md),
+              AppSkeleton(width: 56, height: 32, borderRadius: AppRadius.md),
+            ],
+          ),
+        ),
       ),
     );
   }

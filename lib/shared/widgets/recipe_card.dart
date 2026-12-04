@@ -6,6 +6,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
+import 'skeleton.dart';
 import 'rating_bar.dart';
 import 'user_avatar.dart';
 import 'video_frame_thumbnail.dart';
@@ -217,5 +218,93 @@ class _InfoDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(height: 28, width: 1, color: AppColors.muted);
+  }
+}
+
+/// Loading placeholder for one [RecipeCard]: 16:9 cover, title + bookmark,
+/// 2-line description, two outline badges, the 3-stat strip, rating and
+/// author — same card, padding and spacing as the real one.
+class RecipeCardSkeleton extends StatelessWidget {
+  const RecipeCardSkeleton({super.key});
+
+  static Widget _stat() {
+    return const Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSkeleton.circle(size: 16),
+          SizedBox(height: 4),
+          AppSkeleton(width: 44, height: 12, borderRadius: 6),
+          SizedBox(height: 4),
+          AppSkeleton(width: 36, height: 10, borderRadius: 5),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+            child: const AspectRatio(aspectRatio: 16 / 9, child: AppSkeleton(borderRadius: 0)),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Title + bookmark button (48dp row like the real IconButton).
+                const SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      Expanded(child: LinesSkeleton(lines: 1, lineHeight: 16)),
+                      SizedBox(width: AppSpacing.base),
+                      AppSkeleton(width: 20, height: 20, borderRadius: 4),
+                      SizedBox(width: 14),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const LinesSkeleton(lines: 2),
+                const SizedBox(height: AppSpacing.sm),
+                const Row(
+                  children: [
+                    AppSkeleton(width: 56, height: 22, borderRadius: AppRadius.full),
+                    SizedBox(width: AppSpacing.xs),
+                    AppSkeleton(width: 72, height: 22, borderRadius: AppRadius.full),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    _stat(),
+                    const _InfoDivider(),
+                    _stat(),
+                    const _InfoDivider(),
+                    _stat(),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const AppSkeleton(width: 110, height: 12, borderRadius: 6), // rating
+                const SizedBox(height: AppSpacing.xs),
+                const Row(
+                  children: [
+                    AppSkeleton.circle(size: 20),
+                    SizedBox(width: AppSpacing.xs),
+                    AppSkeleton(width: 96, height: 12, borderRadius: 6),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

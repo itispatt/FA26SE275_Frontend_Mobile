@@ -3,11 +3,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../../../core/api/loyalty_service.dart';
@@ -190,7 +192,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final theme = Theme.of(context).textTheme;
 
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Hồ sơ')),
+        body: const _ProfileSkeleton(),
+      );
     }
 
     return PopScope(
@@ -456,6 +461,90 @@ class _ReadOnlyField extends StatelessWidget {
       leading: Icon(icon, color: AppColors.mutedForeground),
       title: Text(label, style: Theme.of(context).textTheme.bodySmall),
       subtitle: Text(value),
+    );
+  }
+}
+
+/// First-load placeholder mirroring the read-only profile: avatar, name,
+/// email, then the "Thông tin cơ bản" / "Trình độ làm bánh" / "Sở thích"
+/// sections with the same padding and spacing.
+class _ProfileSkeleton extends StatelessWidget {
+  const _ProfileSkeleton();
+
+  static Widget _field() {
+    // Matches `_ReadOnlyField` (a dense-less ListTile: icon + label + value).
+    return const SizedBox(
+      height: 64,
+      child: Row(
+        children: [
+          AppSkeleton.circle(size: 24),
+          SizedBox(width: AppSpacing.base),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppSkeleton(width: 80, height: 10, borderRadius: 5),
+              SizedBox(height: 8),
+              AppSkeleton(width: 150, height: 14, borderRadius: 7),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static const _sectionTitle = AppSkeleton(width: 130, height: 16, borderRadius: 8);
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải hồ sơ',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          const Center(child: AppSkeleton.circle(size: 64)),
+          const SizedBox(height: AppSpacing.md),
+          const Center(child: AppSkeleton(width: 160, height: 20, borderRadius: 10)),
+          const SizedBox(height: 6),
+          const Center(child: AppSkeleton(width: 190, height: 12, borderRadius: 6)),
+          const SizedBox(height: AppSpacing.lg),
+          _sectionTitle,
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            child: Column(
+              children: [_field(), const Divider(), _field(), const Divider(), _field(), const Divider(), _field()],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _sectionTitle,
+          const SizedBox(height: AppSpacing.sm),
+          const AppCard(
+            child: Row(
+              children: [
+                AppSkeleton.circle(size: 24),
+                SizedBox(width: AppSpacing.sm),
+                AppSkeleton(width: 96, height: 14, borderRadius: 7),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _sectionTitle,
+          const SizedBox(height: AppSpacing.sm),
+          const AppCard(
+            child: Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                AppSkeleton(width: 72, height: 32, borderRadius: AppRadius.sm),
+                AppSkeleton(width: 96, height: 32, borderRadius: AppRadius.sm),
+                AppSkeleton(width: 64, height: 32, borderRadius: AppRadius.sm),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
