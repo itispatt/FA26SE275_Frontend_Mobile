@@ -14,6 +14,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -222,10 +223,10 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     final error = _loadError;
     return Scaffold(
       appBar: AppBar(),
-      body: Center(
-        child: error == null
-            ? const CircularProgressIndicator()
-            : Padding(
+      body: error == null
+          ? const _RecipeDetailSkeleton()
+          : Center(
+              child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -242,7 +243,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                   ],
                 ),
               ),
-      ),
+            ),
     );
   }
 
@@ -563,10 +564,7 @@ class _IngredientsTab extends StatelessWidget {
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.xs),
           child: detailLoading
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+              ? const _IngredientRowsSkeleton()
               : recipe.ingredients.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.base),
@@ -922,10 +920,7 @@ class _InstructionsTab extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.base),
         if (detailLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            child: Center(child: CircularProgressIndicator()),
-          )
+          const _StepsSkeleton()
         else if (steps.isEmpty)
           Text('Chưa có hướng dẫn.', style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground))
         else
@@ -1033,10 +1028,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
         _SectionHeader(title: 'Bình luận', count: widget.commentsLoading ? null : totalComments),
         const SizedBox(height: AppSpacing.sm),
         if (widget.commentsLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            child: Center(child: CircularProgressIndicator()),
-          )
+          const _CommentsSkeleton()
         else if (widget.comments.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -1401,4 +1393,196 @@ String _timeAgo(DateTime time) {
   final local = time.toLocal();
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(local.day)}/${two(local.month)}/${local.year}';
+}
+
+// ─── Loading placeholders ────────────────────────────────────────────────
+
+/// Open-by-id placeholder (before any [Recipe] exists): 16:9 media slot,
+/// tab bar, then the start of the ingredients tab (stats, author card,
+/// ingredient list) — same paddings as the real screen.
+class _RecipeDetailSkeleton extends StatelessWidget {
+  const _RecipeDetailSkeleton();
+
+  static Widget _stat() {
+    return const Expanded(
+      child: Column(
+        children: [
+          AppSkeleton.circle(size: 20),
+          SizedBox(height: AppSpacing.xs),
+          AppSkeleton(width: 48, height: 12, borderRadius: 6),
+          SizedBox(height: 4),
+          AppSkeleton(width: 36, height: 10, borderRadius: 5),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải công thức',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
+            child: AspectRatio(aspectRatio: 16 / 9, child: AppSkeleton(borderRadius: AppRadius.lg)),
+          ),
+          // Tab bar: three labels.
+          const SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                Expanded(child: Center(child: AppSkeleton(width: 72, height: 14, borderRadius: 7))),
+                Expanded(child: Center(child: AppSkeleton(width: 72, height: 14, borderRadius: 7))),
+                Expanded(child: Center(child: AppSkeleton(width: 64, height: 14, borderRadius: 7))),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.base),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppCard(child: Row(children: [_stat(), _stat(), _stat(), _stat()])),
+                const SizedBox(height: AppSpacing.md),
+                const AppCard(
+                  child: Row(
+                    children: [
+                      AppSkeleton.circle(size: 40),
+                      SizedBox(width: AppSpacing.md),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppSkeleton(width: 80, height: 10, borderRadius: 5),
+                          SizedBox(height: 6),
+                          AppSkeleton(width: 130, height: 14, borderRadius: 7),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                const AppSkeleton(width: 120, height: 16, borderRadius: 8),
+                const SizedBox(height: AppSpacing.sm),
+                const AppCard(
+                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.xs),
+                  child: _IngredientRowsSkeleton(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ingredient list rows (name left, quantity right, dividers between) for
+/// the inside of the ingredients card while the full detail loads.
+class _IngredientRowsSkeleton extends StatelessWidget {
+  const _IngredientRowsSkeleton();
+
+  static const _nameWidths = [140.0, 110.0, 160.0, 96.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải nguyên liệu',
+      child: Column(
+        children: [
+          for (var i = 0; i < _nameWidths.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Row(
+                children: [
+                  AppSkeleton(width: _nameWidths[i], height: 14, borderRadius: 7),
+                  const Spacer(),
+                  const AppSkeleton(width: 48, height: 14, borderRadius: 7),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Instruction steps while the full detail loads: numbered dot + a few
+/// lines of text per step.
+class _StepsSkeleton extends StatelessWidget {
+  const _StepsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải hướng dẫn',
+      child: Column(
+        children: [
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSkeleton.circle(size: 32),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeleton(width: 120.0 + i * 20, height: 16, borderRadius: 8),
+                        const SizedBox(height: AppSpacing.sm),
+                        const LinesSkeleton(lines: 3),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Comment list while comments load: avatar + name + two lines of text.
+class _CommentsSkeleton extends StatelessWidget {
+  const _CommentsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải bình luận',
+      child: Column(
+        children: [
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSkeleton.circle(size: 32),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeleton(width: 100.0 + i * 16, height: 12, borderRadius: 6),
+                        const SizedBox(height: AppSpacing.sm),
+                        const LinesSkeleton(lines: 2),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

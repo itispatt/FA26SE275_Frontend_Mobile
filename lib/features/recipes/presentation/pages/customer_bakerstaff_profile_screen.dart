@@ -66,33 +66,42 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
 
     return Scaffold(
       appBar: AppBar(title: Text(displayName)),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.base),
-              children: [
-                Row(
-                  children: [
-                    UserAvatar(avatarUrl: widget.avatarUrl, radius: 32),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(child: Text(displayName, style: theme.titleLarge)),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text('Công thức của $displayName', style: theme.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                if (_error != null)
-                  Text(_error!, style: theme.bodySmall)
-                else if (_recipes.isEmpty)
-                  Text('Chưa có công thức nào.', style: theme.bodySmall)
-                else
-                  for (final recipe in _recipes)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: RecipeCard(recipe: recipe, onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe)),
-                    ),
-              ],
-            ),
+      body: ListView(
+        physics: _isLoading ? const NeverScrollableScrollPhysics() : null,
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          Row(
+            children: [
+              UserAvatar(avatarUrl: widget.avatarUrl, radius: 32),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: Text(displayName, style: theme.titleLarge)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Công thức của $displayName', style: theme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          // Name/avatar come from the previous screen, so only the recipe
+          // list needs a placeholder while it loads.
+          if (_isLoading)
+            Semantics(
+              label: 'Đang tải công thức',
+              liveRegion: true,
+              child: const Column(
+                children: [RecipeCardSkeleton(), SizedBox(height: AppSpacing.md), RecipeCardSkeleton()],
+              ),
+            )
+          else if (_error != null)
+            Text(_error!, style: theme.bodySmall)
+          else if (_recipes.isEmpty)
+            Text('Chưa có công thức nào.', style: theme.bodySmall)
+          else
+            for (final recipe in _recipes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: RecipeCard(recipe: recipe, onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe)),
+              ),
+        ],
+      ),
     );
   }
 }

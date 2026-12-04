@@ -9,6 +9,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/quote_request.dart';
 import '../quote_status_style.dart';
@@ -108,7 +109,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_isLoading && _quote == null) return const Center(child: CircularProgressIndicator());
+    if (_isLoading && _quote == null) return const _QuoteDetailSkeleton();
     if (_error != null && _quote == null) return StateMessage.error(message: _error!, onRetry: _load);
     final quote = _quote!;
     return RefreshIndicator(
@@ -358,6 +359,99 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// First-load placeholder: the three cards in page order — status (icon,
+/// headline + time, badge, a note), contact info, requested items.
+class _QuoteDetailSkeleton extends StatelessWidget {
+  const _QuoteDetailSkeleton();
+
+  static Widget _infoRow(double valueWidth) {
+    return Row(
+      children: [
+        const AppSkeleton.circle(size: 18),
+        const SizedBox(width: AppSpacing.sm),
+        const AppSkeleton(width: 88, height: 12, borderRadius: 6),
+        const Spacer(),
+        AppSkeleton(width: valueWidth, height: 12, borderRadius: 6),
+      ],
+    );
+  }
+
+  static Widget _itemRow(double nameWidth) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          AppSkeleton(width: nameWidth, height: 14, borderRadius: 7),
+          const Spacer(),
+          const AppSkeleton(width: 40, height: 14, borderRadius: 7),
+        ],
+      ),
+    );
+  }
+
+  static const _cardTitle = AppSkeleton(width: 140, height: 16, borderRadius: 8);
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải yêu cầu đặt sỉ',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          const AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    AppSkeleton.circle(size: 40),
+                    SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppSkeleton(width: 150, height: 16, borderRadius: 8),
+                          SizedBox(height: 6),
+                          AppSkeleton(width: 120, height: 12, borderRadius: 6),
+                        ],
+                      ),
+                    ),
+                    AppSkeleton(width: 72, height: 22, borderRadius: AppRadius.full),
+                  ],
+                ),
+                SizedBox(height: AppSpacing.md),
+                LinesSkeleton(lines: 2),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _cardTitle,
+                const SizedBox(height: AppSpacing.md),
+                _infoRow(96),
+                const SizedBox(height: AppSpacing.sm),
+                _infoRow(120),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [_cardTitle, const SizedBox(height: AppSpacing.xs), _itemRow(160), _itemRow(120), _itemRow(180)],
+            ),
+          ),
+        ],
       ),
     );
   }

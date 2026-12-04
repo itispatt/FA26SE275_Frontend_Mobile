@@ -6,6 +6,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
@@ -69,10 +70,10 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
-      body: Center(
-        child: _isLoading || _error == null
-            ? const CircularProgressIndicator()
-            : Padding(
+      body: _isLoading || _error == null
+          ? const _ProductDetailSkeleton()
+          : Center(
+              child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -85,7 +86,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
                   ],
                 ),
               ),
-      ),
+            ),
     );
   }
 }
@@ -446,6 +447,59 @@ class _QuantityButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Placeholder while a product is fetched by id (deep link / restored app):
+/// square image, name, brand + SKU, price card, unit chips, quantity — same
+/// padding and order as [_ProductDetailContent].
+class _ProductDetailSkeleton extends StatelessWidget {
+  const _ProductDetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải sản phẩm',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: const [
+          AspectRatio(aspectRatio: 1, child: AppSkeleton(borderRadius: 12)),
+          SizedBox(height: AppSpacing.md),
+          LinesSkeleton(lines: 2, lineHeight: 20),
+          SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              AppSkeleton(width: 72, height: 20, borderRadius: AppRadius.sm),
+              SizedBox(width: AppSpacing.sm),
+              AppSkeleton(width: 96, height: 12, borderRadius: 6),
+            ],
+          ),
+          SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSkeleton(width: 140, height: 24, borderRadius: 12),
+                SizedBox(height: AppSpacing.sm),
+                AppSkeleton(width: 100, height: 12, borderRadius: 6),
+              ],
+            ),
+          ),
+          SizedBox(height: AppSpacing.lg),
+          AppSkeleton(width: 96, height: 14, borderRadius: 7),
+          SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              AppSkeleton(width: 88, height: 32, borderRadius: AppRadius.sm),
+              SizedBox(width: AppSpacing.sm),
+              AppSkeleton(width: 88, height: 32, borderRadius: AppRadius.sm),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -507,6 +507,37 @@ class LinesSkeleton extends StatelessWidget {
   }
 }
 
+/// Placeholder for one form field shaped like `AppInput`: an optional label
+/// line above a 48dp rounded input box. Pass `labelWidth: null` for fields
+/// whose label sits inside the box (e.g. a dropdown with `labelText`).
+class FormFieldSkeleton extends StatelessWidget {
+  const FormFieldSkeleton({
+    super.key,
+    this.labelWidth = 96,
+    this.fieldHeight = kMinInteractiveDimension,
+    this.borderRadius = AppRadius.md,
+  });
+
+  final double? labelWidth;
+  final double fieldHeight;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (labelWidth != null) ...[
+          AppSkeleton(width: labelWidth, height: 14, borderRadius: 7),
+          const SizedBox(height: 6),
+        ],
+        AppSkeleton(height: fieldHeight, borderRadius: borderRadius),
+      ],
+    );
+  }
+}
+
 // ─── Full page ───────────────────────────────────────────────────────────
 
 /// Whole-screen fallback while a screen loads its first data: a title, a

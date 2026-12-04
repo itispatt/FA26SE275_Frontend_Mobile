@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/product_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/cart_icon_button.dart';
 import '../../../../core/api/product_service.dart';
@@ -85,7 +87,10 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Cửa hàng')),
+        body: const _ShopLoadingSkeleton(),
+      );
     }
     if (_error != null) {
       return Scaffold(
@@ -199,6 +204,69 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                       onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
                     );
                   },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// First-load placeholder mirroring the Shop layout: search field, category
+/// chips, then a 2-column grid of [ShopProductCardSkeleton] using the same
+/// padding, spacing and cell height as the real product grid.
+class _ShopLoadingSkeleton extends StatelessWidget {
+  const _ShopLoadingSkeleton();
+
+  static const _chipWidths = [72.0, 96.0, 64.0, 88.0, 80.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải cửa hàng',
+      liveRegion: true,
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.base),
+            child: AppSkeleton(height: kMinInteractiveDimension, borderRadius: AppRadius.md),
+          ),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+              children: [
+                for (final width in _chipWidths)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
+                    child: Center(child: AppSkeleton(width: width, height: 32, borderRadius: AppRadius.sm)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const columns = 2;
+                final cardWidth =
+                    (constraints.maxWidth - AppSpacing.base * 2 - AppSpacing.md * (columns - 1)) / columns;
+                final cardHeight = cardWidth + ProductCard.contentHeight(MediaQuery.textScalerOf(context)) + 1;
+                return GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(AppSpacing.base),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: AppSpacing.md,
+                    crossAxisSpacing: AppSpacing.md,
+                    mainAxisExtent: cardHeight,
+                  ),
+                  itemCount: 6,
+                  itemBuilder: (_, _) => const ShopProductCardSkeleton(),
                 );
               },
             ),

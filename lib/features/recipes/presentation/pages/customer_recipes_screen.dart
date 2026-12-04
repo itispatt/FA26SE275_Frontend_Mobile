@@ -248,7 +248,17 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Semantics(
+        label: 'Đang tải công thức',
+        liveRegion: true,
+        child: ListView.separated(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(AppSpacing.base),
+          itemCount: 3,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+          itemBuilder: (_, _) => const RecipeCardSkeleton(),
+        ),
+      );
     }
     if (_error != null) {
       return RefreshIndicator(

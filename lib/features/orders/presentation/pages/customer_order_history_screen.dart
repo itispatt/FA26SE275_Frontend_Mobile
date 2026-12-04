@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../data/models/order_model.dart';
@@ -94,7 +96,17 @@ class _OrderListState extends State<_OrderList> {
     final theme = Theme.of(context).textTheme;
 
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Semantics(
+        label: 'Đang tải danh sách đơn hàng',
+        liveRegion: true,
+        child: ListView.separated(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 6,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+          itemBuilder: (_, _) => const _OrderCardSkeleton(),
+        ),
+      );
     }
     if (_error != null) {
       return Center(
@@ -141,6 +153,36 @@ class _OrderListState extends State<_OrderList> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Loading placeholder mirroring one order card: code / date / total on the
+/// left, status badge on the right, inside the same [AppCard].
+class _OrderCardSkeleton extends StatelessWidget {
+  const _OrderCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AppCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSkeleton(width: 120, height: 16, borderRadius: 8), // code
+                SizedBox(height: 6),
+                AppSkeleton(width: 72, height: 12, borderRadius: 6), // date
+                SizedBox(height: AppSpacing.sm),
+                AppSkeleton(width: 96, height: 14, borderRadius: 7), // total
+              ],
+            ),
+          ),
+          SizedBox(width: AppSpacing.md),
+          AppSkeleton(width: 84, height: 24, borderRadius: AppRadius.full), // status badge
+        ],
+      ),
     );
   }
 }

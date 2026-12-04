@@ -8,6 +8,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/notification_service.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/realtime/notification_center.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/notification.dart';
 import '../notification_format.dart';
@@ -233,7 +234,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       // The AppBar (back button + tabs) stays while loading or on error so
       // the screen is never a dead end.
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const _NotificationsSkeleton()
           : _error != null
           ? StateMessage.error(message: _error!, onRetry: _load)
           : RefreshIndicator(onRefresh: () => _load(silent: true), child: _buildList()),
@@ -474,6 +475,56 @@ class _TypeChip extends StatelessWidget {
         label,
         maxLines: 1,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
+      ),
+    );
+  }
+}
+
+/// First-load placeholder: a day header strip, then rows shaped like
+/// [_NotificationTile] (round icon, title, one line of content, time).
+class _NotificationsSkeleton extends StatelessWidget {
+  const _NotificationsSkeleton();
+
+  static const _titleWidths = [180.0, 140.0, 200.0, 160.0, 120.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải thông báo',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          Container(
+            color: AppColors.surfaceContainerLow,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.sm),
+            alignment: AlignmentDirectional.centerStart,
+            child: const AppSkeleton(width: 64, height: 12, borderRadius: 6),
+          ),
+          for (final width in _titleWidths)
+            Padding(
+              // 4dp unread-bar slot + the tile's own padding.
+              padding: const EdgeInsets.fromLTRB(4 + AppSpacing.md, AppSpacing.md, AppSpacing.sm, AppSpacing.md),
+              child: Row(
+                children: [
+                  const AppSkeleton.circle(size: 40),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeleton(width: width, height: 14, borderRadius: 7),
+                        const SizedBox(height: 6),
+                        const LinesSkeleton(lines: 1),
+                        const SizedBox(height: 6),
+                        const AppSkeleton(width: 64, height: 10, borderRadius: 5),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -69,7 +69,17 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Công thức đã lưu')),
         body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Semantics(
+                label: 'Đang tải công thức đã lưu',
+                liveRegion: true,
+                child: ListView.separated(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(AppSpacing.base),
+                  itemCount: 3,
+                  separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                  itemBuilder: (_, _) => const RecipeCardSkeleton(),
+                ),
+              )
             : StateMessage.error(message: _error!, onRetry: _load),
       );
     }
