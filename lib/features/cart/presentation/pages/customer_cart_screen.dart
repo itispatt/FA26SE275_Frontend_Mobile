@@ -5,9 +5,7 @@ import '../../../../core/utils/currency_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
 import '../../domain/entities/cart.dart';
@@ -48,13 +46,41 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   String _keyOf(CartItem item) => '${item.product.id}_${item.unit?.id}';
 
   @override
+  void initState() {
+    super.initState();
+    // The cart may have changed on another device since it was last read.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.getInheritedWidgetOfExactType<CartScope>()?.notifier?.refresh();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final controller = CartScope.of(context);
     final theme = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Giỏ hàng'),
+        title: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final count = controller.cart.items.length;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Flexible(child: Text('Giỏ hàng', overflow: TextOverflow.ellipsis)),
+                if (count > 0) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Badge(
+                    label: Text('$count'),
+                    backgroundColor: AppColors.primary,
+                    textColor: AppColors.primaryForeground,
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
         actions: [
           ListenableBuilder(
             listenable: controller,
@@ -105,28 +131,31 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
             );
           }
 
-          // Drop selections for lines no longer in the cart (removed via
-          // swipe or quantity reaching 0) so a stale key never lingers.
-          final validKeys = cart.items.map(_keyOf).toSet();
+          // Drop selections for lines that left the cart or can no longer be
+          // ordered, so a stale key never lingers.
+          final validKeys = cart.items.where((item) => item.purchasable).map(_keyOf).toSet();
           _selectedKeys.retainWhere(validKeys.contains);
           final selectedItems = cart.items.where((item) => _selectedKeys.contains(_keyOf(item))).toList();
-          final allSelected = _selectedKeys.length == cart.items.length;
+          final allSelected = validKeys.isNotEmpty && _selectedKeys.length == validKeys.length;
           final subtotal = selectedItems.fold<double>(0, (sum, item) => sum + item.subtotal);
-          final shippingFee = controller.shippingFeeFor(selectedItems);
-          final total = subtotal + shippingFee;
 
           return Column(
             children: [
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.base),
+                  padding: const EdgeInsets.only(right: AppSpacing.base),
                   itemCount: cart.items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                  separatorBuilder: (_, _) => const Divider(height: 1, color: AppColors.border),
                   itemBuilder: (context, index) {
                     final item = cart.items[index];
                     final key = _keyOf(item);
                     final selected = _selectedKeys.contains(key);
-                    final limit = item.product.cartLimitFor(item.unit);
+                    final available = item.availableQuantity;
+                    // A guest line has no server stock figure: use the product's.
+                    final limit = available ?? item.product.cartLimitFor(item.unit);
+                    // Ordering more than is left, though some still is.
+                    final overStock =
+                        !item.purchasable && available != null && available >= 1 && item.quantity > available;
                     return Dismissible(
                       key: ValueKey(key),
                       direction: DismissDirection.endToStart,
@@ -137,13 +166,10 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
-                        decoration: BoxDecoration(
-                          color: AppColors.destructive,
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                        ),
+                        color: AppColors.destructive,
                         child: const Icon(Icons.delete_outline, color: AppColors.destructiveForeground),
                       ),
-                      child: _CartItemCard(
+                      child: _CartItemRow(
                         item: item,
                         selected: selected,
                         onSelectedChanged: (value) => setState(() {
@@ -153,10 +179,18 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                             _selectedKeys.remove(key);
                           }
                         }),
-                        // Quantity 0 removes the line.
-                        onDecrease: () =>
-                            controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
-                        onIncrease: limit != null && item.quantity >= limit
+                        // Stops at 1; removing is the trash button's job.
+                        onDecrease: item.quantity <= 1 || !item.purchasable
+                            ? null
+                            : () => controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
+                        onReduceToAvailable: overStock
+                            ? () => controller.updateQuantity(item.product.id, available, unit: item.unit)
+                            : null,
+                        onRemove: () {
+                          _selectedKeys.remove(key);
+                          controller.removeProduct(item.product.id, unit: item.unit);
+                        },
+                        onIncrease: !item.purchasable || (limit != null && item.quantity >= limit)
                             ? null
                             : () => controller.updateQuantity(item.product.id, item.quantity + 1, unit: item.unit),
                       ),
@@ -172,23 +206,6 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (selectedItems.isNotEmpty) ...[
-                        Row(
-                          children: [
-                            Text('Tạm tính', style: theme.bodyMedium),
-                            const Spacer(),
-                            Text(formatVnd(subtotal), style: theme.bodyMedium),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Text('Phí vận chuyển', style: theme.bodyMedium),
-                            const Spacer(),
-                            Text(formatVnd(shippingFee), style: theme.bodyMedium),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                      ],
                       Row(
                         children: [
                           // Checkbox + label share one 48dp-tall tap target and
@@ -228,14 +245,33 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                               ),
                             ),
                           ),
-                          const Spacer(),
-                          Text('Tổng cộng', style: theme.titleMedium),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            formatVnd(total),
-                            style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Row(
+                                children: [
+                                  Text('Tạm tính', style: theme.titleMedium),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Text(
+                                    formatVnd(subtotal),
+                                    style: theme.titleMedium?.copyWith(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
+                      ),
+                      // The fee depends on the address, known only at checkout.
+                      Text(
+                        'Phí vận chuyển tính khi thanh toán',
+                        textAlign: TextAlign.right,
+                        style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AppButton(
@@ -264,133 +300,192 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   }
 }
 
-/// One cart line: checkbox, image and name on top; line total and quantity
-/// stepper on their own row below so neither squeezes the name.
-class _CartItemCard extends StatelessWidget {
-  const _CartItemCard({
+/// One flat cart line: checkbox and image, then name with the line total at
+/// the top right and the quantity stepper plus remove button underneath.
+class _CartItemRow extends StatelessWidget {
+  const _CartItemRow({
     required this.item,
     required this.selected,
     required this.onSelectedChanged,
     required this.onDecrease,
     required this.onIncrease,
+    required this.onRemove,
+    required this.onReduceToAvailable,
   });
 
   final CartItem item;
   final bool selected;
   final ValueChanged<bool> onSelectedChanged;
-  final VoidCallback onDecrease;
+
+  /// Null when the quantity is 1.
+  final VoidCallback? onDecrease;
 
   /// Null when the quantity is already at the stock limit.
   final VoidCallback? onIncrease;
+  final VoidCallback onRemove;
+
+  /// Set when the quantity exceeds what is left but some can still be bought.
+  final VoidCallback? onReduceToAvailable;
 
   static const _imageSize = 80.0;
+  static final _buttonStyle = IconButton.styleFrom(
+    minimumSize: const Size(36, 40),
+    padding: EdgeInsets.zero,
+    // Otherwise each button is padded back out to 48dp wide.
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     final imageUrl = item.product.imageUrl;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(0, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // As tall as the image, so the box lines up with its middle.
-          SizedBox(
-            height: _imageSize,
-            child: Checkbox(value: selected, onChanged: (value) => onSelectedChanged(value ?? false)),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      child: SizedBox.square(
-                        dimension: _imageSize,
-                        child: imageUrl == null
-                            ? const _CartItemImagePlaceholder()
-                            : Image.network(
-                                imageUrl,
-                                fit: BoxFit.cover,
-                                loadingBuilder: (context, child, progress) =>
-                                    progress == null ? child : const _CartItemImagePlaceholder(),
-                                errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
-                              ),
+    final details = [
+      if (item.product.brand.isNotEmpty) item.product.brand,
+      if (item.unit != null) item.unit!.label,
+    ].join(' · ');
+    final available = item.availableQuantity;
+    final problem = item.purchasable
+        ? null
+        : onReduceToAvailable != null
+        ? 'Chỉ còn $available'
+        : available == 0
+        ? 'Hết hàng'
+        : 'Ngừng bán';
+    final listPrice = item.unit?.listPrice;
+    // Opaque, so the swipe-to-delete red doesn't show through the row.
+    return ColoredBox(
+      color: AppColors.background,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.base),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // As tall as the image, so the box lines up with its middle.
+            SizedBox(
+              height: _imageSize,
+              child: Checkbox(
+                value: selected,
+                onChanged: item.purchasable ? (value) => onSelectedChanged(value ?? false) : null,
+              ),
+            ),
+            Opacity(
+              opacity: item.purchasable ? 1 : 0.4,
+              child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: SizedBox.square(
+                dimension: _imageSize,
+                child: imageUrl == null
+                    ? const _CartItemImagePlaceholder()
+                    : Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) =>
+                            progress == null ? child : const _CartItemImagePlaceholder(),
+                        errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (item.product.brand.isNotEmpty)
-                            Text(
-                              item.product.brand,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: muted?.copyWith(fontSize: AppTypography.xs),
-                            ),
-                          Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          if (item.unit != null) ...[
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(item.unit!.label, style: muted),
-                          ],
-                        ],
+              ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.product.name,
+                          style: item.purchasable
+                              ? theme.titleSmall
+                              : theme.titleSmall?.copyWith(color: AppColors.mutedForeground),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(width: AppSpacing.sm),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
                             formatVnd(item.subtotal),
-                            style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+                            style: theme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: item.purchasable ? null : AppColors.mutedForeground,
+                            ),
                           ),
-                          if (item.quantity > 1) Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
+                          if (listPrice != null && listPrice > item.unitPrice)
+                            Text(
+                              formatVnd(listPrice * item.quantity),
+                              style: muted?.copyWith(decoration: TextDecoration.lineThrough),
+                            ),
                         ],
                       ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppColors.border),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            // A trash icon warns that this tap removes the line.
-                            tooltip: item.quantity <= 1 ? 'Xóa khỏi giỏ' : 'Giảm số lượng',
-                            icon: Icon(item.quantity <= 1 ? Icons.delete_outline : Icons.remove, size: 18),
-                            onPressed: onDecrease,
-                          ),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 28),
-                            child: Text('${item.quantity}', textAlign: TextAlign.center, style: theme.titleSmall),
-                          ),
-                          IconButton(
-                            tooltip: 'Tăng số lượng',
-                            icon: const Icon(Icons.add, size: 18),
-                            onPressed: onIncrease,
-                          ),
-                        ],
-                      ),
+                    ],
+                  ),
+                  if (details.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(details, style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                  if (item.quantity > 1) Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
+                  if (problem != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Text(problem, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+                        if (onReduceToAvailable != null)
+                          TextButton(onPressed: onReduceToAvailable, child: Text('Đặt về $available')),
+                      ],
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.border),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Giảm số lượng',
+                              style: _buttonStyle,
+                              icon: const Icon(Icons.remove, size: 18),
+                              onPressed: onDecrease,
+                            ),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 28),
+                              child: Text('${item.quantity}', textAlign: TextAlign.center, style: theme.titleSmall),
+                            ),
+                            IconButton(
+                              tooltip: 'Tăng số lượng',
+                              style: _buttonStyle,
+                              icon: const Icon(Icons.add, size: 18),
+                              onPressed: onIncrease,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Xóa khỏi giỏ',
+                        style: _buttonStyle,
+                        icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.destructive),
+                        onPressed: onRemove,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

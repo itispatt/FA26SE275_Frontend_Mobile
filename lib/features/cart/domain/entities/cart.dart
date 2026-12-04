@@ -1,9 +1,15 @@
 import '../../../products/domain/entities/product.dart';
 
-/// Local-only entities — the cart has no backend concept yet (no fromJson
-/// needed), it only becomes a real resource once checkout creates an [Order].
+/// Client-side cart entities. For a signed-in customer the lines come from
+/// `/api/v1/carts`; a guest's are built from the product being added.
 class CartItem {
-  const CartItem({required this.product, required this.quantity, this.unit});
+  const CartItem({
+    required this.product,
+    required this.quantity,
+    this.unit,
+    this.purchasable = true,
+    this.availableQuantity,
+  });
 
   final Product product;
   final int quantity;
@@ -14,20 +20,30 @@ class CartItem {
   /// backend requires a `productUnitId` per line.
   final ProductUnit? unit;
 
+  /// False when the server says this line can't be ordered as it stands.
+  final bool purchasable;
+
+  /// Most of this unit the server can sell now; null for a guest line.
+  final int? availableQuantity;
+
   double get unitPrice => unit?.price ?? product.price;
   double get subtotal => unitPrice * quantity;
 
-  CartItem copyWith({int? quantity}) => CartItem(product: product, quantity: quantity ?? this.quantity, unit: unit);
+  CartItem copyWith({int? quantity}) => CartItem(
+    product: product,
+    quantity: quantity ?? this.quantity,
+    unit: unit,
+    purchasable: purchasable,
+    availableQuantity: availableQuantity,
+  );
 }
 
 class Cart {
-  const Cart({this.items = const [], this.shippingFee = 0});
+  const Cart({this.items = const []});
 
   final List<CartItem> items;
-  final double shippingFee;
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.subtotal);
-  double get total => subtotal + shippingFee;
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
 }
 
