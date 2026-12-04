@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/notifications/domain/entities/notification.dart';
+import '../../features/notifications/presentation/notification_navigator.dart';
+import '../network/api_error_messages.dart';
 import '../api/notification_service.dart';
 import '../routing/route_paths.dart';
 import 'notification_center.dart';
@@ -41,24 +43,27 @@ StreamSubscription<AppNotification> listenForLiveNotifications({
                 Text(notification.content, maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
           ),
-          action: SnackBarAction(label: 'Xem', onPressed: () => _open(router, notification)),
+          action: SnackBarAction(label: 'Xem', onPressed: () => _open(router, messengerKey, notification)),
         ),
       );
   });
 }
 
-void _open(GoRouter router, AppNotification notification) {
+/// Same target as tapping it on the notifications screen; falls back to that
+/// screen when there is nothing specific to open.
+Future<void> _open(
+  GoRouter router,
+  GlobalKey<ScaffoldMessengerState> messengerKey,
+  AppNotification notification,
+) async {
   unawaited(_markRead(notification));
-  final refId = notification.refId;
-  switch (notification.refType) {
-    case NotificationRefType.order when refId != null:
-      router.push(RoutePaths.customerOrderDetail, extra: refId);
-    case NotificationRefType.requestQuote when refId != null:
-      router.push(RoutePaths.customerRequestQuoteDetailOf(refId));
-    // Comment/rating targets need a lookup to find the recipe; the
-    // notifications screen already does that on tap.
-    default:
-      router.push(RoutePaths.customerNotifications);
+  try {
+    final opened = await openNotificationTarget(router, notification);
+    if (!opened) router.push(RoutePaths.customerNotifications);
+  } catch (e) {
+    messengerKey.currentState?.showSnackBar(
+      SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể mở nội dung thông báo.'))),
+    );
   }
 }
 

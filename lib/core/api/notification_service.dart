@@ -12,7 +12,7 @@ class NotificationService {
 
   final Dio _dio;
 
-  Future<NotificationsResponse> getAll({bool? read, int page = 0, int size = 50}) async {
+  Future<NotificationsResponse> getAll({bool? read, int page = 0, int size = 20}) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         ApiConstants.notifications,
@@ -22,10 +22,9 @@ class NotificationService {
       final data = (page0['content'] as List? ?? const [])
           .map((e) => NotificationModel.fromJson(e as Map<String, dynamic>).toEntity())
           .toList();
-      final totalPages = (page0['totalPages'] as num?)?.toInt() ?? 1;
-      final number = (page0['number'] as num?)?.toInt() ?? 0;
       final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
-      return NotificationsResponse(data: data, hasNextPage: number + 1 < totalPages, totalCount: totalElements);
+      final isLast = page0['last'] as bool? ?? true;
+      return NotificationsResponse(data: data, hasNextPage: !isLast, totalCount: totalElements);
     } on DioException catch (e) {
       throw Exception('Không thể tải thông báo: ${e.message}');
     }
