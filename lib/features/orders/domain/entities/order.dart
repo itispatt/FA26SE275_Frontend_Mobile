@@ -54,6 +54,8 @@ class Order {
     this.receivedConfirmedAt,
     this.voucherCode,
     this.voucherDiscountAmount = 0,
+    this.discountPercent = 0,
+    this.discountAmount = 0,
   });
 
   final String id;
@@ -82,6 +84,16 @@ class Order {
   final double voucherDiscountAmount;
 
   bool get hasVoucher => voucherCode != null && voucherCode!.isNotEmpty;
+
+  /// Manual discount a staff member set when creating the order on the
+  /// customer's behalf (wholesale / "đặt sỉ" flow, `StaffCreateOrderRequest.
+  /// discountPercent`). The backend computes `total = productsPrice -
+  /// discountAmount - voucherDiscountAmount + shippingFee`, so this line must
+  /// be shown for the breakdown to add up.
+  final double discountPercent;
+  final double discountAmount;
+
+  bool get hasStaffDiscount => discountAmount > 0;
 
   /// A PAYOS order still waiting for the customer to pay — the only state in
   /// which `POST /payments/orders/{id}/payos-link` is accepted, so it is when

@@ -40,11 +40,17 @@ class ProductService {
   /// rather than one oversized one.
   static const _maxPageSize = 100;
 
-  /// The backend's `GET /api/products` list endpoint has no free-text
-  /// `search` query param (only `categoryId`/`brand`/`Pageable`), so a text
-  /// [search] is applied client-side over the full catalog, mirroring the
-  /// web app's approach until the backend grows a real search param.
-  Future<ProductsResponse> getAll({String? search, String? categoryId}) async {
+  /// Loads the full catalog. A text [search] is applied client-side
+  /// (accent-insensitive matching happens in the screens). The backend does
+  /// accept `name`/`keyword` params, but every caller currently needs the
+  /// whole list anyway.
+  ///
+  /// [inStockOnly] (default) sends `status=ACTIVE`: the backend computes that
+  /// status from current stock, so it means "can be bought right now". Pass
+  /// `false` to also get out-of-stock (`INACTIVE`) products — the backend
+  /// then applies no status filter at all, so `DISCONTINUE` products come
+  /// back too and the caller must drop them.
+  Future<ProductsResponse> getAll({String? search, String? categoryId, bool inStockOnly = true}) async {
     try {
       // Fetched alongside the product pages below rather than after them —
       // it's an independent request, so there's no reason to pay for it
@@ -59,7 +65,7 @@ class ProductService {
           ApiConstants.products,
           queryParameters: {
             if (categoryId != null) 'categoryId': categoryId,
-            'status': 'ACTIVE',
+            if (inStockOnly) 'status': 'ACTIVE',
             'page': page,
             'size': _maxPageSize,
           },
@@ -92,10 +98,12 @@ class ProductService {
       final res = await detailFuture;
       final data = res.data!['data'] as Map<String, dynamic>;
       final categories = await categoriesFuture;
-      final categoryName = categories.firstWhere(
-        (c) => c.id == data['categoryId'],
-        orElse: () => const ProductCategoryOption(id: '', name: ''),
-      ).name;
+      final categoryName = categories
+          .firstWhere(
+            (c) => c.id == data['categoryId'],
+            orElse: () => const ProductCategoryOption(id: '', name: ''),
+          )
+          .name;
       return ProductModel.fromJson(data, categoryName: categoryName.isEmpty ? null : categoryName).toEntity();
     } catch (e) {
       throw Exception('Không thể tải sản phẩm: ${_detail(e)}');

@@ -513,25 +513,37 @@ class RecipeService {
     }
   }
 
+  static const _notificationTargetGone = 'Nội dung của thông báo này không còn tồn tại.';
+
   /// Resolves a `COMMENT`-type notification's `refId` (a comment id, not a
   /// recipe id) to the recipe it's on, via `GET /api/v1/recipe-comments/{id}`.
+  /// Throws (with a user-facing message) when it can't, e.g. the comment was deleted.
   Future<String> getCommentRecipeId(String commentId) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipeComments}/$commentId');
-      return (res.data!['data'] as Map<String, dynamic>)['recipeId'] as String? ?? '';
-    } on DioException {
-      return '';
+      final recipeId = (res.data!['data'] as Map<String, dynamic>)['recipeId'] as String? ?? '';
+      if (recipeId.isEmpty) throw Exception(_notificationTargetGone);
+      return recipeId;
+    } on DioException catch (e) {
+      // 404: the comment was deleted after the notification was sent.
+      if (e.response?.statusCode == 404) throw Exception(_notificationTargetGone);
+      throw Exception('Không thể mở nội dung thông báo: ${_backendMessage(e)}');
     }
   }
 
   /// Resolves a `RATING`-type notification's `refId` (a rating id, not a
   /// recipe id) to the recipe it's on, via `GET /api/v1/recipe-ratings/{id}`.
+  /// Throws (with a user-facing message) when it can't, e.g. the rating was deleted.
   Future<String> getRatingRecipeId(String ratingId) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.recipeRatings}/$ratingId');
-      return (res.data!['data'] as Map<String, dynamic>)['recipeId'] as String? ?? '';
-    } on DioException {
-      return '';
+      final recipeId = (res.data!['data'] as Map<String, dynamic>)['recipeId'] as String? ?? '';
+      if (recipeId.isEmpty) throw Exception(_notificationTargetGone);
+      return recipeId;
+    } on DioException catch (e) {
+      // 404: the rating was deleted after the notification was sent.
+      if (e.response?.statusCode == 404) throw Exception(_notificationTargetGone);
+      throw Exception('Không thể mở nội dung thông báo: ${_backendMessage(e)}');
     }
   }
 

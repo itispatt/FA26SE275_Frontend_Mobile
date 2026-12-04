@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/realtime/notification_center.dart';
+import 'notification_badge.dart';
 
 /// One tab of [AppBottomNav].
 class AppNavTab {
-  const AppNavTab({required this.icon, required this.selectedIcon, required this.label});
+  const AppNavTab({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    this.showsUnreadNotifications = false,
+  });
 
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+
+  /// Puts a dot on the icon while there are unread notifications
+  /// ([NotificationCenter]) — no number; the count is on the home bell.
+  final bool showsUnreadNotifications;
 }
 
 /// Bottom navigation shared by every role shell — and reused as-is by any
@@ -88,7 +99,15 @@ class AppBottomNav extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(selected ? tab.selectedIcon : tab.icon, color: color, size: 24),
+            if (tab.showsUnreadNotifications)
+              ListenableBuilder(
+                listenable: NotificationCenter.instance,
+                builder: (context, child) =>
+                    NotificationDot(visible: NotificationCenter.instance.unreadCount > 0, child: child!),
+                child: Icon(selected ? tab.selectedIcon : tab.icon, color: color, size: 24),
+              )
+            else
+              Icon(selected ? tab.selectedIcon : tab.icon, color: color, size: 24),
             const SizedBox(height: 2),
             Text(
               tab.label,

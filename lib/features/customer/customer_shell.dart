@@ -10,7 +10,8 @@ import '../../shared/widgets/app_bottom_nav.dart';
 /// Exported (not `_`-private) so screens pushed outside the shell, like
 /// cart, can render the identical [AppBottomNav] instead of a lookalike.
 const customerTabs = [
-  AppNavTab(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Trang chủ'),
+  // Notifications live on the home screen (bell, top right).
+  AppNavTab(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Trang chủ', showsUnreadNotifications: true),
   AppNavTab(icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book, label: 'Công thức'),
   AppNavTab(icon: Icons.storefront_outlined, selectedIcon: Icons.storefront, label: 'Cửa hàng'),
   AppNavTab(icon: Icons.person_outlined, selectedIcon: Icons.person, label: 'Hồ sơ'),

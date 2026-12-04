@@ -52,7 +52,10 @@ class NotificationModel {
       id: json['id'] as String,
       title: json['title'] as String? ?? '',
       content: json['content'] as String? ?? '',
-      createdAt: DateTime.parse(json['createdAt'] as String),
+      // Defensive: WebSocket payloads used to carry `createdAt: null` when
+      // pushed before the INSERT was flushed (BE_REQUESTS.md item 9, fixed
+      // BE-side by sending after commit).
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
       refType: _refTypeFromJson(json['refType'] as String?),
       refId: json['refId'] as String?,
       isRead: json['read'] as bool? ?? false,

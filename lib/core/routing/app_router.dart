@@ -35,6 +35,8 @@ import '../../features/recipes/presentation/pages/customer_ai_verify_screen.dart
 import '../../features/recipes/presentation/pages/customer_bookmarks_screen.dart';
 import '../../features/notifications/presentation/pages/customer_notifications_screen.dart';
 import '../../features/quotes/presentation/pages/customer_request_quote_screen.dart';
+import '../../features/quotes/presentation/pages/customer_request_quote_detail_screen.dart';
+import '../../features/quotes/domain/entities/quote_request.dart';
 import '../../features/loyalty/presentation/pages/customer_loyalty_history_screen.dart';
 
 GoRouter buildAppRouter(AuthSession session) {
@@ -126,7 +128,18 @@ GoRouter buildAppRouter(AuthSession session) {
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),
       GoRoute(path: RoutePaths.customerLoyaltyHistory, builder: (context, state) => const CustomerLoyaltyHistoryScreen()),
-      GoRoute(path: RoutePaths.customerRequestQuote, builder: (context, state) => const CustomerRequestQuoteScreen()),
+      GoRoute(
+        path: RoutePaths.customerRequestQuote,
+        // `extra` (optional): a fully loaded request to open straight in the
+        // edit form — used when "Sửa" is tapped on a detail screen that was
+        // reached from a notification rather than from this list.
+        builder: (context, state) =>
+            CustomerRequestQuoteScreen(initialEditQuote: state.extra is QuoteRequest ? state.extra as QuoteRequest : null),
+      ),
+      GoRoute(
+        path: RoutePaths.customerRequestQuoteDetail,
+        builder: (context, state) => CustomerRequestQuoteDetailScreen(quoteId: state.pathParameters['id']!),
+      ),
 
       // Top-level (not nested under the Recipes/Shop shell branches): each is
       // reached from screens outside its "owning" tab too (home, bookmarks,
