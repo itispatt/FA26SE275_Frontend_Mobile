@@ -5,9 +5,9 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -32,7 +32,12 @@ class CustomerRequestQuoteScreen extends StatefulWidget {
   State<CustomerRequestQuoteScreen> createState() => _CustomerRequestQuoteScreenState();
 }
 
-class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen> {
+class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
+    with SingleTickerProviderStateMixin {
+  /// "Tất cả" followed by one tab per status.
+  static const _filters = <QuoteStatus?>[null, ...QuoteStatus.values];
+  late final _tabs = TabController(length: _filters.length, vsync: this);
+
   final _productService = ProductService();
   final _quoteService = QuoteService();
   final _content = TextEditingController();
@@ -97,6 +102,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
 
   @override
   void dispose() {
+    _tabs.dispose();
     _content.dispose();
     _contactPhone.dispose();
     _contactName.dispose();
@@ -169,6 +175,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
 
   void _setStatusFilter(QuoteStatus? status) {
     if (status == _statusFilter) return;
+    _tabs.animateTo(_filters.indexOf(status));
     setState(() {
       _statusFilter = status;
       _isFilterLoading = true;
@@ -329,8 +336,8 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                                 for (final category in _categories)
                                   Padding(
                                     padding: const EdgeInsets.only(right: AppSpacing.xs),
-                                    child: FilterChip(
-                                      label: Text(category.name),
+                                    child: AppChip.filter(
+                                      label: category.name,
                                       selected: categoryId == category.id,
                                       onSelected: (selected) =>
                                           setSheetState(() => categoryId = selected ? category.id : null),
@@ -708,32 +715,18 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     );
   }
 
+  /// Filters the list through the backend; there is no swiping between tabs.
   Widget _buildStatusFilter() {
-    final options = <(QuoteStatus?, String)>[
-      (null, 'Tất cả'),
-      for (final status in QuoteStatus.values) (status, status.label),
-    ];
-    return SizedBox(
-      height: 56,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
-        itemCount: options.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (context, i) {
-          final (status, label) = options[i];
-          return ChoiceChip(
-            label: Text(label),
-            selected: _statusFilter == status,
-            onSelected: (_) => _setStatusFilter(status),
-          );
-        },
-      ),
+    return TabBar(
+      controller: _tabs,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      onTap: (index) => _setStatusFilter(_filters[index]),
+      tabs: [for (final status in _filters) Tab(text: status?.label ?? 'Tất cả')],
     );
   }
 
   Widget _buildListBody(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
     if (_isFilterLoading) return const _QuoteListSkeleton();
     if (_listError != null && _quotes.isEmpty) {
       return StateMessage.error(
@@ -780,133 +773,13 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
           itemBuilder: (context, index) {
             if (index == _quotes.length) return _buildLoadMoreFooter();
             final quote = _quotes[index];
-            final status = quote.status;
             final isBusy = _busyQuoteId == quote.id;
-            return AppCard(
+            return _QuoteCard(
+              quote: quote,
+              isBusy: isBusy,
               onTap: () => _openDetail(quote),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(color: status.color.withValues(alpha: 0.12), shape: BoxShape.circle),
-                        child: Icon(status.icon, size: 20, color: status.color),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Yêu cầu #${quoteShortCode(quote.id)}', style: theme.titleMedium),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                const Icon(Icons.calendar_today_outlined, size: 12, color: AppColors.mutedForeground),
-                                const SizedBox(width: 4),
-                                Text(
-                                  formatQuoteDate(quote.createdAt),
-                                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      AppBadge(label: status.label, variant: status.badgeVariant),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    child: Divider(height: 1, color: AppColors.border),
-                  ),
-                  if ((quote.content ?? '').isNotEmpty) ...[
-                    Text(quote.content!, style: theme.bodyMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.muted,
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.inventory_2_outlined, size: 14, color: AppColors.mutedForeground),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${quote.itemCount} sản phẩm',
-                          style: theme.bodySmall?.copyWith(
-                            color: AppColors.mutedForeground,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (quote.rejectReason != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.destructive.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.error_outline, size: 18, color: AppColors.destructive),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Lý do từ chối: ${quote.rejectReason}',
-                              style: theme.bodySmall?.copyWith(color: AppColors.destructive),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (quote.status.isEditable || quote.status.isCancellable) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        if (quote.status.isEditable)
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: isBusy ? null : () => _startEdit(quote),
-                              icon: isBusy
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Sửa'),
-                            ),
-                          ),
-                        if (quote.status.isEditable && quote.status.isCancellable) const SizedBox(width: AppSpacing.sm),
-                        if (quote.status.isCancellable)
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _cancelQuote(quote),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.destructive,
-                                side: BorderSide(color: AppColors.destructive.withValues(alpha: 0.5)),
-                              ),
-                              icon: const Icon(Icons.close, size: 18),
-                              label: const Text('Hủy yêu cầu'),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+              onEdit: () => _startEdit(quote),
+              onCancel: () => _cancelQuote(quote),
             );
           },
         ),
@@ -1299,30 +1172,143 @@ class _DashedBorderPainter extends CustomPainter {
   bool shouldRepaint(_DashedBorderPainter old) => old.color != color || old.radius != radius;
 }
 
-/// Placeholder for the status filter chip row (same 56dp strip and padding).
-class _QuoteFilterSkeleton extends StatelessWidget {
-  const _QuoteFilterSkeleton();
+/// Who to contact and who is handling it, the outcome note, then the actions
+/// still allowed for the request's status.
+class _QuoteCard extends StatelessWidget {
+  const _QuoteCard({
+    required this.quote,
+    required this.isBusy,
+    required this.onTap,
+    required this.onEdit,
+    required this.onCancel,
+  });
 
-  static const _chipWidths = [64.0, 96.0, 88.0, 80.0, 96.0];
+  final QuoteRequest quote;
+
+  /// The detail is being fetched before opening the edit form.
+  final bool isBusy;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 56,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
-        itemCount: _chipWidths.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (_, i) => Center(child: AppSkeleton(width: _chipWidths[i], height: 32, borderRadius: AppRadius.sm)),
+    final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final status = quote.status;
+    final contact = [quote.contactName ?? '', quote.contactPhone].where((s) => s.isNotEmpty).join(' · ');
+    final rejected = quote.rejectReason ?? '';
+    final result = quote.resultNote ?? '';
+    final content = quote.content ?? '';
+
+    Widget line(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: AppColors.mutedForeground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(text, style: theme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
+
+    Widget note(String text, Color color, Color background) => Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.xs),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: Text(text, style: theme.bodySmall?.copyWith(color: color), maxLines: 3, overflow: TextOverflow.ellipsis),
+    );
+
+    return AppCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Yêu cầu #${quoteShortCode(quote.id)}', style: theme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(formatQuoteDateTime(quote.createdAt), style: muted),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              status.badge,
+            ],
+          ),
+          const Divider(height: AppSpacing.xl, color: AppColors.border),
+          if (contact.isNotEmpty) line(Icons.person_outline, contact),
+          line(Icons.inventory_2_outlined, '${quote.itemCount} sản phẩm'),
+          if (quote.handledByName != null) line(Icons.support_agent_outlined, 'Phụ trách: ${quote.handledByName}'),
+          if (content.isNotEmpty) Text(content, style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (rejected.isNotEmpty)
+            note(
+              'Lý do từ chối: $rejected',
+              AppColors.destructive,
+              AppColors.destructive.withValues(alpha: 0.08),
+            ),
+          if (result.isNotEmpty) note('Kết quả: $result', AppColors.foreground, AppColors.input),
+          if (status.isEditable || status.isCancellable) ...[
+            const Divider(height: AppSpacing.xl, color: AppColors.border),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (status.isCancellable)
+                  Flexible(
+                    child: TextButton(
+                      onPressed: onCancel,
+                      style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
+                      child: const Text('Hủy yêu cầu'),
+                    ),
+                  ),
+                if (status.isEditable) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    onPressed: isBusy ? null : onEdit,
+                    icon: isBusy
+                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Sửa'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// Placeholder quote cards: status icon, "Yêu cầu #…" + date, status badge,
-/// divider, two lines of content and the item-count pill.
+/// Placeholder for the status tab strip.
+class _QuoteFilterSkeleton extends StatelessWidget {
+  const _QuoteFilterSkeleton();
+
+  static const _tabWidths = [48.0, 72.0, 80.0, 80.0, 80.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+        itemCount: _tabWidths.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xl),
+        itemBuilder: (_, i) => Center(child: AppSkeleton(width: _tabWidths[i], height: 14, borderRadius: 7)),
+      ),
+    );
+  }
+}
+
+/// Loading placeholder mirroring [_QuoteCard].
 class _QuoteListSkeleton extends StatelessWidget {
   const _QuoteListSkeleton();
 
@@ -1341,29 +1327,25 @@ class _QuoteListSkeleton extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AppSkeleton.circle(size: 40),
-                  SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AppSkeleton(width: 140, height: 16, borderRadius: 8),
                         SizedBox(height: 6),
-                        AppSkeleton(width: 90, height: 12, borderRadius: 6),
+                        AppSkeleton(width: 104, height: 12, borderRadius: 6),
                       ],
                     ),
                   ),
-                  AppSkeleton(width: 72, height: 22, borderRadius: AppRadius.full),
+                  AppSkeleton(width: 88, height: 22, borderRadius: AppRadius.full),
                 ],
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Divider(height: 1),
-              ),
-              LinesSkeleton(lines: 2),
+              Divider(height: AppSpacing.xl, color: AppColors.border),
+              AppSkeleton(width: 176, height: 12, borderRadius: 6),
               SizedBox(height: AppSpacing.sm),
-              AppSkeleton(width: 100, height: 24, borderRadius: AppRadius.full),
+              AppSkeleton(width: 96, height: 12, borderRadius: 6),
             ],
           ),
         ),

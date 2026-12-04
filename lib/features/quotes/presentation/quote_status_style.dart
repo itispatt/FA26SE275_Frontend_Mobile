@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/app_badge.dart';
+import '../../../shared/widgets/status_tone_badge.dart';
 import '../domain/entities/quote_request.dart';
 
-/// Icon, colour and badge variant per [QuoteStatus], shared by the request
+/// Icon, colour and badge tone per [QuoteStatus], shared by the request
 /// list and the request detail screen.
 extension QuoteStatusStyle on QuoteStatus {
   IconData get icon {
@@ -26,7 +26,7 @@ extension QuoteStatusStyle on QuoteStatus {
       case QuoteStatus.pending:
         return AppColors.warning;
       case QuoteStatus.inProgress:
-        return AppColors.chart2;
+        return AppColors.primary;
       case QuoteStatus.ordered:
         return AppColors.success;
       case QuoteStatus.rejected:
@@ -36,18 +36,16 @@ extension QuoteStatusStyle on QuoteStatus {
     }
   }
 
-  AppBadgeVariant get badgeVariant {
-    switch (this) {
-      case QuoteStatus.ordered:
-        return AppBadgeVariant.primary;
-      case QuoteStatus.rejected:
-      case QuoteStatus.cancelled:
-        return AppBadgeVariant.outline;
-      case QuoteStatus.pending:
-      case QuoteStatus.inProgress:
-        return AppBadgeVariant.secondary;
-    }
-  }
+  /// The web's `STATUS_BADGE_CLASS` (`RequestQuotesPage.tsx`).
+  StatusTone get tone => switch (this) {
+    QuoteStatus.pending => StatusTone.warning,
+    QuoteStatus.inProgress => StatusTone.info,
+    QuoteStatus.ordered => StatusTone.success,
+    QuoteStatus.rejected => StatusTone.danger,
+    QuoteStatus.cancelled => StatusTone.neutral,
+  };
+
+  Widget get badge => StatusToneBadge(label: label, icon: icon, tone: tone);
 }
 
 String formatQuoteDate(DateTime d) =>

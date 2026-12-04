@@ -124,6 +124,11 @@ GoRouter buildAppRouter(AuthSession session) {
         builder: (context, state) =>
             CustomerAiIngredientScreen(initialSelected: state.extra as List<SelectedIngredient>?),
       ),
+      // Pushed AI-Scan (no bottom nav, pops the detected ingredients back to
+      // the caller). Must stay top-level: pushing the shell's own
+      // `customerAiCamera` from outside the shell duplicates the shell page
+      // key — see the note above the recipe-detail route below.
+      GoRoute(path: RoutePaths.customerAiScan, builder: (context, state) => const CustomerAiCameraScreen()),
       GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),

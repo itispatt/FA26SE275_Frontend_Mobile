@@ -91,6 +91,10 @@ Future<void> _pump(WidgetTester tester, _Backend backend) async {
   final dio = fakeDio(backend.adapter);
   await tester.pumpWidget(
     MaterialApp(
+      // "Reduce motion": the status stepper pulses forever otherwise, and
+      // pumpAndSettle would never return.
+      builder: (context, child) =>
+          MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
       home: CustomerOrderDetailScreen(
         orderId: 'o-1',
         orderService: OrderService(dio: dio),
@@ -99,6 +103,14 @@ Future<void> _pump(WidgetTester tester, _Backend backend) async {
       ),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// The history sits behind a dropdown that starts closed.
+Future<void> _openHistory(WidgetTester tester) async {
+  final header = find.text('Lịch sử đơn hàng');
+  await tester.ensureVisible(header);
+  await tester.tap(header);
   await tester.pumpAndSettle();
 }
 
@@ -111,6 +123,8 @@ Future<void> _drainPolls(WidgetTester tester) async {
 
 Future<void> _tapButton(WidgetTester tester, String label) async {
   final finder = find.widgetWithText(ElevatedButton, label);
+  // The list is lazy: a button far enough below the fold isn't built yet.
+  await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -341,6 +355,7 @@ void main() {
           {'action': 'RECEIVED_CONFIRMED', 'fromStatus': 'DELIVERED', 'toStatus': 'CONFIRMED', 'actorType': 'CUSTOMER', 'note': null, 'createdAt': '2026-12-03T18:00:00'},
         ];
       await _pump(tester, backend);
+      await _openHistory(tester);
 
       expect(find.text('Lịch sử đơn hàng'), findsOneWidget);
       expect(find.text('Nhân viên tạo đơn hộ bạn'), findsOneWidget);
@@ -360,6 +375,7 @@ void main() {
           {'action': 'CANCELLED', 'fromStatus': 'PENDING', 'toStatus': 'CANCELLED', 'actorType': 'STAFF', 'note': 'Hết hàng', 'createdAt': '2026-12-01T11:00:00'},
         ];
       await _pump(tester, backend);
+      await _openHistory(tester);
 
       expect(find.text('Cửa hàng đã hủy đơn hàng'), findsOneWidget);
       expect(find.text('Lý do: Hết hàng'), findsOneWidget);
@@ -368,6 +384,7 @@ void main() {
     testWidgets('a history failure only affects the timeline and can be retried', (tester) async {
       final backend = _Backend(_json())..historyFails = true;
       await _pump(tester, backend);
+      await _openHistory(tester);
 
       expect(find.text('ORD-001'), findsOneWidget, reason: 'the order itself still shows');
       expect(find.text('Không tải được lịch sử đơn hàng.'), findsOneWidget);
@@ -396,6 +413,7 @@ void main() {
       await _tapButton(tester, 'Hủy đơn hàng');
       await tester.pumpAndSettle();
 
+      await _openHistory(tester);
       expect(find.text('Bạn đã hủy đơn hàng'), findsOneWidget);
     });
   });

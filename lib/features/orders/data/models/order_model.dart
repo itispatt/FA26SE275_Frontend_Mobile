@@ -188,6 +188,8 @@ class OrderSummaryModel {
     required this.status,
     required this.total,
     required this.createdAt,
+    required this.paymentMethod,
+    this.receiverName = '',
   });
 
   final String id;
@@ -195,9 +197,13 @@ class OrderSummaryModel {
   final OrderStatus status;
   final double total;
   final DateTime createdAt;
+  final OrderPaymentMethod paymentMethod;
+  final String receiverName;
 
   factory OrderSummaryModel.fromJson(Map<String, dynamic> json) {
     return OrderSummaryModel(
+      paymentMethod: _paymentMethodFromJson(json['paymentMethod'] as String?),
+      receiverName: json['receiverName'] as String? ?? '',
       id: json['id'] as String? ?? '',
       code: json['code'] as String? ?? '',
       status: _statusFromJson(json['status'] as String?),

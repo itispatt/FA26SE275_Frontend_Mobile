@@ -50,11 +50,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  /// [refresh] is pull-to-refresh: the current content stays on screen
+  /// (no skeleton swap under the indicator) and a failure keeps it, showing a
+  /// SnackBar instead of replacing the page with the error state.
+  Future<void> _load({bool refresh = false}) async {
+    if (!refresh) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       // The home screen no longer calls `/api/v1/recipes/search` (backend N+1
       // lazy-load made it too slow). `/recommendations/recipes` is CUSTOMER
@@ -67,9 +72,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         _products = products.data;
         _recommendations = recommendations?.recipes ?? [];
         _isLoading = false;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+      if (refresh && _error == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể làm mới trang chủ.'))));
+        return;
+      }
       setState(() {
         _error = displayErrorMessage(e, fallback: 'Không thể tải trang chủ.');
         _isLoading = false;
@@ -77,7 +89,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  Future<void> _refresh() => _load();
+  Future<void> _refresh() => _load(refresh: true);
 
   Future<void> _toggleRecommendedBookmark(Recipe recipe) async {
     try {
@@ -186,19 +198,30 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     if (_error != null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                const SizedBox(height: AppSpacing.md),
-                Text(_error!, textAlign: TextAlign.center),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Thử lại', onPressed: _load),
-              ],
-            ),
+        body: RefreshIndicator(
+          onRefresh: _refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton(label: 'Thử lại', onPressed: _load),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -211,6 +234,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.base),
           children: [
             _buildAiCard(context),
@@ -252,7 +276,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   Wrap(
                     spacing: AppSpacing.xs,
                     runSpacing: AppSpacing.xs,
-                    children: [for (final reason in item.reasons) AppBadge(label: reason, variant: AppBadgeVariant.secondary)],
+                    children: [
+                      for (final reason in item.reasons) AppBadge(label: reason, variant: AppBadgeVariant.secondary),
+                    ],
                   ),
                 ],
                 const SizedBox(height: AppSpacing.md),
@@ -300,7 +326,8 @@ class _ProductBanner extends StatelessWidget {
                   : Image.network(
                       product.imageUrl!,
                       fit: BoxFit.cover,
-                      loadingBuilder: (context, child, progress) => progress == null ? child : const _ProductBannerPlaceholder(),
+                      loadingBuilder: (context, child, progress) =>
+                          progress == null ? child : const _ProductBannerPlaceholder(),
                       errorBuilder: (context, error, stackTrace) => const _ProductBannerPlaceholder(),
                     ),
             ),
@@ -328,7 +355,9 @@ class _ProductBanner extends StatelessWidget {
                 ? null
                 : () {
                     CartScope.of(context).addProduct(product);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
                   },
           ),
         ],

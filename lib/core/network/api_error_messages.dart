@@ -23,6 +23,13 @@ const Map<String, String> _messagesByCode = {
   'PRODUCT_WEIGHT_MISSING': 'Có sản phẩm chưa có khối lượng nên chưa tính được phí vận chuyển.',
   'INSUFFICIENT_STOCK': 'Có sản phẩm không đủ hàng trong kho.',
 
+  // Cart (`CartErrorCode`)
+  'CART_PRODUCT_NOT_FOUND': 'Sản phẩm đã ngừng bán hoặc không còn tồn tại.',
+  'CART_UNIT_NOT_FOUND': 'Đơn vị sản phẩm không còn tồn tại.',
+  'CART_UNIT_NOT_AVAILABLE': 'Đơn vị sản phẩm này hiện không được bán.',
+  'CART_ITEM_NOT_FOUND': 'Sản phẩm không còn trong giỏ hàng.',
+  'CART_INSUFFICIENT_STOCK': 'Sản phẩm không đủ hàng trong kho.',
+
   // Order
   'ORDER_NOT_FOUND': 'Không tìm thấy đơn hàng.',
   'ORDER_CANNOT_CANCEL': 'Đơn hàng đã chuyển sang bước giao hàng nên không thể hủy.',

@@ -5,6 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/api/cart_service.dart';
 import 'core/network/dio_client.dart';
 import 'core/realtime/live_notification_snackbar.dart';
 import 'core/routing/app_router.dart';
@@ -57,16 +58,36 @@ class _AppRootState extends State<AppRoot> {
   /// outside any screen's context.
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final StreamSubscription<Object?> _liveNotifications;
+  late final StreamSubscription<String> _cartErrors;
 
   @override
   void initState() {
     super.initState();
     _liveNotifications = listenForLiveNotifications(router: _router, messengerKey: _messengerKey);
+    _cartErrors = _cart.errors.listen((message) {
+      _messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    });
+    _session.addListener(_bindCart);
+    _bindCart();
+  }
+
+  /// Keeps the cart pointed at the signed-in account.
+  void _bindCart() {
+    final user = _session.user;
+    if (user == null || !_session.isAuthenticated) {
+      _cart.signOut();
+      return;
+    }
+    _cart.signIn(user.id, service: CartService());
   }
 
   @override
   void dispose() {
     _liveNotifications.cancel();
+    _cartErrors.cancel();
+    _session.removeListener(_bindCart);
     _session.dispose();
     _cart.dispose();
     super.dispose();

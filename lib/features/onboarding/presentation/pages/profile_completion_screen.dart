@@ -9,6 +9,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../profile/data/models/customer_profile_model.dart';
@@ -282,8 +283,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         spacing: AppSpacing.sm,
         children: [
           for (final gender in Gender.values)
-            ChoiceChip(
-              label: Text(genderLabel(gender)),
+            AppChip.choice(
+              label: genderLabel(gender),
               selected: _gender == gender,
               // Tapping the selected chip again clears it (field is optional).
               onSelected: (selected) => setState(() => _gender = selected ? gender : null),
@@ -345,8 +346,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           runSpacing: AppSpacing.xs,
           children: [
             for (final hobby in _allHobbies)
-              FilterChip(
-                label: Text(hobby.name),
+              AppChip.filter(
+                label: hobby.name,
                 selected: _hobbyIds.contains(hobby.id),
                 onSelected: _isSaving
                     ? null

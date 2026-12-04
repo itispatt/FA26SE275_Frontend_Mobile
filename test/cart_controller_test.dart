@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fa26se275_mobile/core/api/cart_service.dart';
 import 'package:fa26se275_mobile/features/cart/data/datasources/cart_controller.dart';
 import 'package:fa26se275_mobile/features/products/domain/entities/product.dart';
 
@@ -95,20 +96,178 @@ void main() {
   });
 
   group('Cart totals', () {
-    test('subtotal and total reflect per-unit pricing and shipping fee', () {
+    test('subtotal reflects per-unit pricing', () {
       final cart = CartController();
       cart.addProduct(product, quantity: 2, unit: unitSmall); // 2 * 50000
       cart.addProduct(product, quantity: 1, unit: unitLarge); // 1 * 1000000
 
       expect(cart.cart.subtotal, 1100000);
-      expect(cart.cart.shippingFee, 25000);
-      expect(cart.cart.total, 1125000);
     });
 
-    test('empty cart has zero shipping fee and total', () {
-      final cart = CartController();
-      expect(cart.cart.shippingFee, 0);
-      expect(cart.cart.total, 0);
+    test('empty cart has a zero subtotal', () {
+      expect(CartController().cart.subtotal, 0);
     });
   });
+
+  test('parses a server cart line', () {
+    final line = CartService.parseLine({
+      'id': 'i1', 'productId': 'p1', 'productName': 'Flour', 'uomId': 'u1', 'unitName': 'Gói',
+      'unitPrice': 45000, 'originalUnitPrice': 50000, 'discountPercent': 10,
+      'quantity': 5.000, 'availableQuantity': 3, 'purchasable': false,
+    });
+
+    expect(line.item.subtotal, 225000);
+    expect(line.item.unit!.listPrice, 50000);
+    expect(line.item.availableQuantity, 3);
+    expect(line.item.purchasable, isFalse);
+  });
+
+  group('server sync', () {
+    late _FakeCartService server;
+    late CartController cart;
+
+    Future<void> signIn() async {
+      cart.signIn('u1', service: server);
+      await cart.settled;
+    }
+
+    setUp(() {
+      server = _FakeCartService();
+      cart = CartController();
+    });
+
+    test('loads the server cart and adds the guest lines to it', () async {
+      server.lines['unit-1kg'] = 1;
+      cart.addProduct(product, quantity: 2, unit: unitSmall);
+      cart.addProduct(product, quantity: 1, unit: unitLarge);
+      await signIn();
+
+      expect(server.lines, {'unit-1kg': 3, 'unit-25kg': 1});
+      expect({for (final i in cart.cart.items) i.unit!.id: i.quantity}, server.lines);
+    });
+
+    test('pushes add, update and delete, coalescing rapid taps', () async {
+      await signIn();
+      cart.addProduct(product, unit: unitSmall);
+      cart.updateQuantity(product.id, 2, unit: unitSmall);
+      cart.updateQuantity(product.id, 4, unit: unitSmall);
+      await cart.settled;
+      expect(server.lines, {'unit-1kg': 4});
+
+      cart.updateQuantity(product.id, 2, unit: unitSmall);
+      await cart.settled;
+      expect(server.lines, {'unit-1kg': 2});
+
+      cart.clear();
+      await cart.settled;
+      expect(server.lines, isEmpty);
+      expect(server.writes, ['add', 'update', 'remove']);
+    });
+
+    test('removes several lines with one call', () async {
+      server.lines.addAll({'unit-1kg': 1, 'unit-25kg': 2});
+      await signIn();
+      cart.clear();
+      await cart.settled;
+
+      expect(server.lines, isEmpty);
+      expect(server.writes, ['remove']);
+    });
+
+    test('restores lines when a removal is refused', () async {
+      server.lines.addAll({'unit-1kg': 1, 'unit-25kg': 2});
+      await signIn();
+      server.refuse = true;
+      cart.clear();
+      await cart.settled;
+
+      expect(cart.cart.items, hasLength(2));
+    });
+
+    test('rolls back and reports a refused change', () async {
+      server.lines['unit-1kg'] = 1;
+      await signIn();
+      final errors = <String>[];
+      cart.errors.listen(errors.add);
+      server.refuse = true;
+      cart.updateQuantity(product.id, 3, unit: unitSmall);
+      await cart.settled;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cart.cart.items.single.quantity, 1);
+      expect(errors, hasLength(1));
+    });
+
+    test('refresh picks up changes made elsewhere', () async {
+      server.lines['unit-1kg'] = 1;
+      await signIn();
+      server.lines
+        ..clear()
+        ..['unit-25kg'] = 2;
+      await cart.refresh();
+
+      expect(cart.cart.items.single.unit!.id, 'unit-25kg');
+      expect(cart.cart.items.single.quantity, 2);
+    });
+
+    test('signing out empties the device but keeps the server cart', () async {
+      await signIn();
+      cart.addProduct(product, unit: unitSmall);
+      await cart.settled;
+      cart.signOut();
+
+      expect(cart.cart.items, isEmpty);
+      expect(server.lines, {'unit-1kg': 1});
+    });
+  });
+}
+
+/// Server cart held as unit id -> quantity.
+class _FakeCartService implements CartService {
+  final lines = <String, int>{};
+  final writes = <String>[];
+  bool refuse = false;
+
+  List<RemoteCartLine> get _all => [
+    for (final e in lines.entries)
+      CartService.parseLine({
+        'id': 'item-${e.key}',
+        'productId': 'p1',
+        'uomId': e.key,
+        'quantity': e.value,
+        'availableQuantity': 100,
+        'unitPrice': 1000,
+      }),
+  ];
+
+  void _write(String name) {
+    if (refuse) throw Exception('refused');
+    writes.add(name);
+  }
+
+  @override
+  Future<List<RemoteCartLine>> fetch() async => _all;
+
+  @override
+  Future<List<RemoteCartLine>> add({required String productId, required String uomId, required int quantity}) async {
+    _write('add');
+    lines[uomId] = (lines[uomId] ?? 0) + quantity;
+    return _all;
+  }
+
+  @override
+  Future<List<RemoteCartLine>> update(String itemId, int quantity) async {
+    _write('update');
+    lines[itemId.substring(5)] = quantity;
+    return _all;
+  }
+
+  @override
+  Future<List<RemoteCartLine>> removeMany(List<String> itemIds) async {
+    _write('remove');
+    for (final id in itemIds) {
+      lines.remove(id.substring(5));
+    }
+    return _all;
+  }
 }

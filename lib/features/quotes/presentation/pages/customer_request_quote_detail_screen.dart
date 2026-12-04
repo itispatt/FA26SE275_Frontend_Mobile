@@ -6,7 +6,6 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -154,7 +153,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
                   ],
                 ),
               ),
-              AppBadge(label: status.label, variant: status.badgeVariant),
+              status.badge,
             ],
           ),
           if (quote.handledByName != null) ...[
