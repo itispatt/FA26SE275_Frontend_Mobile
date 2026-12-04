@@ -8,6 +8,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/notification_service.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/realtime/notification_center.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/notification.dart';
@@ -310,12 +311,10 @@ class _TabChips extends StatelessWidget {
       child: Row(
         children: [
           for (final tab in _ReadTab.values) ...[
-            ChoiceChip(
-              label: Text(
-                tab == _ReadTab.unread && unreadCount > 0
-                    ? '${tab.label} (${unreadCount > 99 ? '99+' : unreadCount})'
-                    : tab.label,
-              ),
+            AppChip.choice(
+              label: tab == _ReadTab.unread && unreadCount > 0
+                  ? '${tab.label} (${unreadCount > 99 ? '99+' : unreadCount})'
+                  : tab.label,
               selected: tab == selected,
               onSelected: (_) => onSelected(tab),
             ),

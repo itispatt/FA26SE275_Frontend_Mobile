@@ -59,6 +59,31 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
     }
   }
 
+  Future<void> _toggleBookmark(Recipe recipe) async {
+    try {
+      final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+      if (!mounted) return;
+      setState(() {
+        _recipes = [for (final r in _recipes) r.id == recipe.id ? r.copyWith(isBookmarked: isBookmarked) : r];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
+    }
+  }
+
+  /// Opens the detail screen, then re-checks bookmark flags changed there.
+  Future<void> _openDetail(Recipe recipe) async {
+    await context.push(RoutePaths.customerRecipeDetail, extra: recipe);
+    try {
+      final ids = await _recipeService.refreshBookmarkedIds();
+      if (!mounted) return;
+      setState(() => _recipes = [for (final r in _recipes) r.copyWith(isBookmarked: ids.contains(r.id))]);
+    } catch (_) {
+      // Not worth interrupting the list over a resync hiccup.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
@@ -98,7 +123,11 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
             for (final recipe in _recipes)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: RecipeCard(recipe: recipe, onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: recipe)),
+                child: RecipeCard(
+                  recipe: recipe,
+                  onTap: () => _openDetail(recipe),
+                  onBookmarkTap: () => _toggleBookmark(recipe),
+                ),
               ),
         ],
       ),

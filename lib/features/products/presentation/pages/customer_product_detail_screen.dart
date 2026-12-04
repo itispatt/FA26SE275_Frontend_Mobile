@@ -6,6 +6,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -307,10 +308,9 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
               runSpacing: AppSpacing.sm,
               children: [
                 for (final unit in product.sellableUnits)
-                  ChoiceChip(
-                    label: Text(
-                      '${unit.label} — ${formatVnd(unit.price)}${product.isUnitAvailable(unit) ? '' : ' (hết hàng)'}',
-                    ),
+                  AppChip.choice(
+                    label:
+                        '${unit.label} — ${formatVnd(unit.price)}${product.isUnitAvailable(unit) ? '' : ' (hết hàng)'}',
                     selected: _selectedUnit?.id == unit.id,
                     // A unit the current stock can't fill stays visible but
                     // can't be picked.

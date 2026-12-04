@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/product_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -148,8 +149,8 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 for (final category in _categories)
                   Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: FilterChip(
-                      label: Text(category.name),
+                    child: AppChip.filter(
+                      label: category.name,
                       selected: _categoryFilter?.id == category.id,
                       onSelected: (selected) => setState(() => _categoryFilter = selected ? category : null),
                     ),

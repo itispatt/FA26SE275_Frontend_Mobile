@@ -7,6 +7,7 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
@@ -51,7 +52,6 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           for (var i = 0; i < suggestion.recipes.length; i++) _RecipeMatch(recipe: recipes[i], match: suggestion.recipes[i]),
         ];
       });
-      if (suggestion.warnings.isNotEmpty) _showWarningsSheet(suggestion.warnings);
     } on RecipeSuggestionApiException catch (e) {
       if (!mounted) return;
       setState(() => _isSearching = false);
@@ -63,6 +63,41 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
         _error = displayErrorMessage(e, fallback: 'Không thể tìm công thức.');
       });
     }
+  }
+
+  Future<void> _toggleBookmark(Recipe recipe) async {
+    try {
+      final isBookmarked = await _recipeService.toggleBookmark(recipe.id);
+      if (!mounted) return;
+      _applyBookmarkFlags((r) => r.id == recipe.id ? isBookmarked : r.isBookmarked);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
+    }
+  }
+
+  /// Opens the detail screen, then re-checks bookmark flags changed there.
+  Future<void> _openDetail(Recipe recipe) async {
+    // Already the full `GET /recipes/{id}` payload — don't refetch.
+    await context.push(RoutePaths.customerRecipeDetail, extra: FullRecipeDetail(recipe));
+    try {
+      final ids = await _recipeService.refreshBookmarkedIds();
+      if (!mounted) return;
+      _applyBookmarkFlags((r) => ids.contains(r.id));
+    } catch (_) {
+      // Not worth interrupting the results over a resync hiccup.
+    }
+  }
+
+  void _applyBookmarkFlags(bool Function(Recipe) isBookmarked) {
+    setState(() {
+      _results = _results == null
+          ? null
+          : [
+              for (final m in _results!)
+                _RecipeMatch(recipe: m.recipe.copyWith(isBookmarked: isBookmarked(m.recipe)), match: m.match),
+            ];
+    });
   }
 
   /// `POST /recipe-suggestions` only ever fails with 400 (an invalid/removed
@@ -95,48 +130,6 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(e.message, style: theme.bodyMedium),
-              const SizedBox(height: AppSpacing.md),
-              AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(sheetContext).pop()),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// Non-fatal notices from `POST /recipe-suggestions`'s `warnings` (e.g.
-  /// duplicate ingredient ids merged before matching) — shown once after a
-  /// successful suggestion, alongside the results rather than blocking them.
-  Future<void> _showWarningsSheet(List<String> warnings) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext).textTheme;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.base,
-            AppSpacing.base,
-            AppSpacing.base,
-            AppSpacing.base + MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.info_outline, color: AppColors.secondaryForeground),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: Text('Lưu ý', style: theme.titleMedium)),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              for (final warning in warnings)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: Text('• $warning', style: theme.bodyMedium),
-                ),
               const SizedBox(height: AppSpacing.md),
               AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(sheetContext).pop()),
             ],
@@ -188,8 +181,18 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
             Text(_error!, style: theme.bodyMedium?.copyWith(color: AppColors.destructive)),
           ],
           const SizedBox(height: AppSpacing.lg),
-          if (_results != null) ...[
+          // The response's `warnings` are English text, so they aren't shown:
+          // the two the BE sends are covered by this empty state and the
+          // coverage note below.
+          if (_results != null && _results!.isEmpty)
+            const StateMessage(icon: Icons.search_off, message: 'Chưa có công thức nào phù hợp với nguyên liệu bạn chọn.'),
+          if (_results != null && _results!.isNotEmpty) ...[
             Text('Công thức phù hợp (${_results!.length})', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Tỷ lệ khớp chỉ tính theo loại nguyên liệu, chưa kiểm tra số lượng.',
+              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+            ),
             const SizedBox(height: AppSpacing.sm),
             for (final result in _results!)
               Padding(
@@ -199,8 +202,8 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                   children: [
                     RecipeCard(
                       recipe: result.recipe,
-                      // Already the full `GET /recipes/{id}` payload — don't refetch.
-                      onTap: () => context.push(RoutePaths.customerRecipeDetail, extra: FullRecipeDetail(result.recipe)),
+                      onTap: () => _openDetail(result.recipe),
+                      onBookmarkTap: () => _toggleBookmark(result.recipe),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     AppBadge(

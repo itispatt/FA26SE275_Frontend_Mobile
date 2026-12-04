@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -284,8 +285,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           spacing: AppSpacing.sm,
                           children: [
                             for (final gender in Gender.values)
-                              ChoiceChip(
-                                label: Text(genderLabel(gender)),
+                              AppChip.choice(
+                                label: genderLabel(gender),
                                 selected: _gender == gender,
                                 // Optional field: tapping the selected chip clears it.
                                 onSelected: (selected) => setState(() => _gender = selected ? gender : null),
@@ -347,10 +348,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     runSpacing: AppSpacing.xs,
                     children: [
                       for (final hobby in _profile.hobbies)
-                        Chip(
-                          label: Text(hobby.name),
-                          onDeleted: _isEditing ? () => _removeHobby(hobby) : null,
-                        ),
+                        AppChip.removable(label: hobby.name, onDeleted: _isEditing ? () => _removeHobby(hobby) : null),
                     ],
                   ),
                   if (_isEditing) ...[
@@ -363,11 +361,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       children: [
                         for (final hobby in _allHobbies)
                           if (!_profile.hobbies.any((h) => h.id == hobby.id))
-                            ActionChip(
-                              avatar: const Icon(Icons.add, size: 14),
-                              label: Text(hobby.name),
-                              onPressed: () => _addHobby(hobby),
-                            ),
+                            AppChip.action(label: hobby.name, onPressed: () => _addHobby(hobby)),
                       ],
                     ),
                   ],

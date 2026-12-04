@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
@@ -19,7 +20,7 @@ import '../../../../core/network/api_error_messages.dart';
 
 /// Real camera/gallery capture via `image_picker`, sent to
 /// `POST /api/v1/recipe-suggestions/images/recognize`. Each recognized item
-/// is either a confident [RecognizedIngredient.matched] pick (used as-is) or
+/// is either a confident [RecognizedIngredient.matched] pick (pre-selected) or
 /// offered as a list of [RecognizedIngredient.candidates] for the user to
 /// choose from — items left unresolved are simply not returned on confirm.
 class CustomerAiCameraScreen extends StatefulWidget {
@@ -253,8 +254,9 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     }
   }
 
-  void _chooseCandidate(int index, IngredientCandidate candidate) {
-    setState(() => _chosen[index] = SelectedIngredient(id: candidate.ingredientId, name: candidate.ingredientName));
+  /// Tapping the chosen chip again clears the row, so it isn't sent on confirm.
+  void _toggleChoice(int index, SelectedIngredient ingredient) {
+    setState(() => _chosen[index] = _chosen[index]?.id == ingredient.id ? null : ingredient);
   }
 
   void _retake() {
@@ -399,11 +401,14 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
         children: [
           Text(item.vietnameseName.isNotEmpty ? item.vietnameseName : item.observedName, style: theme.bodyMedium),
           const SizedBox(height: AppSpacing.xs),
-          if (item.matched)
-            Chip(
-              label: Text(chosen?.name ?? item.ingredientName ?? ''),
-              avatar: const Icon(Icons.check_circle, size: 16, color: AppColors.accent),
-              backgroundColor: AppColors.muted,
+          if (item.matched && item.ingredientId != null)
+            AppChip.choice(
+              label: item.ingredientName ?? item.vietnameseName,
+              selected: chosen?.id == item.ingredientId,
+              onSelected: (_) => _toggleChoice(
+                index,
+                SelectedIngredient(id: item.ingredientId!, name: item.ingredientName ?? item.vietnameseName),
+              ),
             )
           else if (item.candidates.isEmpty)
             Text(
@@ -416,10 +421,13 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
               runSpacing: AppSpacing.xs,
               children: [
                 for (final candidate in item.candidates)
-                  ChoiceChip(
-                    label: Text(candidate.ingredientName),
+                  AppChip.choice(
+                    label: candidate.ingredientName,
                     selected: chosen?.id == candidate.ingredientId,
-                    onSelected: (_) => _chooseCandidate(index, candidate),
+                    onSelected: (_) => _toggleChoice(
+                      index,
+                      SelectedIngredient(id: candidate.ingredientId, name: candidate.ingredientName),
+                    ),
                   ),
               ],
             ),

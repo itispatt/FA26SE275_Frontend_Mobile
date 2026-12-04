@@ -8,6 +8,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -329,8 +330,8 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                                 for (final category in _categories)
                                   Padding(
                                     padding: const EdgeInsets.only(right: AppSpacing.xs),
-                                    child: FilterChip(
-                                      label: Text(category.name),
+                                    child: AppChip.filter(
+                                      label: category.name,
                                       selected: categoryId == category.id,
                                       onSelected: (selected) =>
                                           setSheetState(() => categoryId = selected ? category.id : null),
@@ -722,8 +723,8 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
         itemBuilder: (context, i) {
           final (status, label) = options[i];
-          return ChoiceChip(
-            label: Text(label),
+          return AppChip.choice(
+            label: label,
             selected: _statusFilter == status,
             onSelected: (_) => _setStatusFilter(status),
           );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
@@ -230,8 +231,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
                 for (final difficulty in RecipeDifficulty.values)
                   Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: FilterChip(
-                      label: Text(difficulty.label),
+                    child: AppChip.filter(
+                      label: difficulty.label,
                       selected: _difficultyFilter == difficulty,
                       onSelected: (selected) => _setDifficultyFilter(selected ? difficulty : null),
                     ),

@@ -576,7 +576,8 @@ class RecipeService {
       final customerId = await _getCustomerId();
       final res = await _dio.get<Map<String, dynamic>>(
         '${ApiConstants.recipeBookmarks}/user/$customerId',
-        queryParameters: {'size': 500},
+        // Newest first — the map keeps this order for [getBookmarked].
+        queryParameters: {'size': 500, 'sort': 'createdAt,desc'},
       );
       final page = res.data!['data'] as Map<String, dynamic>;
       final content = page['content'] as List? ?? const [];
@@ -644,6 +645,8 @@ class RecipeService {
   /// only carries `recipeId`, not the recipe's data). Force-syncs first so
   /// this screen always reflects the server, not whatever the cache held
   /// from earlier in the session.
+  ///
+  /// Ordered newest bookmark first.
   Future<List<Recipe>> getBookmarked() async {
     try {
       await _ensureBookmarksLoaded(force: true);
@@ -664,6 +667,8 @@ class RecipeService {
   /// icon can show stale state, and tapping it then "fixes" the mismatch
   /// server-side on the first tap without changing what's on screen,
   /// making it look like the tap did nothing.
+  ///
+  /// The set iterates newest bookmark first.
   Future<Set<String>> refreshBookmarkedIds() async {
     await _ensureBookmarksLoaded(force: true);
     return _bookmarkIdByRecipe.keys.toSet();
