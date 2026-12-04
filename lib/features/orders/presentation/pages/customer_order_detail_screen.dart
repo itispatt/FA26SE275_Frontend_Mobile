@@ -718,6 +718,9 @@ class _OrderDetailSkeleton extends StatelessWidget {
                 ),
             ],
           ),
+          // The current step's description line.
+          const SizedBox(height: AppSpacing.md),
+          const Center(child: AppSkeleton(width: 220, height: 12, borderRadius: 6)),
           const SizedBox(height: AppSpacing.lg),
           // Shipping address
           const AppSkeleton(width: 128, height: 14, borderRadius: 7),

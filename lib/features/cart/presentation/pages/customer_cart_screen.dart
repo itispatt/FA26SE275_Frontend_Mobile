@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
 import '../../domain/entities/cart.dart';
@@ -116,6 +117,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
         listenable: controller,
         builder: (context, _) {
           final cart = controller.cart;
+          if (cart.items.isEmpty && controller.isLoading) return const _CartSkeleton();
           if (cart.items.isEmpty) {
             return Center(
               child: Column(
@@ -486,6 +488,80 @@ class _CartItemRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// First-load placeholder mirroring the cart: flat rows (checkbox, image,
+/// name and price, stepper) and the checkout bar.
+class _CartSkeleton extends StatelessWidget {
+  const _CartSkeleton();
+
+  static const _row = Padding(
+    padding: EdgeInsets.symmetric(vertical: AppSpacing.base),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 48, height: 80, child: Center(child: AppSkeleton(width: 18, height: 18, borderRadius: 4))),
+        AppSkeleton(width: 80, height: 80, borderRadius: AppRadius.md),
+        SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: AppSkeleton(height: 14, borderRadius: 7)),
+                  SizedBox(width: AppSpacing.base),
+                  AppSkeleton(width: 64, height: 14, borderRadius: 7),
+                ],
+              ),
+              SizedBox(height: AppSpacing.sm),
+              Align(alignment: Alignment.centerLeft, child: AppSkeleton(width: 96, height: 12, borderRadius: 6)),
+              SizedBox(height: AppSpacing.md),
+              Align(alignment: Alignment.centerRight, child: AppSkeleton(width: 140, height: 40)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải giỏ hàng',
+      liveRegion: true,
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(right: AppSpacing.base),
+              itemCount: 3,
+              separatorBuilder: (_, _) => const Divider(height: 1, color: AppColors.border),
+              itemBuilder: (_, _) => _row,
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.base),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    AppSkeleton(width: 72, height: 14, borderRadius: 7),
+                    Spacer(),
+                    AppSkeleton(width: 140, height: 16, borderRadius: 8),
+                  ],
+                ),
+                SizedBox(height: AppSpacing.md),
+                AppSkeleton(height: 40, borderRadius: AppRadius.md),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

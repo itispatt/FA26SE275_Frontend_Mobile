@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/recipe_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -139,12 +141,30 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
             ? Semantics(
                 label: 'Đang tải công thức đã lưu',
                 liveRegion: true,
-                child: ListView.separated(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(AppSpacing.base),
-                  itemCount: 3,
-                  separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-                  itemBuilder: (_, _) => const RecipeCardSkeleton(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // The two sort chips.
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
+                      child: Row(
+                        children: [
+                          AppSkeleton(width: 80, height: 28, borderRadius: AppRadius.full),
+                          SizedBox(width: AppSpacing.xs),
+                          AppSkeleton(width: 68, height: 28, borderRadius: AppRadius.full),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.separated(
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(AppSpacing.base),
+                        itemCount: 3,
+                        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                        itemBuilder: (_, _) => const RecipeCardSkeleton(),
+                      ),
+                    ),
+                  ],
                 ),
               )
             : StateMessage.error(message: _error!, onRetry: _load),

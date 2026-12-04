@@ -23,6 +23,11 @@ class CartController extends ChangeNotifier {
   /// Whether the server cart has been merged into [_items] since [signIn].
   bool _loaded = false;
 
+  /// True from [signIn] until the first read of the server cart ends, so the
+  /// screen doesn't call a cart that is still loading "empty".
+  bool get isLoading => _isLoading;
+  bool _isLoading = false;
+
   /// Server lines by unit id.
   final Map<String, RemoteCartLine> _remote = {};
 
@@ -51,7 +56,13 @@ class CartController extends ChangeNotifier {
     _session++;
     _userId = userId;
     _service = service;
-    refresh();
+    _isLoading = true;
+    notifyListeners();
+    refresh().whenComplete(() {
+      if (_disposed || !_isLoading) return;
+      _isLoading = false;
+      notifyListeners();
+    });
   }
 
   /// Empties the cart on this device; the server keeps the account's cart.
@@ -61,6 +72,7 @@ class CartController extends ChangeNotifier {
     _userId = null;
     _service = null;
     _loaded = false;
+    _isLoading = false;
     _remote.clear();
     _pending.clear();
     _items = [];
