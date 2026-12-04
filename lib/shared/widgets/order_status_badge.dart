@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../features/orders/domain/entities/order.dart';
-import 'app_badge.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_radius.dart';
+import '../../core/theme/app_spacing.dart';
 
 class OrderStatusBadge extends StatelessWidget {
   const OrderStatusBadge({super.key, required this.status});
@@ -9,7 +11,28 @@ class OrderStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBadge(label: _label, variant: _variant, icon: _icon);
+    final tone = _tone;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_icon, size: 12, color: tone.foreground),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              _label,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String get _label {
@@ -17,15 +40,15 @@ class OrderStatusBadge extends StatelessWidget {
       case OrderStatus.awaitingPayment:
         return 'Chờ thanh toán';
       case OrderStatus.pending:
-        return 'Đang chờ xử lý';
+        return 'Chờ xác nhận';
       case OrderStatus.confirmed:
         return 'Đã xác nhận';
       case OrderStatus.readyToShip:
         return 'Sẵn sàng giao';
       case OrderStatus.shipping:
-        return 'Đang giao hàng';
+        return 'Đang giao';
       case OrderStatus.delivered:
-        return 'Đã giao hàng';
+        return 'Đã giao';
       case OrderStatus.cancelled:
         return 'Đã hủy';
     }
@@ -50,22 +73,23 @@ class OrderStatusBadge extends StatelessWidget {
     }
   }
 
-  AppBadgeVariant get _variant {
-    switch (status) {
-      case OrderStatus.awaitingPayment:
-        return AppBadgeVariant.outline;
-      case OrderStatus.pending:
-        return AppBadgeVariant.outline;
-      case OrderStatus.confirmed:
-        return AppBadgeVariant.secondary;
-      case OrderStatus.readyToShip:
-        return AppBadgeVariant.secondary;
-      case OrderStatus.shipping:
-        return AppBadgeVariant.primary;
-      case OrderStatus.delivered:
-        return AppBadgeVariant.ghost;
-      case OrderStatus.cancelled:
-        return AppBadgeVariant.destructive;
-    }
+  /// Same tones as the web: `ORDER_STATUS_TONE` (`lib/orderStatus.ts`) and
+  /// `STATUS_TONE_CLASS` (`lib/statusStyles.ts`).
+  ({Color background, Color foreground, Color border}) get _tone {
+    ({Color background, Color foreground, Color border}) tinted(Color base, {double fill = 0.1, Color? text}) =>
+        (background: base.withValues(alpha: fill), foreground: text ?? base, border: base.withValues(alpha: 0.3));
+    return switch (status) {
+      OrderStatus.awaitingPayment => (
+        background: AppColors.muted,
+        foreground: AppColors.mutedForeground,
+        border: AppColors.border,
+      ),
+      OrderStatus.pending => tinted(AppColors.warning),
+      OrderStatus.confirmed => tinted(AppColors.primary),
+      OrderStatus.readyToShip => tinted(AppColors.secondary, fill: 0.2, text: AppColors.secondaryForeground),
+      OrderStatus.shipping => tinted(AppColors.accent, fill: 0.15),
+      OrderStatus.delivered => tinted(AppColors.success),
+      OrderStatus.cancelled => tinted(AppColors.destructive),
+    };
   }
 }
