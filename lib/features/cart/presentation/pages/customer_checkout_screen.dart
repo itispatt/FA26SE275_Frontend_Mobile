@@ -557,79 +557,6 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             AppSpacing.base + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            Text('Tóm tắt đơn hàng', style: theme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final item in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text('${item.product.name} x${item.quantity}'),
-                          ),
-                          Text(formatVnd(item.subtotal)),
-                        ],
-                      ),
-                    ),
-                  const Divider(),
-                  Row(
-                    children: [
-                      const Text('Tạm tính'),
-                      const Spacer(),
-                      Text(formatVnd(subtotal)),
-                    ],
-                  ),
-                  if (pricing.hasVoucher)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Giảm giá (${pricing.voucherCode})'),
-                        ),
-                        Text(
-                          '-${formatDong(pricing.voucherDiscount)}',
-                          style: const TextStyle(color: AppColors.success),
-                        ),
-                      ],
-                    ),
-                  Row(
-                    children: [
-                      const Text('Phí vận chuyển'),
-                      const Spacer(),
-                      Text(
-                        _rate == null
-                            ? '—'
-                            : formatVnd(_rate!.totalFee),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Text('Tổng cộng'),
-                      const Spacer(),
-                      Text(
-                        formatVnd(total),
-                        style: theme.titleMedium?.copyWith(
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Số tiền cuối cùng do hệ thống xác nhận khi đặt hàng.',
-                    style: theme.bodySmall?.copyWith(
-                      color: AppColors.mutedForeground,
-                    ),
-                  ),
-                  ..._buildPointsLines(pricing, theme),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
             Text('Thông tin giao hàng', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             Builder(
@@ -747,24 +674,6 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               maxLines: 2,
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Phương thức thanh toán', style: theme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            // Values must match the backend's `PaymentMethod` enum exactly
-            // (`COD` / `PAYOS` — see `order.enums.PaymentMethod`), not a
-            // Vietnamese label, since both `/shipping/rates` and `/orders`
-            // deserialize this field straight into that enum and reject
-            // anything else with a 400.
-            for (final method in const ['COD', 'PAYOS'])
-              RadioListTile<String>(
-                value: method,
-                groupValue: _paymentMethod,
-                title: Text(
-                  method == 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản',
-                ),
-                onChanged: (value) => _onPaymentMethodChanged(value!),
-                contentPadding: EdgeInsets.zero,
-              ),
-            const SizedBox(height: AppSpacing.lg),
             Text('Phương thức vận chuyển', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             if (_ward == null)
@@ -807,6 +716,97 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               subtotal,
               enabled: items.isNotEmpty && !_isSubmitting,
             ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Tóm tắt đơn hàng', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('${item.product.name} x${item.quantity}'),
+                          ),
+                          Text(formatVnd(item.subtotal)),
+                        ],
+                      ),
+                    ),
+                  const Divider(),
+                  Row(
+                    children: [
+                      const Text('Tạm tính'),
+                      const Spacer(),
+                      Text(formatVnd(subtotal)),
+                    ],
+                  ),
+                  if (pricing.hasVoucher)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Giảm giá (${pricing.voucherCode})'),
+                        ),
+                        Text(
+                          '-${formatDong(pricing.voucherDiscount)}',
+                          style: const TextStyle(color: AppColors.success),
+                        ),
+                      ],
+                    ),
+                  Row(
+                    children: [
+                      const Text('Phí vận chuyển'),
+                      const Spacer(),
+                      Text(
+                        _rate == null
+                            ? '—'
+                            : formatVnd(_rate!.totalFee),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const Text('Tổng cộng'),
+                      const Spacer(),
+                      Text(
+                        formatVnd(total),
+                        style: theme.titleMedium?.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Số tiền cuối cùng do hệ thống xác nhận khi đặt hàng.',
+                    style: theme.bodySmall?.copyWith(
+                      color: AppColors.mutedForeground,
+                    ),
+                  ),
+                  ..._buildPointsLines(pricing, theme),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Phương thức thanh toán', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            // Values must match the backend's `PaymentMethod` enum exactly
+            // (`COD` / `PAYOS` — see `order.enums.PaymentMethod`), not a
+            // Vietnamese label, since both `/shipping/rates` and `/orders`
+            // deserialize this field straight into that enum and reject
+            // anything else with a 400.
+            for (final method in const ['COD', 'PAYOS'])
+              RadioListTile<String>(
+                value: method,
+                groupValue: _paymentMethod,
+                title: Text(
+                  method == 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản',
+                ),
+                onChanged: (value) => _onPaymentMethodChanged(value!),
+                contentPadding: EdgeInsets.zero,
+              ),
             const SizedBox(height: AppSpacing.lg),
             AppButton(
               label: _isSubmitting ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng',
