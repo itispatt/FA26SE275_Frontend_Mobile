@@ -5,10 +5,13 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../profile/data/models/customer_profile_model.dart';
 import '../../../profile/data/models/update_profile_dto.dart';
 import '../../../profile/domain/entities/customer_profile.dart';
@@ -206,7 +209,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_isLoading) return const _ProfileCompletionSkeleton();
     if (_loadError != null) {
       return Center(
         child: Padding(
@@ -280,8 +283,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         spacing: AppSpacing.sm,
         children: [
           for (final gender in Gender.values)
-            ChoiceChip(
-              label: Text(genderLabel(gender)),
+            AppChip.choice(
+              label: genderLabel(gender),
               selected: _gender == gender,
               // Tapping the selected chip again clears it (field is optional).
               onSelected: (selected) => setState(() => _gender = selected ? gender : null),
@@ -343,8 +346,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           runSpacing: AppSpacing.xs,
           children: [
             for (final hobby in _allHobbies)
-              FilterChip(
-                label: Text(hobby.name),
+              AppChip.filter(
+                label: hobby.name,
                 selected: _hobbyIds.contains(hobby.id),
                 onSelected: _isSaving
                     ? null
@@ -374,5 +377,46 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         onPressed: _skillLevel == null || _isSaving ? null : _save,
       ),
     ];
+  }
+}
+
+/// Placeholder for step 1 while the profile loads: heading + intro, a text
+/// input, date-of-birth button, gender chips and the "Tiếp tục" button.
+class _ProfileCompletionSkeleton extends StatelessWidget {
+  const _ProfileCompletionSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải hồ sơ',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: const [
+          AppSkeleton(width: 200, height: 24, borderRadius: 8),
+          SizedBox(height: AppSpacing.sm),
+          LinesSkeleton(lines: 2),
+          SizedBox(height: AppSpacing.lg),
+          FormFieldSkeleton(labelWidth: 104),
+          SizedBox(height: AppSpacing.md),
+          FormFieldSkeleton(labelWidth: 72, fieldHeight: 40),
+          SizedBox(height: AppSpacing.md),
+          AppSkeleton(width: 64, height: 14, borderRadius: 7),
+          SizedBox(height: 6),
+          Row(
+            children: [
+              AppSkeleton(width: 56, height: 32, borderRadius: AppRadius.sm),
+              SizedBox(width: AppSpacing.sm),
+              AppSkeleton(width: 48, height: 32, borderRadius: AppRadius.sm),
+              SizedBox(width: AppSpacing.sm),
+              AppSkeleton(width: 56, height: 32, borderRadius: AppRadius.sm),
+            ],
+          ),
+          SizedBox(height: AppSpacing.xl),
+          AppSkeleton(height: 44, borderRadius: AppRadius.md),
+        ],
+      ),
+    );
   }
 }

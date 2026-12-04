@@ -108,6 +108,7 @@ class ApiConstants {
   static const orders = '/api/v1/orders';
   static const ordersMe = '/api/v1/orders/me';
 
+  static const carts = '/api/v1/carts';
   static const shippingCities = '/api/v1/shipping/cities';
   static const shippingRates = '/api/v1/shipping/rates';
 

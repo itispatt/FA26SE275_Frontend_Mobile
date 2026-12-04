@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../core/api/loyalty_service.dart';
 import '../../data/models/loyalty_transactions_response.dart';
 import '../../domain/entities/loyalty.dart';
@@ -102,7 +103,7 @@ class _CustomerLoyaltyHistoryScreenState extends State<CustomerLoyaltyHistoryScr
     return Scaffold(
       appBar: AppBar(title: const Text('Điểm thưởng')),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const _LoyaltySkeleton()
           : _error != null
           ? Center(
               child: Padding(
@@ -275,5 +276,80 @@ class _TransactionTile extends StatelessWidget {
   String _formatDate(DateTime date) {
     final local = date.toLocal();
     return '${local.day}/${local.month}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// First-load placeholder: balance card (label, big number, two price rows)
+/// then transaction cards (round icon, label + date, points on the right).
+class _LoyaltySkeleton extends StatelessWidget {
+  const _LoyaltySkeleton();
+
+  static Widget _priceRow(double labelWidth) {
+    return Row(
+      children: [
+        AppSkeleton(width: labelWidth, height: 12, borderRadius: 6),
+        const Spacer(),
+        const AppSkeleton(width: 56, height: 12, borderRadius: 6),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải điểm thưởng',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    AppSkeleton.circle(size: 24),
+                    SizedBox(width: AppSpacing.sm),
+                    AppSkeleton(width: 80, height: 14, borderRadius: 7),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const AppSkeleton(width: 96, height: 32, borderRadius: 8),
+                const Divider(height: AppSpacing.lg),
+                _priceRow(170),
+                const SizedBox(height: AppSpacing.sm),
+                _priceRow(140),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const AppSkeleton(width: 140, height: 16, borderRadius: 8),
+          const SizedBox(height: AppSpacing.sm),
+          for (var i = 0; i < 5; i++) ...[
+            AppCard(
+              child: Row(
+                children: [
+                  const AppSkeleton.circle(size: 40),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeleton(width: 150.0 - (i % 3) * 20, height: 14, borderRadius: 7),
+                        const SizedBox(height: 6),
+                        const AppSkeleton(width: 90, height: 12, borderRadius: 6),
+                      ],
+                    ),
+                  ),
+                  const AppSkeleton(width: 40, height: 18, borderRadius: 9),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+      ),
+    );
   }
 }

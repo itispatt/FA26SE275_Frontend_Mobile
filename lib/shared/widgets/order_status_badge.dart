@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../features/orders/domain/entities/order.dart';
-import 'app_badge.dart';
+import 'status_tone_badge.dart';
 
 class OrderStatusBadge extends StatelessWidget {
   const OrderStatusBadge({super.key, required this.status});
@@ -8,24 +8,22 @@ class OrderStatusBadge extends StatelessWidget {
   final OrderStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    return AppBadge(label: _label, variant: _variant, icon: _icon);
-  }
+  Widget build(BuildContext context) => StatusToneBadge(label: _label, icon: _icon, tone: _tone);
 
   String get _label {
     switch (status) {
       case OrderStatus.awaitingPayment:
         return 'Chờ thanh toán';
       case OrderStatus.pending:
-        return 'Đang chờ xử lý';
+        return 'Chờ xác nhận';
       case OrderStatus.confirmed:
         return 'Đã xác nhận';
       case OrderStatus.readyToShip:
         return 'Sẵn sàng giao';
       case OrderStatus.shipping:
-        return 'Đang giao hàng';
+        return 'Đang giao';
       case OrderStatus.delivered:
-        return 'Đã giao hàng';
+        return 'Đã giao';
       case OrderStatus.cancelled:
         return 'Đã hủy';
     }
@@ -50,22 +48,14 @@ class OrderStatusBadge extends StatelessWidget {
     }
   }
 
-  AppBadgeVariant get _variant {
-    switch (status) {
-      case OrderStatus.awaitingPayment:
-        return AppBadgeVariant.outline;
-      case OrderStatus.pending:
-        return AppBadgeVariant.outline;
-      case OrderStatus.confirmed:
-        return AppBadgeVariant.secondary;
-      case OrderStatus.readyToShip:
-        return AppBadgeVariant.secondary;
-      case OrderStatus.shipping:
-        return AppBadgeVariant.primary;
-      case OrderStatus.delivered:
-        return AppBadgeVariant.ghost;
-      case OrderStatus.cancelled:
-        return AppBadgeVariant.destructive;
-    }
-  }
+  /// The web's `ORDER_STATUS_TONE` (`lib/orderStatus.ts`).
+  StatusTone get _tone => switch (status) {
+    OrderStatus.awaitingPayment => StatusTone.neutral,
+    OrderStatus.pending => StatusTone.warning,
+    OrderStatus.confirmed => StatusTone.info,
+    OrderStatus.readyToShip => StatusTone.progress,
+    OrderStatus.shipping => StatusTone.active,
+    OrderStatus.delivered => StatusTone.success,
+    OrderStatus.cancelled => StatusTone.danger,
+  };
 }

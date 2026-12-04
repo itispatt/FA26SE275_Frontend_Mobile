@@ -146,6 +146,8 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(
+            // Remember-me hugs the left edge, forgot-password the right.
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
                 child: Row(

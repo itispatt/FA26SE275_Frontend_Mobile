@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/shipping_service.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
 import '../../data/models/customer_address_dto.dart';
 import '../../domain/entities/customer_address.dart';
@@ -207,7 +209,7 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
       child: Scaffold(
         appBar: AppBar(title: Text(isEditing ? 'Sửa địa chỉ' : 'Thêm địa chỉ mới')),
         body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const _AddressFormSkeleton()
             : ListView(
                 // + bottom system inset: this route sits outside the tab
                 // shell, so nothing else keeps "Lưu" clear of the gesture bar.
@@ -278,6 +280,51 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+/// Placeholder while the form loads (address lists / the saved address):
+/// name + phone inputs, three dropdowns, detail input, default switch and
+/// the save button — same order and spacing as the real form.
+class _AddressFormSkeleton extends StatelessWidget {
+  const _AddressFormSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải biểu mẫu địa chỉ',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: const [
+          FormFieldSkeleton(labelWidth: 104),
+          SizedBox(height: AppSpacing.sm),
+          FormFieldSkeleton(labelWidth: 96),
+          SizedBox(height: AppSpacing.sm),
+          FormFieldSkeleton(labelWidth: null),
+          SizedBox(height: AppSpacing.sm),
+          FormFieldSkeleton(labelWidth: null),
+          SizedBox(height: AppSpacing.sm),
+          FormFieldSkeleton(labelWidth: null),
+          SizedBox(height: AppSpacing.sm),
+          FormFieldSkeleton(labelWidth: 112),
+          SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            height: 56,
+            child: Row(
+              children: [
+                AppSkeleton(width: 180, height: 14, borderRadius: 7),
+                Spacer(),
+                AppSkeleton(width: 52, height: 32, borderRadius: AppRadius.full),
+              ],
+            ),
+          ),
+          SizedBox(height: AppSpacing.lg),
+          AppSkeleton(height: 44, borderRadius: AppRadius.md),
+        ],
       ),
     );
   }

@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../../../notifications/domain/entities/notification.dart';
+import '../../../../shared/widgets/stepper_animated.dart';
+import '../../../../core/realtime/notification_center.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/payment_service.dart';
@@ -50,6 +57,20 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     OrderStatus.delivered,
   ];
 
+  /// One per [_timeline] status.
+  static const _steps = [
+    StepData(title: 'Chờ xác nhận', icon: Icons.receipt_long_outlined, description: 'Đơn đang chờ cửa hàng xác nhận.'),
+    StepData(title: 'Đã xác nhận', icon: Icons.thumb_up_outlined, description: 'Cửa hàng đã xác nhận và đang chuẩn bị hàng.'),
+    StepData(title: 'Chờ lấy hàng', icon: Icons.inventory_2_outlined, description: 'Đã đóng gói, chờ đơn vị vận chuyển lấy hàng.'),
+    StepData(title: 'Đang giao', icon: Icons.local_shipping_outlined, description: 'Đơn hàng đang trên đường đến bạn.'),
+    StepData(title: 'Đã giao', icon: Icons.home_outlined),
+  ];
+
+  /// Delivered is the end, so every step reads as done; an order not in the
+  /// timeline (awaiting payment) has not started.
+  static int _activeStep(OrderStatus status) =>
+      status == OrderStatus.delivered ? _timeline.length : _timeline.indexOf(status);
+
   late final OrderService _orderService = widget.orderService ?? OrderService();
   late final PaymentService _paymentService = widget.paymentService ?? PaymentService();
   Order? _order;
@@ -62,6 +83,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   /// rest of the screen.
   List<OrderHistoryEntry>? _history;
   bool _historyFailed = false;
+  bool _historyExpanded = false;
   int _historyGeneration = 0;
 
   /// True while [_watchPayment] is re-reading an unpaid PAYOS order.
@@ -75,13 +97,32 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final live = NotificationCenter.instance;
+    _liveSubscriptions = [
+      // The backend notifies the customer when the order changes status.
+      live.incoming
+          .where((n) => n.refType == NotificationRefType.order && n.refId == widget.orderId)
+          .listen((_) => _reloadLive()),
+      // Pushes sent while the socket was down are never re-sent.
+      live.connected.listen((_) => _reloadLive()),
+    ];
     _load(watchIfUnpaid: true);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    for (final subscription in _liveSubscriptions) {
+      subscription.cancel();
+    }
     super.dispose();
+  }
+
+  late final List<StreamSubscription<Object?>> _liveSubscriptions;
+
+  /// Refreshes in place, so the stepper animates to the new status.
+  void _reloadLive() {
+    if (mounted && _order != null) _load(silent: true);
   }
 
   /// Back from a banking app (or the browser) after paying: the order may have
@@ -253,9 +294,8 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   String get _paymentMethodLabel {
     switch (_order!.paymentMethod) {
       case OrderPaymentMethod.payos:
-        return 'Chuyển khoản qua PayOS';
       case OrderPaymentMethod.bankTransfer:
-        return 'Chuyển khoản ngân hàng';
+        return 'Chuyển khoản';
       case OrderPaymentMethod.cod:
         return 'Thanh toán khi nhận hàng';
     }
@@ -264,7 +304,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Đơn hàng')),
+        body: _OrderDetailSkeleton(timelineSteps: _timeline.length),
+      );
     }
     if (_error != null || _order == null) {
       return Scaffold(
@@ -288,7 +331,6 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     }
     final order = _order!;
     final theme = Theme.of(context).textTheme;
-    final currentIndex = _timeline.indexOf(order.status);
 
     return Scaffold(
       appBar: AppBar(title: Text(order.code)),
@@ -313,19 +355,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ),
           const SizedBox(height: AppSpacing.md),
           if (order.status != OrderStatus.cancelled)
-            Row(
-              children: [
-                for (var i = 0; i < _timeline.length; i++) ...[
-                  Icon(
-                    i <= currentIndex ? Icons.check_circle : Icons.radio_button_unchecked,
-                    size: 18,
-                    color: i <= currentIndex ? AppColors.primary : AppColors.mutedForeground,
-                  ),
-                  if (i != _timeline.length - 1)
-                    Expanded(child: Container(height: 2, color: i < currentIndex ? AppColors.primary : AppColors.border)),
-                ],
-              ],
-            )
+            StepperAnimated(steps: _steps, activeIndex: _activeStep(order.status))
           else ...[
             if (order.cancelReason != null) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -359,7 +389,11 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              const Icon(Icons.payment_outlined, size: 16, color: AppColors.mutedForeground),
+              Icon(
+                order.paymentMethod == OrderPaymentMethod.cod ? Icons.payments_outlined : Icons.account_balance_outlined,
+                size: 16,
+                color: AppColors.mutedForeground,
+              ),
               const SizedBox(width: AppSpacing.xs),
               Text('Thanh toán: $_paymentMethodLabel', style: theme.bodySmall),
             ],
@@ -455,7 +489,8 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
   }
 
-  /// Vertical timeline from `/history`, newest on top.
+  /// Vertical timeline from `/history`, newest on top, behind a dropdown
+  /// header that starts closed.
   Widget _buildHistory(TextTheme theme) {
     final history = _history;
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
@@ -468,9 +503,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         ],
       );
     } else if (history == null) {
-      body = const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      body = Semantics(
+        label: 'Đang tải lịch sử đơn hàng',
+        liveRegion: true,
+        child: const _OrderHistorySkeleton(),
       );
     } else if (history.isEmpty) {
       body = Text('Chưa có lịch sử cho đơn hàng này.', style: muted);
@@ -483,15 +519,49 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         ],
       );
     }
+    final content = _historyExpanded
+        ? Padding(padding: const EdgeInsets.only(top: AppSpacing.sm), child: body)
+        : const SizedBox(width: double.infinity);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Lịch sử đơn hàng', style: theme.titleSmall),
-        const SizedBox(height: AppSpacing.sm),
-        body,
+        Semantics(
+          button: true,
+          expanded: _historyExpanded,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => setState(() => _historyExpanded = !_historyExpanded),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Lịch sử đơn hàng', style: theme.titleSmall)),
+                  AnimatedRotation(
+                    turns: _historyExpanded ? 0.5 : 0,
+                    duration: _expandDuration(context),
+                    child: const Icon(Icons.expand_more, color: AppColors.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // AnimatedSize breaks on a zero duration, so "reduce motion" skips it.
+        if (MediaQuery.disableAnimationsOf(context))
+          content
+        else
+          AnimatedSize(
+            duration: _expandDuration(context),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: content,
+          ),
       ],
     );
   }
+
+  Duration _expandDuration(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250);
 
   Widget _buildHistoryRow(TextTheme theme, OrderHistoryEntry entry, {required bool isLatest, required bool isLast}) {
     final isCancel = entry.action == OrderHistoryAction.cancelled;
@@ -579,6 +649,146 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ),
         ],
       ),
+    );
+  }
+}
+
+/// First-load placeholder mirroring the order detail layout section by
+/// section (status → timeline → address → shipping/payment → items →
+/// totals → history), so the page fills in without jumping.
+class _OrderDetailSkeleton extends StatelessWidget {
+  const _OrderDetailSkeleton({required this.timelineSteps});
+
+  final int timelineSteps;
+
+  static Widget _amountRow({double labelWidth = 88, double valueWidth = 72, double height = 14}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          AppSkeleton(width: labelWidth, height: height, borderRadius: height / 2),
+          const Spacer(),
+          AppSkeleton(width: valueWidth, height: height, borderRadius: height / 2),
+        ],
+      ),
+    );
+  }
+
+  static Widget _iconRow(double width) {
+    return Row(
+      children: [
+        const AppSkeleton.circle(size: 16),
+        const SizedBox(width: AppSpacing.xs),
+        AppSkeleton(width: width, height: 12, borderRadius: 6),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải chi tiết đơn hàng',
+      liveRegion: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        children: [
+          // Status + badge
+          const Row(
+            children: [
+              AppSkeleton(width: 88, height: 18, borderRadius: 9),
+              Spacer(),
+              AppSkeleton(width: 84, height: 24, borderRadius: AppRadius.full),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          // Progress stepper
+          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              for (var i = 0; i < timelineSteps; i++)
+                const Expanded(
+                  child: Column(
+                    children: [
+                      SizedBox(height: 46, child: Center(child: AppSkeleton.circle(size: 32))),
+                      AppSkeleton(width: 40, height: 10, borderRadius: 5),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          // The current step's description line.
+          const SizedBox(height: AppSpacing.md),
+          const Center(child: AppSkeleton(width: 220, height: 12, borderRadius: 6)),
+          const SizedBox(height: AppSpacing.lg),
+          // Shipping address
+          const AppSkeleton(width: 128, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.sm),
+          const LinesSkeleton(lines: 2),
+          const SizedBox(height: AppSpacing.sm),
+          _iconRow(180),
+          const SizedBox(height: AppSpacing.sm),
+          _iconRow(140),
+          const SizedBox(height: AppSpacing.lg),
+          // Items
+          const AppSkeleton(width: 80, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.xs),
+          _amountRow(labelWidth: 200),
+          _amountRow(labelWidth: 160),
+          _amountRow(labelWidth: 180),
+          const Divider(),
+          // Totals
+          _amountRow(),
+          _amountRow(labelWidth: 104, valueWidth: 56),
+          const SizedBox(height: AppSpacing.xs),
+          _amountRow(labelWidth: 96, valueWidth: 96, height: 18),
+          const SizedBox(height: AppSpacing.lg),
+          // History
+          const AppSkeleton(width: 120, height: 14, borderRadius: 7),
+        ],
+      ),
+    );
+  }
+}
+
+/// Placeholder for the order history timeline: dot + title + timestamp rows.
+class _OrderHistorySkeleton extends StatelessWidget {
+  const _OrderHistorySkeleton();
+
+  static const rows = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < rows; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == rows - 1 ? 0 : AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(
+                  width: 20,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Center(child: AppSkeleton.circle(size: 10)),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Fixed widths per row so they differ but never change on rebuild.
+                    AppSkeleton(width: 160.0 - i * 24, height: 14, borderRadius: 7),
+                    const SizedBox(height: 6),
+                    const AppSkeleton(width: 110, height: 12, borderRadius: 6),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

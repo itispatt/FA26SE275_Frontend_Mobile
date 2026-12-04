@@ -35,14 +35,22 @@ class OrderService {
 
   /// `GET /orders/me` only returns `OrderSummaryResponse` rows (no items/
   /// address) — fetch a single order with [getById] for the detail screen.
-  Future<List<OrderSummaryModel>> getSummaries({OrderStatus? status}) async {
+  /// One page of `GET /orders/me`, newest first (the backend fixes the order).
+  Future<({List<OrderSummaryModel> orders, bool hasMore})> getSummaries({
+    OrderStatus? status,
+    int page = 0,
+    int size = 20,
+  }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       ApiConstants.ordersMe,
-      queryParameters: {if (status != null) 'status': _statusToJson(status), 'size': 50},
+      queryParameters: {if (status != null) 'status': _statusToJson(status), 'page': page, 'size': size},
     );
-    final page = res.data!['data'] as Map<String, dynamic>;
-    final content = page['content'] as List;
-    return content.map((e) => OrderSummaryModel.fromJson(e as Map<String, dynamic>)).toList();
+    final data = res.data!['data'] as Map<String, dynamic>;
+    final content = data['content'] as List;
+    return (
+      orders: content.map((e) => OrderSummaryModel.fromJson(e as Map<String, dynamic>)).toList(),
+      hasMore: page + 1 < ((data['totalPages'] as num?)?.toInt() ?? 1),
+    );
   }
 
   Future<Order> getById(String id) async {

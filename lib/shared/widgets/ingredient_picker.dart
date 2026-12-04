@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../features/recipes/data/models/recipe_suggestion_models.dart';
+import 'app_chip.dart';
 
 /// Chip list of chosen [SelectedIngredient]s + a search box that autocompletes
 /// against `GET /recipe-suggestions/ingredients` (debounced), for screens
@@ -89,12 +90,7 @@ class _IngredientPickerState extends State<IngredientPicker> {
             runSpacing: AppSpacing.xs,
             children: [
               for (final ingredient in widget.selected)
-                Chip(
-                  label: Text(ingredient.name),
-                  onDeleted: () => _remove(ingredient),
-                  backgroundColor: AppColors.muted,
-                  deleteIconColor: AppColors.mutedForeground,
-                ),
+                AppChip.removable(label: ingredient.name, onDeleted: () => _remove(ingredient), muted: true),
             ],
           ),
         if (widget.selected.isNotEmpty) const SizedBox(height: AppSpacing.sm),
