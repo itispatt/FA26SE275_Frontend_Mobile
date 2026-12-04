@@ -34,6 +34,32 @@ class AppColors {
   static const Color destructive = Color(0xFFBA1A1A);
   static const Color destructiveForeground = Color(0xFFFFFFFF);
 
+  /// `--success` (light) — sage-family, AA-adjusted. Verified hex from
+  /// `FA26SE275_Frontend/src/lib/statusStyles.ts` `CHART_HEX.success`.
+  /// Use for success status/positive trend — never `Colors.green*`.
+  static const Color success = Color(0xFF3E6B42);
+
+  /// `--warning` (light) — amber family, AA-adjusted for text on white
+  /// (oklch(0.470 0.1400 65.0)). Use for warning text/icons; for fills use
+  /// it at 10% alpha like the web `STATUS_TONE_CLASS.warning`.
+  static const Color warning = Color(0xFF8E4400);
+
+  // Material 3 container / surface roles. The web theme was derived from an
+  // M3 palette (see the "primary-fixed", "surface-container" comments in
+  // globals.css); these are those same source tones, so Material widgets
+  // that read container roles (dialogs, menus, tonal buttons, nav
+  // indicators) stay on-brand instead of falling back to M3 defaults.
+  static const Color primaryContainer = Color(0xFFFFDBD0); // primary-fixed
+  static const Color onPrimaryContainer = Color(0xFF3A0B00);
+  static const Color secondaryContainer = Color(0xFFFFDCC2);
+  static const Color onSecondaryContainer = secondaryForeground;
+  static const Color tertiaryContainer = Color(0xFFC6E7CD);
+  static const Color onTertiaryContainer = Color(0xFF2F4B37);
+  static const Color surfaceContainerLow = Color(0xFFFBF2EF);
+  static const Color surfaceContainer = muted; // #f5ecea
+  static const Color surfaceContainerHigh = Color(0xFFEFE6E4);
+  static const Color surfaceContainerHighest = Color(0xFFEAE1DE);
+
   static const Color border = Color(0xFFE8E2D9); // Natural Grain
   static const Color input = Color(0xFFF4EFEB);
   static const Color ring = primary;

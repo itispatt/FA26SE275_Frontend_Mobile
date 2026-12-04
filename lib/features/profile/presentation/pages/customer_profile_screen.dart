@@ -1,0 +1,461 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/routing/auth_scope.dart';
+import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_input.dart';
+import '../../../../core/api/recipe_service.dart';
+import '../../../../core/api/profile_service.dart';
+import '../../../../core/api/loyalty_service.dart';
+import '../../data/models/customer_profile_model.dart';
+import '../../data/models/update_profile_dto.dart';
+import '../../domain/entities/customer_profile.dart';
+import '../../../onboarding/data/onboarding_store.dart';
+import '../profile_labels.dart';
+import 'customer_addresses_screen.dart';
+
+class CustomerProfileScreen extends StatefulWidget {
+  const CustomerProfileScreen({super.key});
+
+  @override
+  State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
+}
+
+class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
+  final _profileService = ProfileService();
+  final _recipeService = RecipeService();
+  final _loyaltyService = LoyaltyService();
+
+  bool _isLoading = true;
+  bool _isEditing = false;
+
+  CustomerProfile _profile = const CustomerProfile(phone: '', address: '');
+  List<Hobby> _allHobbies = [];
+  int _bookmarkedCount = 0;
+  int? _loyaltyBalance;
+
+  late final _phone = TextEditingController();
+  late final _address = TextEditingController();
+  SkillLevel? _skillLevel;
+  DateTime? _dateOfBirth;
+  Gender? _gender;
+  bool _phoneSubmitted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final profile = await _profileService.get();
+    final allHobbies = await _profileService.getAllHobbies();
+    final bookmarked = await _recipeService.getBookmarked();
+    // Loyalty balance is a nice-to-have on this screen — a hiccup here
+    // shouldn't block the rest of the profile from loading.
+    final loyaltyBalance = await _loyaltyService.getBalance().then<int?>((b) => b.balance).catchError((_) => null);
+    if (!mounted) return;
+    setState(() {
+      _profile = profile;
+      _allHobbies = allHobbies;
+      _bookmarkedCount = bookmarked.length;
+      _loyaltyBalance = loyaltyBalance;
+      _phone.text = profile.phone;
+      _address.text = profile.address;
+      _skillLevel = profile.skillLevel;
+      _dateOfBirth = _parseDob(profile.dateOfBirth);
+      _gender = profile.gender;
+      _isLoading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  /// Phone is a required profile field (see [OnboardingStore]), so it can't
+  /// be cleared or saved in a format the backend would reject.
+  String? get _phoneError {
+    if (!_phoneSubmitted || phonePattern.hasMatch(normalizePhone(_phone.text))) return null;
+    return _phone.text.trim().isEmpty
+        ? 'Vui lòng nhập số điện thoại.'
+        : 'Số điện thoại không hợp lệ (vd. 0901234567 hoặc +84901234567).';
+  }
+
+  static DateTime? _parseDob(String? value) => value == null ? null : DateTime.tryParse(value);
+
+  bool get _dobChanged {
+    final current = _dateOfBirth == null ? null : dateOfBirthToJson(_dateOfBirth!);
+    final saved = _parseDob(_profile.dateOfBirth);
+    return current != (saved == null ? null : dateOfBirthToJson(saved));
+  }
+
+  Future<void> _pickDateOfBirth() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dateOfBirth ?? DateTime(now.year - 20),
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Chọn ngày sinh',
+    );
+    if (picked != null) setState(() => _dateOfBirth = picked);
+  }
+
+  Future<void> _save() async {
+    setState(() => _phoneSubmitted = true);
+    if (_phoneError != null) return;
+    final updated = await _profileService.update(
+      UpdateProfileDTO(
+        phone: normalizePhone(_phone.text),
+        address: _address.text.trim(),
+        // Only send skill level when the user actually changed it, so editing
+        // the phone number never writes a level the user didn't pick.
+        skillLevel: _skillLevel != _profile.skillLevel ? _skillLevel : null,
+        // Same idea for date of birth / gender: untouched fields aren't sent,
+        // and '' clears a field the user removed.
+        dateOfBirth: _dobChanged ? (_dateOfBirth == null ? '' : dateOfBirthToJson(_dateOfBirth!)) : null,
+        gender: _gender != _profile.gender ? (_gender == null ? '' : genderToJson(_gender!)) : null,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _profile = updated;
+      _isEditing = false;
+      _phoneSubmitted = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ')));
+  }
+
+  void _cancelEdit() {
+    setState(() {
+      _phone.text = _profile.phone;
+      _address.text = _profile.address;
+      _skillLevel = _profile.skillLevel;
+      _dateOfBirth = _parseDob(_profile.dateOfBirth);
+      _gender = _profile.gender;
+      _isEditing = false;
+      _phoneSubmitted = false;
+    });
+  }
+
+  /// Hobbies are saved as they're tapped, so they never count as unsaved.
+  bool get _hasUnsavedChanges =>
+      _phone.text != _profile.phone ||
+      _address.text != _profile.address ||
+      _skillLevel != _profile.skillLevel ||
+      _gender != _profile.gender ||
+      _dobChanged;
+
+  /// Shared by the X button, "Hủy" and system Back.
+  Future<void> _leaveEditMode() async {
+    if (_hasUnsavedChanges) {
+      final discard = await confirmDiscard(
+        context,
+        title: 'Bỏ thay đổi?',
+        message: 'Các thay đổi trong hồ sơ sẽ không được lưu.',
+      );
+      if (!discard || !mounted) return;
+    }
+    _cancelEdit();
+  }
+
+  Future<void> _removeHobby(Hobby hobby) async {
+    final updated = await _profileService.update(
+      UpdateProfileDTO(hobbyIds: _profile.hobbies.where((h) => h.id != hobby.id).map((h) => h.id).toList()),
+    );
+    if (!mounted) return;
+    setState(() => _profile = updated);
+  }
+
+  Future<void> _addHobby(Hobby hobby) async {
+    final updated = await _profileService.update(
+      UpdateProfileDTO(hobbyIds: [..._profile.hobbies.map((h) => h.id), hobby.id]),
+    );
+    if (!mounted) return;
+    setState(() => _profile = updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AuthScope.of(context);
+    final user = session.user;
+    final theme = Theme.of(context).textTheme;
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    return PopScope(
+      // While editing, Back leaves edit mode rather than the screen.
+      canPop: !_isEditing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leaveEditMode();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Hồ sơ'),
+          actions: [
+            IconButton(
+              icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
+              tooltip: _isEditing ? 'Hủy chỉnh sửa' : 'Chỉnh sửa hồ sơ',
+              onPressed: _isEditing ? _leaveEditMode : () => setState(() => _isEditing = true),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            Center(
+              child: CircleAvatar(
+                radius: 32,
+                backgroundColor: AppColors.muted,
+                child: Text(
+                  (user?.name.isNotEmpty ?? false) ? user!.name.substring(0, 1).toUpperCase() : '?',
+                  style: theme.headlineSmall?.copyWith(color: AppColors.primary),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(user?.name ?? '', style: theme.titleLarge, textAlign: TextAlign.center),
+            Text(user?.email ?? '', style: theme.bodySmall, textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Thông tin cơ bản', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _isEditing
+                    ? [
+                        AppInput(
+                          controller: _phone,
+                          label: 'Số điện thoại',
+                          keyboardType: TextInputType.phone,
+                          errorText: _phoneError,
+                          onChanged: (_) {
+                            if (_phoneSubmitted) setState(() {});
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        AppInput(controller: _address, label: 'Địa chỉ', maxLines: 2),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text('Ngày sinh', style: theme.labelLarge),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _pickDateOfBirth,
+                                icon: const Icon(Icons.cake_outlined),
+                                label: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    _dateOfBirth == null
+                                        ? 'Chọn ngày sinh'
+                                        : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_dateOfBirth != null)
+                              IconButton(
+                                tooltip: 'Xoá ngày sinh',
+                                icon: const Icon(Icons.close),
+                                onPressed: () => setState(() => _dateOfBirth = null),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text('Giới tính', style: theme.labelLarge),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          children: [
+                            for (final gender in Gender.values)
+                              ChoiceChip(
+                                label: Text(genderLabel(gender)),
+                                selected: _gender == gender,
+                                // Optional field: tapping the selected chip clears it.
+                                onSelected: (selected) => setState(() => _gender = selected ? gender : null),
+                              ),
+                          ],
+                        ),
+                      ]
+                    : [
+                        _ReadOnlyField(icon: Icons.phone_outlined, label: 'Số điện thoại', value: _profile.phone),
+                        const Divider(),
+                        _ReadOnlyField(icon: Icons.location_on_outlined, label: 'Địa chỉ', value: _profile.address),
+                        const Divider(),
+                        _ReadOnlyField(
+                          icon: Icons.cake_outlined,
+                          label: 'Ngày sinh',
+                          value: formatDateOfBirth(_profile.dateOfBirth),
+                        ),
+                        const Divider(),
+                        _ReadOnlyField(icon: Icons.person_outline, label: 'Giới tính', value: genderLabel(_profile.gender)),
+                      ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Trình độ làm bánh', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: _isEditing
+                  ? SegmentedButton<SkillLevel>(
+                      segments: const [
+                        ButtonSegment(value: SkillLevel.beginner, label: Text('Mới bắt đầu')),
+                        ButtonSegment(value: SkillLevel.intermediate, label: Text('Trung bình')),
+                        ButtonSegment(value: SkillLevel.advanced, label: Text('Nâng cao')),
+                      ],
+                      // Empty until the customer picks a level; once picked it
+                      // can be changed but not cleared (it's a required field).
+                      emptySelectionAllowed: true,
+                      selected: {?_skillLevel},
+                      onSelectionChanged: (value) {
+                        if (value.isNotEmpty) setState(() => _skillLevel = value.first);
+                      },
+                    )
+                  : Row(
+                      children: [
+                        const Icon(Icons.local_fire_department_outlined, color: AppColors.primary),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(skillLevelLabel(_profile.skillLevel), style: theme.bodyMedium),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Sở thích', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final hobby in _profile.hobbies)
+                        Chip(
+                          label: Text(hobby.name),
+                          onDeleted: _isEditing ? () => _removeHobby(hobby) : null,
+                        ),
+                    ],
+                  ),
+                  if (_isEditing) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('Thêm sở thích:', style: theme.bodySmall),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        for (final hobby in _allHobbies)
+                          if (!_profile.hobbies.any((h) => h.id == hobby.id))
+                            ActionChip(
+                              avatar: const Icon(Icons.add, size: 14),
+                              label: Text(hobby.name),
+                              onPressed: () => _addHobby(hobby),
+                            ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Tài khoản', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Đơn hàng của tôi'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(RoutePaths.customerOrderHistory),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: const Text('Địa chỉ giao hàng'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CustomerAddressesScreen()),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.bookmark_border),
+                    title: const Text('Công thức đã lưu'),
+                    trailing: Text('$_bookmarkedCount'),
+                    onTap: () => context.push(RoutePaths.customerBookmarks),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.stars_outlined),
+                    title: const Text('Điểm thưởng'),
+                    trailing: Text(_loyaltyBalance != null ? '$_loyaltyBalance' : '—'),
+                    onTap: () => context.push(RoutePaths.customerLoyaltyHistory),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.request_quote_outlined),
+                    title: const Text('Yêu cầu báo giá'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(RoutePaths.customerRequestQuote),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            if (_isEditing)
+              Row(
+                children: [
+                  Expanded(child: AppButton(label: 'Hủy', variant: AppButtonVariant.outline, onPressed: _leaveEditMode)),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: AppButton(label: 'Lưu thay đổi', onPressed: _save)),
+                ],
+              )
+            else
+              AppButton(
+                label: 'Đăng xuất',
+                variant: AppButtonVariant.outline,
+                onPressed: () async {
+                  await session.service.logout();
+                  session.signOut();
+                  if (context.mounted) context.go(RoutePaths.guestHome);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+}
+
+class _ReadOnlyField extends StatelessWidget {
+  const _ReadOnlyField({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: AppColors.mutedForeground),
+      title: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      subtitle: Text(value),
+    );
+  }
+}

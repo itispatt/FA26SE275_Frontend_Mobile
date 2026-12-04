@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 /// Type scale mirrored from Tailwind CSS v4's default `text-*` sizes.
-/// The web app does not set a custom `font-family` (no Google Fonts link in
-/// `index.html`, no `font-sans` override in globals.css), so shadcn/ui falls
-/// back to the Tailwind default system font stack. We mirror that by using
-/// Flutter's platform default (no explicit `fontFamily` set) rather than
-/// bundling a webfont — see the inconsistency notes for why this is a risk.
+/// `--font-sans` on mobile is Be Vietnam Pro (web uses Inter) — chosen for
+/// crisper strokes and Vietnamese diacritics; used for all UI text, prices,
+/// quantities, product copy. `--font-display`
+/// is an **intentional mobile divergence**: web uses Calistoga, mobile uses
+/// Poppins SemiBold (product decision — mobile wants its own heading
+/// identity rather than mirroring web's editorial serif). Use [sans] for
+/// body/UI/price text (the app default) and [display] only for
+/// landing/onboarding-style headings — never inside dashboard-like
+/// list/detail/form screens (cart, orders, profile, prices, quantities).
 class AppTypography {
   AppTypography._();
 
@@ -23,21 +28,39 @@ class AppTypography {
   static const FontWeight semibold = FontWeight.w600;
   static const FontWeight bold = FontWeight.w700;
 
+  /// `--font-sans` — Be Vietnam Pro, all UI text/forms/body copy.
+  static TextStyle sans({
+    required double fontSize,
+    required FontWeight fontWeight,
+    required Color color,
+  }) => GoogleFonts.beVietnamPro(fontSize: fontSize, fontWeight: fontWeight, color: color);
+
+  /// `--font-display` on mobile — Poppins, marketing/onboarding headings
+  /// only (guest landing, auth welcome copy). Never inside list/detail/form
+  /// UI. Default weight is `semibold` — Poppins reads thin at `normal` for
+  /// a hero heading. Intentionally diverges from web's Calistoga; see the
+  /// class doc comment.
+  static TextStyle display({
+    required double fontSize,
+    required Color color,
+    FontWeight fontWeight = semibold,
+  }) => GoogleFonts.poppins(fontSize: fontSize, fontWeight: fontWeight, color: color);
+
   static TextTheme textTheme(Color foreground, Color muted) {
     return TextTheme(
-      displaySmall: TextStyle(fontSize: xl4, fontWeight: bold, color: foreground),
-      headlineLarge: TextStyle(fontSize: xl3, fontWeight: bold, color: foreground),
-      headlineMedium: TextStyle(fontSize: xl2, fontWeight: semibold, color: foreground),
-      headlineSmall: TextStyle(fontSize: xl, fontWeight: semibold, color: foreground),
-      titleLarge: TextStyle(fontSize: lg, fontWeight: semibold, color: foreground),
-      titleMedium: TextStyle(fontSize: base, fontWeight: medium, color: foreground),
-      titleSmall: TextStyle(fontSize: sm, fontWeight: medium, color: foreground),
-      bodyLarge: TextStyle(fontSize: base, fontWeight: normal, color: foreground),
-      bodyMedium: TextStyle(fontSize: sm, fontWeight: normal, color: foreground),
-      bodySmall: TextStyle(fontSize: xs, fontWeight: normal, color: muted),
-      labelLarge: TextStyle(fontSize: sm, fontWeight: medium, color: foreground),
-      labelMedium: TextStyle(fontSize: xs, fontWeight: medium, color: foreground),
-      labelSmall: TextStyle(fontSize: xs, fontWeight: medium, color: muted),
+      displaySmall: sans(fontSize: xl4, fontWeight: bold, color: foreground),
+      headlineLarge: sans(fontSize: xl3, fontWeight: bold, color: foreground),
+      headlineMedium: sans(fontSize: xl2, fontWeight: semibold, color: foreground),
+      headlineSmall: sans(fontSize: xl, fontWeight: semibold, color: foreground),
+      titleLarge: sans(fontSize: lg, fontWeight: semibold, color: foreground),
+      titleMedium: sans(fontSize: base, fontWeight: medium, color: foreground),
+      titleSmall: sans(fontSize: sm, fontWeight: medium, color: foreground),
+      bodyLarge: sans(fontSize: base, fontWeight: normal, color: foreground),
+      bodyMedium: sans(fontSize: sm, fontWeight: normal, color: foreground),
+      bodySmall: sans(fontSize: xs, fontWeight: normal, color: muted),
+      labelLarge: sans(fontSize: sm, fontWeight: medium, color: foreground),
+      labelMedium: sans(fontSize: xs, fontWeight: medium, color: foreground),
+      labelSmall: sans(fontSize: xs, fontWeight: medium, color: muted),
     );
   }
 }

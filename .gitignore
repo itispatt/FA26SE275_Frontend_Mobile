@@ -104,3 +104,6 @@ app.*.map.json
 !.env.example
 **/google-services.json
 **/GoogleService-Info.plist
+
+### graphify ###
+graphify-out/

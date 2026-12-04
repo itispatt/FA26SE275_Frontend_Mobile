@@ -18,18 +18,42 @@ class AppTheme {
       onSurface: AppColors.foreground,
       primary: AppColors.primary,
       onPrimary: AppColors.primaryForeground,
+      primaryContainer: AppColors.primaryContainer,
+      onPrimaryContainer: AppColors.onPrimaryContainer,
       secondary: AppColors.secondary,
       onSecondary: AppColors.secondaryForeground,
+      secondaryContainer: AppColors.secondaryContainer,
+      onSecondaryContainer: AppColors.onSecondaryContainer,
+      tertiary: AppColors.accent,
+      onTertiary: Colors.white,
+      tertiaryContainer: AppColors.tertiaryContainer,
+      onTertiaryContainer: AppColors.onTertiaryContainer,
       error: AppColors.destructive,
       onError: AppColors.destructiveForeground,
+      surfaceContainerLowest: AppColors.card,
+      surfaceContainerLow: AppColors.surfaceContainerLow,
+      surfaceContainer: AppColors.surfaceContainer,
+      surfaceContainerHigh: AppColors.surfaceContainerHigh,
+      surfaceContainerHighest: AppColors.surfaceContainerHighest,
+      onSurfaceVariant: AppColors.mutedForeground,
       outline: AppColors.border,
       outlineVariant: AppColors.sidebarBorder,
-      surfaceContainerHighest: AppColors.muted,
-      onSurfaceVariant: AppColors.mutedForeground,
-      tertiary: AppColors.accent,
-      onTertiary: AppColors.accentForeground,
-      inversePrimary: AppColors.accent,
+      inverseSurface: AppColors.backgroundDark,
+      onInverseSurface: AppColors.foregroundDark,
+      inversePrimary: AppColors.primaryDark,
+      surfaceTint: Colors.transparent,
+      shadow: Colors.black,
+      scrim: Colors.black,
     );
+
+    // Chip colors follow the web Badge "outline" variant when idle and the
+    // primary Badge/Toggle when selected — never a filled chip with a fixed
+    // white label (that made every chip with a light background unreadable).
+    final chipLabelColor = WidgetStateColor.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) return AppColors.mutedForeground;
+      if (states.contains(WidgetState.selected)) return AppColors.primaryForeground;
+      return AppColors.foreground;
+    });
 
     final textTheme = AppTypography.textTheme(
       AppColors.foreground,
@@ -114,11 +138,110 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.primary,
-        labelStyle: textTheme.labelSmall?.copyWith(color: AppColors.primaryForeground),
+        color: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return AppColors.muted;
+          if (states.contains(WidgetState.selected)) return AppColors.primary;
+          return AppColors.card;
+        }),
+        labelStyle: textTheme.labelMedium?.copyWith(color: chipLabelColor, fontWeight: AppTypography.medium),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(color: AppColors.primaryForeground),
+        checkmarkColor: AppColors.primaryForeground,
+        deleteIconColor: AppColors.mutedForeground,
+        iconTheme: const IconThemeData(color: AppColors.mutedForeground, size: 16),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs / 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.full)),
-        side: BorderSide.none,
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return const BorderSide(color: AppColors.primary);
+          return const BorderSide(color: AppColors.border);
+        }),
+        showCheckmark: true,
+        surfaceTintColor: Colors.transparent,
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.primaryForeground,
+        elevation: 2,
+        highlightElevation: 4,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.primaryForeground,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: AppColors.foreground),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: AppColors.primary,
+        unselectedLabelColor: AppColors.mutedForeground,
+        indicatorColor: AppColors.primary,
+        dividerColor: AppColors.border,
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: AppTypography.semibold),
+        unselectedLabelStyle: textTheme.labelLarge,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.primary,
+        linearTrackColor: AppColors.muted,
+        circularTrackColor: Colors.transparent,
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primary : Colors.transparent,
+        ),
+        checkColor: const WidgetStatePropertyAll(AppColors.primaryForeground),
+        side: const BorderSide(color: AppColors.sidebarBorder, width: 1.5),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primary : AppColors.sidebarBorder,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primaryForeground : AppColors.mutedForeground,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primary : AppColors.muted,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primary : AppColors.sidebarBorder,
+        ),
+      ),
+      listTileTheme: const ListTileThemeData(
+        iconColor: AppColors.mutedForeground,
+        textColor: AppColors.foreground,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyMedium,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.card,
+        modalBackgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: AppColors.sidebarBorder,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.popover,
+        surfaceTintColor: Colors.transparent,
+        textStyle: textTheme.bodyMedium,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: const BorderSide(color: AppColors.border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.foreground,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: AppColors.foregroundDark),
+        actionTextColor: AppColors.primaryDark,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: AppColors.sidebar,
@@ -151,7 +274,6 @@ class AppTheme {
         backgroundColor: AppColors.primary,
         textColor: AppColors.primaryForeground,
       ),
-      fontFamily: null, // matches web: no custom font-family is set (system default)
     );
   }
 }

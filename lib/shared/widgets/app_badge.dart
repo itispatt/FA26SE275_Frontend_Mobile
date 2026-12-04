@@ -31,9 +31,11 @@ class AppBadge extends StatelessWidget {
             Icon(icon, size: 12, color: colors.foreground),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.foreground),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.foreground),
+            ),
           ),
         ],
       ),

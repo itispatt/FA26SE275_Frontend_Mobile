@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/models/order.dart';
+import '../../features/orders/domain/entities/order.dart';
 import 'app_badge.dart';
 
 class OrderStatusBadge extends StatelessWidget {
@@ -14,28 +14,36 @@ class OrderStatusBadge extends StatelessWidget {
 
   String get _label {
     switch (status) {
+      case OrderStatus.awaitingPayment:
+        return 'Chờ thanh toán';
       case OrderStatus.pending:
-        return 'Pending';
-      case OrderStatus.processing:
-        return 'Processing';
+        return 'Đang chờ xử lý';
+      case OrderStatus.confirmed:
+        return 'Đã xác nhận';
+      case OrderStatus.readyToShip:
+        return 'Sẵn sàng giao';
       case OrderStatus.shipping:
-        return 'Shipping';
-      case OrderStatus.completed:
-        return 'Completed';
+        return 'Đang giao hàng';
+      case OrderStatus.delivered:
+        return 'Đã giao hàng';
       case OrderStatus.cancelled:
-        return 'Cancelled';
+        return 'Đã hủy';
     }
   }
 
   IconData get _icon {
     switch (status) {
+      case OrderStatus.awaitingPayment:
+        return Icons.hourglass_empty;
       case OrderStatus.pending:
         return Icons.schedule;
-      case OrderStatus.processing:
+      case OrderStatus.confirmed:
         return Icons.settings_outlined;
+      case OrderStatus.readyToShip:
+        return Icons.inventory_2_outlined;
       case OrderStatus.shipping:
         return Icons.local_shipping_outlined;
-      case OrderStatus.completed:
+      case OrderStatus.delivered:
         return Icons.check_circle_outline;
       case OrderStatus.cancelled:
         return Icons.cancel_outlined;
@@ -44,13 +52,17 @@ class OrderStatusBadge extends StatelessWidget {
 
   AppBadgeVariant get _variant {
     switch (status) {
+      case OrderStatus.awaitingPayment:
+        return AppBadgeVariant.outline;
       case OrderStatus.pending:
         return AppBadgeVariant.outline;
-      case OrderStatus.processing:
+      case OrderStatus.confirmed:
+        return AppBadgeVariant.secondary;
+      case OrderStatus.readyToShip:
         return AppBadgeVariant.secondary;
       case OrderStatus.shipping:
         return AppBadgeVariant.primary;
-      case OrderStatus.completed:
+      case OrderStatus.delivered:
         return AppBadgeVariant.ghost;
       case OrderStatus.cancelled:
         return AppBadgeVariant.destructive;

@@ -1,8 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for all API/network calls, including streaming recipe videos
+         from Cloudflare R2, in release builds (debug/profile variants already
+         declare this for Flutter tooling). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Required by image_picker for the "Máy ảnh" capture option on the AI
+         ingredient scan screen. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
+        android:allowBackup="false"
         android:label="fa26se275_mobile"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

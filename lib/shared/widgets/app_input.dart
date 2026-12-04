@@ -18,6 +18,7 @@ class AppInput extends StatelessWidget {
     this.enabled = true,
     this.onChanged,
     this.maxLines = 1,
+    this.maxLength,
   });
 
   final TextEditingController? controller;
@@ -31,6 +32,9 @@ class AppInput extends StatelessWidget {
   final bool enabled;
   final ValueChanged<String>? onChanged;
   final int? maxLines;
+
+  /// Hard character limit (shows a counter), e.g. a backend `@Size(max)`.
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +52,7 @@ class AppInput extends StatelessWidget {
           enabled: enabled,
           onChanged: onChanged,
           maxLines: maxLines,
+          maxLength: maxLength,
           decoration: InputDecoration(
             hintText: hintText,
             errorText: errorText,

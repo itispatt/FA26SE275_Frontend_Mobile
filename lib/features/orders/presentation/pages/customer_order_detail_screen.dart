@@ -1,0 +1,584 @@
+import 'package:flutter/material.dart';
+import '../../../../core/network/api_error_messages.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/order_status_badge.dart';
+import '../../../../core/api/order_service.dart';
+import '../../../../core/api/payment_service.dart';
+import '../../../payments/presentation/pages/payos_checkout_screen.dart';
+import '../../data/order_payment_poller.dart';
+import '../../domain/entities/order.dart';
+import '../../domain/entities/order_history.dart';
+import '../order_texts.dart';
+import '../../../../core/utils/currency_utils.dart';
+
+/// `GET /orders/me` only returns an `OrderSummaryResponse` (id/status/total),
+/// not the full detail — so this screen is always navigated to with just an
+/// [orderId] and fetches the full [Order] itself, rather than receiving one
+/// pre-built from the list screen.
+class CustomerOrderDetailScreen extends StatefulWidget {
+  const CustomerOrderDetailScreen({
+    super.key,
+    required this.orderId,
+    this.orderService,
+    this.paymentService,
+    this.paymentPollInterval = const Duration(seconds: 3),
+  });
+
+  final String orderId;
+
+  /// Default to the real services; a test passes ones built on a fake Dio.
+  final OrderService? orderService;
+  final PaymentService? paymentService;
+
+  /// Gap between re-reads of an unpaid PAYOS order while waiting for the
+  /// webhook.
+  final Duration paymentPollInterval;
+
+  @override
+  State<CustomerOrderDetailScreen> createState() => _CustomerOrderDetailScreenState();
+}
+
+class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> with WidgetsBindingObserver {
+  static const _timeline = [
+    OrderStatus.pending,
+    OrderStatus.confirmed,
+    OrderStatus.readyToShip,
+    OrderStatus.shipping,
+    OrderStatus.delivered,
+  ];
+
+  late final OrderService _orderService = widget.orderService ?? OrderService();
+  late final PaymentService _paymentService = widget.paymentService ?? PaymentService();
+  Order? _order;
+  bool _isLoading = true;
+  bool _isActionInProgress = false;
+  String? _error;
+
+  /// `GET /orders/{id}/history`, oldest first. Loaded separately from the
+  /// order: a failure here only affects the timeline section, never the
+  /// rest of the screen.
+  List<OrderHistoryEntry>? _history;
+  bool _historyFailed = false;
+  int _historyGeneration = 0;
+
+  /// True while [_watchPayment] is re-reading an unpaid PAYOS order.
+  bool _isWatching = false;
+
+  /// Bumped by every [_watchPayment], so an older poll stops when a newer one
+  /// starts (e.g. "Kiểm tra lại" tapped during the automatic one).
+  int _watchGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load(watchIfUnpaid: true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from a banking app (or the browser) after paying: the order may have
+  /// moved on, so look again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && (_order?.canPayAgain ?? false) && !_isWatching) {
+      _watchPayment();
+    }
+  }
+
+  /// [silent] keeps the current content on screen (pull-to-refresh) instead of
+  /// swapping it for a spinner. [watchIfUnpaid] is for the first load only:
+  /// arriving from checkout, a PAYOS order can still read `AWAITING_PAYMENT`
+  /// for a few seconds after paying, until the webhook lands.
+  Future<void> _load({bool silent = false, bool watchIfUnpaid = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
+    try {
+      final order = await _orderService.getById(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _order = order;
+        _error = null;
+        _isLoading = false;
+      });
+      _loadHistory();
+      if (watchIfUnpaid && order.canPayAgain) _watchPayment();
+    } catch (e) {
+      if (!mounted) return;
+      if (silent && _order != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Không thể làm mới đơn hàng.'))));
+        return;
+      }
+      setState(() {
+        _error = apiErrorMessage(e, fallback: 'Không thể tải đơn hàng.');
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    final generation = ++_historyGeneration;
+    if (_historyFailed) setState(() => _historyFailed = false);
+    try {
+      final history = await _orderService.getHistory(widget.orderId);
+      if (!mounted || generation != _historyGeneration) return;
+      setState(() => _history = history);
+    } catch (_) {
+      if (!mounted || generation != _historyGeneration) return;
+      setState(() => _historyFailed = true);
+    }
+  }
+
+  Future<void> _watchPayment() async {
+    final generation = ++_watchGeneration;
+    setState(() => _isWatching = true);
+    await pollUntilPaid(
+      interval: widget.paymentPollInterval,
+      fetch: () => _orderService.getById(widget.orderId),
+      isCancelled: () => !mounted || generation != _watchGeneration,
+      onUpdate: (order) {
+        if (!mounted) return;
+        final statusChanged = order.status != _order?.status;
+        setState(() => _order = order);
+        // Paid: the timeline gained a "đã thanh toán" entry.
+        if (statusChanged) _loadHistory();
+      },
+    );
+    if (mounted && generation == _watchGeneration) setState(() => _isWatching = false);
+  }
+
+  /// "Pay again": `payos-link` hands back the still-valid link or a fresh one.
+  /// A null `checkoutUrl` means the order was paid in the meantime.
+  Future<void> _payAgain() async {
+    setState(() => _isActionInProgress = true);
+    try {
+      final link = await _paymentService.createPayosLink(widget.orderId);
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      if (!link.isAlreadyPaid) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => PayosCheckoutScreen(checkoutUrl: link.checkoutUrl!)),
+        );
+        if (!mounted) return;
+      }
+      // Whether the page was closed or the order was already paid, the
+      // order's own status is the truth — read it, waiting for the webhook.
+      _watchPayment();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Không mở được trang thanh toán.'))));
+    }
+  }
+
+  Future<bool> _confirmCancel(Order order) async {
+    final message = cancelConfirmationMessage(order);
+    if (message == null) return true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hủy đơn hàng'),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ đơn')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
+            child: const Text('Hủy đơn'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _cancel() async {
+    final order = _order;
+    if (order == null || !await _confirmCancel(order)) return;
+    if (!mounted) return;
+    setState(() => _isActionInProgress = true);
+    try {
+      final updated = await _orderService.cancel(widget.orderId);
+      if (!mounted) return;
+      // The poll (if running) is now pointless: the order is cancelled.
+      _watchGeneration++;
+      setState(() {
+        _order = updated;
+        _isActionInProgress = false;
+        _isWatching = false;
+      });
+      _loadHistory();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cancelSuccessMessage(updated))));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Hủy đơn hàng không thành công.'))));
+    }
+  }
+
+  Future<void> _confirmReceived() async {
+    setState(() => _isActionInProgress = true);
+    try {
+      final updated = await _orderService.confirmReceived(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _order = updated;
+        _isActionInProgress = false;
+      });
+      _loadHistory();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isActionInProgress = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Xác nhận đã nhận hàng không thành công.'))));
+    }
+  }
+
+  /// `10.0` -> `10`, `12.5` -> `12,5` (Vietnamese decimal comma).
+  String _formatPercent(double value) {
+    final text = value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
+    return text.replaceAll('.', ',');
+  }
+
+  String get _paymentMethodLabel {
+    switch (_order!.paymentMethod) {
+      case OrderPaymentMethod.payos:
+        return 'Chuyển khoản qua PayOS';
+      case OrderPaymentMethod.bankTransfer:
+        return 'Chuyển khoản ngân hàng';
+      case OrderPaymentMethod.cod:
+        return 'Thanh toán khi nhận hàng';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_error != null || _order == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Đơn hàng')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
+                const SizedBox(height: AppSpacing.md),
+                Text(_error ?? 'Không tìm thấy đơn hàng.', textAlign: TextAlign.center),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(label: 'Thử lại', onPressed: _load),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final order = _order!;
+    final theme = Theme.of(context).textTheme;
+    final currentIndex = _timeline.indexOf(order.status);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(order.code)),
+      body: _refreshable(ListView(
+        // Always scrollable so pull-to-refresh also works on a short order.
+        physics: const AlwaysScrollableScrollPhysics(),
+        // + bottom system inset: this route sits outside the tab shell, so
+        // nothing else keeps the action buttons clear of the gesture bar.
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base,
+          AppSpacing.base + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          Row(
+            children: [
+              Text('Trạng thái', style: theme.titleMedium),
+              const Spacer(),
+              OrderStatusBadge(status: order.status),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (order.status != OrderStatus.cancelled)
+            Row(
+              children: [
+                for (var i = 0; i < _timeline.length; i++) ...[
+                  Icon(
+                    i <= currentIndex ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: i <= currentIndex ? AppColors.primary : AppColors.mutedForeground,
+                  ),
+                  if (i != _timeline.length - 1)
+                    Expanded(child: Container(height: 2, color: i < currentIndex ? AppColors.primary : AppColors.border)),
+                ],
+              ],
+            )
+          else ...[
+            if (order.cancelReason != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+            ],
+            // The backend refunds the voucher on every cancel.
+            if (order.hasVoucher) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Mã giảm giá ${order.voucherCode} đã được hoàn lại.', style: theme.bodySmall?.copyWith(color: AppColors.success)),
+            ],
+          ],
+          if (order.canPayAgain) ...[
+            const SizedBox(height: AppSpacing.md),
+            _buildPaymentPending(theme),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          Text('Địa chỉ giao hàng', style: theme.titleSmall),
+          Text(order.fullAddress, style: theme.bodyMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text('${order.receiverName} · ${order.receiverPhone}', style: theme.bodySmall),
+          if (order.carrierName != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                const Icon(Icons.local_shipping_outlined, size: 16, color: AppColors.mutedForeground),
+                const SizedBox(width: AppSpacing.xs),
+                Text('Đơn vị vận chuyển: ${order.carrierName}${order.shippingService != null ? ' (${order.shippingService})' : ''}', style: theme.bodySmall),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              const Icon(Icons.payment_outlined, size: 16, color: AppColors.mutedForeground),
+              const SizedBox(width: AppSpacing.xs),
+              Text('Thanh toán: $_paymentMethodLabel', style: theme.bodySmall),
+            ],
+          ),
+          if (order.note.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                const Icon(Icons.sticky_note_2_outlined, size: 16, color: AppColors.mutedForeground),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(child: Text('Ghi chú: ${order.note}', style: theme.bodySmall)),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          Text('Sản phẩm', style: theme.titleSmall),
+          for (final item in order.items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Row(
+                children: [
+                  Expanded(child: Text('${item.productName} (${item.unitName}) x${item.quantity}')),
+                  Text(formatVnd(item.lineTotal)),
+                ],
+              ),
+            ),
+          const Divider(),
+          Row(
+            children: [
+              const Text('Tiền hàng'),
+              const Spacer(),
+              Text(formatVnd(order.productsPrice)),
+            ],
+          ),
+          // Staff's manual wholesale discount (`OrderResponse.discountAmount`),
+          // applied before the voucher.
+          if (order.hasStaffDiscount)
+            Row(
+              children: [
+                Expanded(child: Text('Giảm giá sỉ (${_formatPercent(order.discountPercent)}%)')),
+                Text('-${formatVnd(order.discountAmount)}', style: const TextStyle(color: AppColors.success)),
+              ],
+            ),
+          // The discount actually charged (`OrderResponse.voucherDiscountAmount`),
+          // not the estimate shown at checkout.
+          if (order.hasVoucher)
+            Row(
+              children: [
+                Expanded(child: Text('Mã giảm giá (${order.voucherCode})')),
+                Text('-${formatVnd(order.voucherDiscountAmount)}', style: const TextStyle(color: AppColors.success)),
+              ],
+            ),
+          Row(
+            children: [
+              const Text('Phí vận chuyển'),
+              const Spacer(),
+              Text(formatVnd(order.shippingFee)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Text('Tổng cộng', style: theme.titleMedium),
+              const Spacer(),
+              Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildHistory(theme),
+          const SizedBox(height: AppSpacing.xl),
+          if (order.status.isCancellable)
+            AppButton(
+              label: 'Hủy đơn hàng',
+              variant: AppButtonVariant.destructive,
+              isLoading: _isActionInProgress,
+              onPressed: _isActionInProgress ? null : _cancel,
+            ),
+          if (order.canConfirmReceived) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'Xác nhận đã nhận hàng',
+              isLoading: _isActionInProgress,
+              onPressed: _isActionInProgress ? null : _confirmReceived,
+            ),
+          ],
+        ],
+      )),
+    );
+  }
+
+  String _formatDateTime(DateTime d) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
+  }
+
+  /// Vertical timeline from `/history`, newest on top.
+  Widget _buildHistory(TextTheme theme) {
+    final history = _history;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    Widget body;
+    if (_historyFailed && history == null) {
+      body = Row(
+        children: [
+          Expanded(child: Text('Không tải được lịch sử đơn hàng.', style: muted)),
+          TextButton(onPressed: _loadHistory, child: const Text('Thử lại')),
+        ],
+      );
+    } else if (history == null) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    } else if (history.isEmpty) {
+      body = Text('Chưa có lịch sử cho đơn hàng này.', style: muted);
+    } else {
+      final entries = history.reversed.toList();
+      body = Column(
+        children: [
+          for (var i = 0; i < entries.length; i++)
+            _buildHistoryRow(theme, entries[i], isLatest: i == 0, isLast: i == entries.length - 1),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Lịch sử đơn hàng', style: theme.titleSmall),
+        const SizedBox(height: AppSpacing.sm),
+        body,
+      ],
+    );
+  }
+
+  Widget _buildHistoryRow(TextTheme theme, OrderHistoryEntry entry, {required bool isLatest, required bool isLast}) {
+    final isCancel = entry.action == OrderHistoryAction.cancelled;
+    final dotColor = !isLatest
+        ? AppColors.mutedForeground
+        : (isCancel ? AppColors.destructive : AppColors.primary);
+    final detail = orderHistoryDetail(entry);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: isLatest ? 12 : 10,
+                  height: isLatest ? 12 : 10,
+                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                ),
+                if (!isLast) Expanded(child: Container(width: 2, color: AppColors.border)),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    orderHistoryTitle(entry),
+                    style: (isLatest ? theme.titleSmall : theme.bodyMedium)?.copyWith(
+                      color: isLatest && isCancel ? AppColors.destructive : null,
+                    ),
+                  ),
+                  if (detail != null) Text(detail, style: theme.bodySmall),
+                  Text(_formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _refreshable(Widget child) => RefreshIndicator(onRefresh: () => _load(silent: true), child: child);
+
+  /// Shown for a PAYOS order that has not been paid (yet). Either the customer
+  /// closed the payment page, or the webhook hasn't landed — [_isWatching]
+  /// covers the second case while the automatic re-check runs.
+  Widget _buildPaymentPending(TextTheme theme) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.hourglass_top_outlined, size: 18, color: AppColors.warning),
+              const SizedBox(width: AppSpacing.xs),
+              Text('Đơn hàng đang chờ thanh toán', style: theme.titleSmall),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _isWatching
+                ? 'Đang kiểm tra thanh toán của bạn…'
+                : 'Hoàn tất thanh toán qua PayOS để cửa hàng xử lý đơn. Nếu bạn đã thanh toán, hãy bấm "Kiểm tra lại".',
+            style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: 'Thanh toán lại',
+            isLoading: _isActionInProgress,
+            onPressed: _isActionInProgress ? null : _payAgain,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: _isWatching ? 'Đang kiểm tra…' : 'Kiểm tra lại',
+            variant: AppButtonVariant.outline,
+            onPressed: _isWatching || _isActionInProgress ? null : _watchPayment,
+          ),
+        ],
+      ),
+    );
+  }
+}

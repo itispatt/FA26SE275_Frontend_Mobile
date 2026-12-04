@@ -11,6 +11,9 @@ class RoutePaths {
   static const verifyEmail = '/verify-email';
   static const forgotPassword = '/forgot-password';
 
+  /// Profile completion after sign-in — outside the shell, no bottom nav.
+  static const customerCompleteProfile = '/customer/complete-profile';
+
   // Customer shell tabs
   static const customerHome = '/customer';
   static const customerRecipes = '/customer/recipes';
@@ -21,9 +24,13 @@ class RoutePaths {
   // Recipes (nested under /customer/recipes)
   static const customerRecipeDetail = '/customer/recipes/detail';
   static const customerBakerStaffProfile = '/customer/recipes/baker';
+  static const customerVideoExtraction = '/customer/recipes/video-extraction';
 
   // Shop (nested under /customer/shop)
-  static const customerProductDetail = '/customer/shop/product';
+  /// Route pattern (has the `:id` placeholder) — register this with GoRouter.
+  /// To navigate, use [customerProductDetailOf] instead.
+  static const customerProductDetail = '/customer/shop/product/:id';
+  static String customerProductDetailOf(String id) => '/customer/shop/product/${Uri.encodeComponent(id)}';
 
   // Cart / checkout / orders (nested under /customer/cart)
   static const customerCheckout = '/customer/cart/checkout';
@@ -38,5 +45,11 @@ class RoutePaths {
   // Profile extras
   static const customerBookmarks = '/customer/bookmarks';
   static const customerNotifications = '/customer/notifications';
+  static const customerLoyaltyHistory = '/customer/loyalty';
   static const customerRequestQuote = '/customer/request-quote';
+
+  /// Route pattern for one wholesale request — navigate with
+  /// [customerRequestQuoteDetailOf].
+  static const customerRequestQuoteDetail = '/customer/request-quote/:id';
+  static String customerRequestQuoteDetailOf(String id) => '/customer/request-quote/${Uri.encodeComponent(id)}';
 }
