@@ -57,23 +57,84 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   bool _isProcessing = false;
   String? _error;
 
+  /// True while a scan tap re-checks a balance that looked too low.
+  bool _isCheckingBalance = false;
+
+  /// Bumped by every balance write, so a slow `_loadBalance` can't overwrite
+  /// the newer balance a scan result just set.
+  int _balanceSeq = 0;
+
+  /// Whether this tab was visible at the last [didChangeDependencies].
+  bool _wasActive = false;
+
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
-    _loadBalance();
+    // Points can change while the app is in the background (an order
+    // completing, a refund), so re-read them on return when this tab is up.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (mounted && TickerMode.valuesOf(context).enabled) _loadBalance();
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The shell keeps this screen alive across tab switches and mutes
+    // inactive tabs with TickerMode, so its flip to enabled means "tab
+    // opened": points may have been spent or earned elsewhere meanwhile
+    // (video extraction in Công thức, orders). Also covers the first build.
+    final isActive = TickerMode.valuesOf(context).enabled;
+    if (isActive && !_wasActive) _loadBalance();
+    _wasActive = isActive;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   /// `GET /api/v1/customers/me/loyalty`, so the customer can see their
   /// balance and the per-scan price before spending it — surfaced as the
   /// persistent points card at the top of this screen.
   Future<void> _loadBalance() async {
+    if (_isProcessing) return; // The scan result carries the new balance.
+    final seq = ++_balanceSeq;
     try {
       final balance = await _loyaltyService.getBalance();
-      if (!mounted) return;
+      if (!mounted || seq != _balanceSeq) return;
       setState(() => _balance = balance);
     } catch (_) {
       // Non-critical — the points card just won't render.
     }
+  }
+
+  /// The shown balance is only a hint and can be stale, so a scan that looks
+  /// unaffordable re-reads it before blocking; the 402 sheet only appears if
+  /// the fresh balance still falls short. BE still has the final say (402).
+  Future<void> _scan(ImageSource source) async {
+    if (!_canAfford) {
+      setState(() => _isCheckingBalance = true);
+      await _loadBalance();
+      if (!mounted) return;
+      setState(() => _isCheckingBalance = false);
+      if (!_canAfford) {
+        final balance = _balance!;
+        _showRecognitionErrorSheet(
+          RecipeSuggestionApiException(
+            402,
+            'Bạn cần ${balance.ingredientImagePrice} điểm cho mỗi lần quét, hiện có ${balance.balance} điểm.',
+          ),
+        );
+        return;
+      }
+    }
+    await _pickImage(source);
   }
 
   /// Only a UX hint (balance can be stale) — BE still decides and answers 402.
@@ -82,9 +143,9 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     return balance == null || balance.balance >= balance.ingredientImagePrice;
   }
 
-  Future<void> _pickFromCamera() => _pickImage(ImageSource.camera);
+  Future<void> _pickFromCamera() => _scan(ImageSource.camera);
 
-  Future<void> _pickFromGallery() => _pickImage(ImageSource.gallery);
+  Future<void> _pickFromGallery() => _scan(ImageSource.gallery);
 
   Future<void> _pickImage(ImageSource source) async {
     try {
@@ -117,13 +178,16 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
         _result = result;
         _chosen
           ..clear()
-          ..addAll(result.ingredients.map(
-            (item) => item.matched && item.ingredientId != null
-                ? SelectedIngredient(id: item.ingredientId!, name: item.ingredientName ?? item.vietnameseName)
-                : null,
-          ));
+          ..addAll(
+            result.ingredients.map(
+              (item) => item.matched && item.ingredientId != null
+                  ? SelectedIngredient(id: item.ingredientId!, name: item.ingredientName ?? item.vietnameseName)
+                  : null,
+            ),
+          );
         final balance = _balance;
         if (balance != null) {
+          _balanceSeq++;
           _balance = LoyaltyBalance(
             balance: result.pointsBalance,
             ingredientImagePrice: balance.ingredientImagePrice,
@@ -309,54 +373,60 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
 
   Widget _buildCapture(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final canScan = !_isProcessing && _canAfford;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.base),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_balance != null) ...[
-            _PointsLine(
-              balance: _balance!,
-              onViewHistory: () async {
-                await context.push(RoutePaths.customerLoyaltyHistory);
-                if (mounted) _loadBalance();
-              },
+    // Not gated on [_canAfford]: a stale low balance must not block a scan
+    // the customer can actually pay for — see [_scan].
+    final canScan = !_isProcessing && !_isCheckingBalance;
+    return RefreshIndicator(
+      onRefresh: _loadBalance,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.base),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_balance != null) ...[
+              _PointsLine(
+                balance: _balance!,
+                onViewHistory: () async {
+                  await context.push(RoutePaths.customerLoyaltyHistory);
+                  if (mounted) _loadBalance();
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: _Viewfinder(image: _image),
+              ),
             ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: _Viewfinder(image: _image),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          if (_error != null) ...[
-            Text(
-              _error!,
-              style: theme.bodyMedium?.copyWith(color: AppColors.destructive),
-              textAlign: TextAlign.center,
+            const SizedBox(height: AppSpacing.lg),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: theme.bodyMedium?.copyWith(color: AppColors.destructive),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            AppButton(
+              label: 'Chụp ảnh',
+              size: AppButtonSize.lg,
+              icon: const Icon(Icons.photo_camera_outlined, size: 18),
+              onPressed: canScan ? _pickFromCamera : null,
             ),
             const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'Chọn từ thư viện',
+              variant: AppButtonVariant.outline,
+              size: AppButtonSize.lg,
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              onPressed: canScan ? _pickFromGallery : null,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(onPressed: _goManualEntry, child: const Text('Nhập tay nguyên liệu')),
           ],
-          AppButton(
-            label: 'Chụp ảnh',
-            size: AppButtonSize.lg,
-            icon: const Icon(Icons.photo_camera_outlined, size: 18),
-            onPressed: canScan ? _pickFromCamera : null,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            label: 'Chọn từ thư viện',
-            variant: AppButtonVariant.outline,
-            size: AppButtonSize.lg,
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            onPressed: canScan ? _pickFromGallery : null,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton(onPressed: _goManualEntry, child: const Text('Nhập tay nguyên liệu')),
-        ],
+        ),
       ),
     );
   }

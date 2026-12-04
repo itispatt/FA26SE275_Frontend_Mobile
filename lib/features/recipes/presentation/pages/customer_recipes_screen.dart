@@ -32,6 +32,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   int _requestSeq = 0;
   final _recipeService = RecipeService();
   final _search = TextEditingController();
+
   /// Filter sheet selection, shared by both tabs.
   Map<String, Object> _filters = {};
   static const _sortNewest = 'newest';
@@ -63,15 +64,22 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// [refresh] is pull-to-refresh: the current list stays on screen (no
+  /// skeleton swap under the indicator) and a failure keeps it, showing a
+  /// SnackBar instead of the error state.
+  Future<void> _load({bool refresh = false}) async {
     final seq = ++_requestSeq;
     setState(() {
-      _isLoading = true;
-      _error = null;
-      _recipes = [];
-      _page = 0;
-      _hasNext = false;
+      // Bumping the seq orphans any in-flight `_loadMore`, so its footer
+      // spinner has to be cleared here either way.
       _isLoadingMore = false;
+      if (!refresh) {
+        _isLoading = true;
+        _error = null;
+        _recipes = [];
+        _page = 0;
+        _hasNext = false;
+      }
     });
     try {
       final response = await _recipeService.search(
@@ -84,17 +92,27 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         _recipes = response.data;
+        _page = 0;
         _hasNext = response.hasNextPage;
         _isLoading = false;
+        _error = null;
       });
     } catch (e) {
       if (!mounted || seq != _requestSeq) return;
+      if (refresh && _error == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể làm mới công thức.'))));
+        return;
+      }
       setState(() {
         _error = 'Không thể tải công thức. Kéo để thử lại.';
         _isLoading = false;
       });
     }
   }
+
+  Future<void> _refresh() => _load(refresh: true);
 
   void _onScroll() {
     if (_scroll.position.extentAfter < 400) _loadMore();
@@ -117,7 +135,11 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       final known = {for (final r in _recipes) r.id};
       setState(() {
         _page += 1;
-        _recipes = [..._recipes, for (final r in response.data) if (!known.contains(r.id)) r];
+        _recipes = [
+          ..._recipes,
+          for (final r in response.data)
+            if (!known.contains(r.id)) r,
+        ];
         _hasNext = response.hasNextPage;
         _isLoadingMore = false;
       });
@@ -198,12 +220,15 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       if (!mounted) return;
       setState(() {
         _recipes = [
-          for (final r in _recipes) if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
+          for (final r in _recipes)
+            if (r.id == recipe.id) r.copyWith(isBookmarked: isBookmarked) else r,
         ];
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
     }
   }
 
@@ -231,15 +256,18 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         actions: [BookmarkIconButton(onReturn: _syncBookmarkFlags)],
         bottom: TabBar(
           controller: _tabs,
-          tabs: const [Tab(text: 'Hệ thống'), Tab(text: 'Của tôi')],
+          tabs: const [
+            Tab(text: 'Hệ thống'),
+            Tab(text: 'Của tôi'),
+          ],
         ),
       ),
       floatingActionButton: _isPersonalTab
           ? FloatingActionButton.extended(
               onPressed: _recipeService.videoExtractionUnavailable
                   ? () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Tính năng tạo công thức từ video tạm thời chưa khả dụng.')),
-                      )
+                      const SnackBar(content: Text('Tính năng tạo công thức từ video tạm thời chưa khả dụng.')),
+                    )
                   : _showVideoExtractionSheet,
               backgroundColor: _recipeService.videoExtractionUnavailable ? AppColors.muted : null,
               foregroundColor: _recipeService.videoExtractionUnavailable ? AppColors.mutedForeground : null,
@@ -295,7 +323,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     }
     if (_error != null) {
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: ListView(
           children: [
             SizedBox(
@@ -309,7 +337,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     if (_recipes.isEmpty) {
       final isFiltering = _filters.isNotEmpty || _search.text.trim().isNotEmpty;
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: ListView(
           children: [
             SizedBox(
@@ -328,7 +356,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       );
     }
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _refresh,
       child: ListView.separated(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -492,7 +520,9 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Text('AI sẽ xem video nấu ăn của bạn và lưu thành công thức cá nhân (nguyên liệu, dụng cụ, các bước).'),
+            const Text(
+              'AI sẽ xem video nấu ăn của bạn và lưu thành công thức cá nhân (nguyên liệu, dụng cụ, các bước).',
+            ),
             const SizedBox(height: AppSpacing.base),
             if (_balance != null) ...[
               _VideoPointsCard(balance: _balance!, onTap: _openHistory),
@@ -509,13 +539,7 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
                 children: [
                   const Icon(Icons.movie_outlined, size: 20),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      '$_videoName · $_sizeLabel',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  Expanded(child: Text('$_videoName · $_sizeLabel', maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ],
               ),
             ],
