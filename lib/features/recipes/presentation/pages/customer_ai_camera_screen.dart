@@ -454,7 +454,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
             )
           else if (item.candidates.isEmpty)
             Text(
-              'Không chắc chắn, hãy thêm nguyên liệu này bằng tay ở màn trước.',
+              'Không chắc chắn, hãy tìm và thêm ở mục "Thêm nguyên liệu" bên dưới.',
               style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
             )
           else

@@ -42,6 +42,12 @@ class RoutePaths {
   static const customerAiCamera = '/customer/ai/camera';
   static const customerAiVerify = '/customer/ai/verify';
 
+  /// Same screen as the [customerAiCamera] tab, but registered top-level so
+  /// screens outside the shell (e.g. [customerAiIngredients]) can `push` it
+  /// and await the detected ingredients. Pushing the shell tab path from
+  /// outside the shell crashes go_router with duplicate page keys.
+  static const customerAiScan = '/customer/ai/scan';
+
   // Profile extras
   static const customerBookmarks = '/customer/bookmarks';
   static const customerNotifications = '/customer/notifications';

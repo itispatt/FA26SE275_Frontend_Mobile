@@ -159,7 +159,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                   variant: AppButtonVariant.outline,
                   icon: const Icon(Icons.camera_alt_outlined, size: 18),
                   onPressed: () async {
-                    final detected = await context.push<List<SelectedIngredient>>(RoutePaths.customerAiCamera);
+                    final detected = await context.push<List<SelectedIngredient>>(RoutePaths.customerAiScan);
                     if (detected != null && detected.isNotEmpty) {
                       setState(() => _selected = {..._selected, ...detected}.toList());
                     }
