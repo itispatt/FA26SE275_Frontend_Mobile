@@ -44,6 +44,14 @@ class CustomerOrderDetailScreen extends StatefulWidget {
 }
 
 class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> with WidgetsBindingObserver {
+  static const _timeline = [
+    OrderStatus.pending,
+    OrderStatus.confirmed,
+    OrderStatus.readyToShip,
+    OrderStatus.shipping,
+    OrderStatus.delivered,
+  ];
+
   late final OrderService _orderService = widget.orderService ?? OrderService();
   late final PaymentService _paymentService = widget.paymentService ?? PaymentService();
   Order? _order;
@@ -260,7 +268,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     if (_isLoading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Đơn hàng')),
-        body: const _OrderDetailSkeleton(),
+        body: _OrderDetailSkeleton(timelineSteps: _timeline.length),
       );
     }
     if (_error != null || _order == null) {
@@ -285,6 +293,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     }
     final order = _order!;
     final theme = Theme.of(context).textTheme;
+    final currentIndex = _timeline.indexOf(order.status);
 
     return Scaffold(
       appBar: AppBar(title: Text(order.code)),
@@ -308,19 +317,31 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          if (order.status == OrderStatus.cancelled) ...[
+          if (order.status != OrderStatus.cancelled)
+            Row(
+              children: [
+                for (var i = 0; i < _timeline.length; i++) ...[
+                  Icon(
+                    i <= currentIndex ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: i <= currentIndex ? AppColors.primary : AppColors.mutedForeground,
+                  ),
+                  if (i != _timeline.length - 1)
+                    Expanded(child: Container(height: 2, color: i < currentIndex ? AppColors.primary : AppColors.border)),
+                ],
+              ],
+            )
+          else ...[
             if (order.cancelReason != null) ...[
-              Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
               const SizedBox(height: AppSpacing.xs),
+              Text('Đã hủy: ${order.cancelReason}', style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
             ],
             // The backend refunds the voucher on every cancel.
             if (order.hasVoucher) ...[
-              Text('Mã giảm giá ${order.voucherCode} đã được hoàn lại.', style: theme.bodySmall?.copyWith(color: AppColors.success)),
               const SizedBox(height: AppSpacing.xs),
+              Text('Mã giảm giá ${order.voucherCode} đã được hoàn lại.', style: theme.bodySmall?.copyWith(color: AppColors.success)),
             ],
           ],
-          const SizedBox(height: AppSpacing.sm),
-          _buildHistory(theme),
           if (order.canPayAgain) ...[
             const SizedBox(height: AppSpacing.md),
             _buildPaymentPending(theme),
@@ -411,6 +432,8 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
               Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
             ],
           ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildHistory(theme),
           const SizedBox(height: AppSpacing.xl),
           if (order.status.isCancellable)
             AppButton(
@@ -476,46 +499,42 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     );
   }
 
-  /// One real history event: a ticked circle joined to the next one, with the
-  /// event and its time beside it. The latest event is the highlighted one.
   Widget _buildHistoryRow(TextTheme theme, OrderHistoryEntry entry, {required bool isLatest, required bool isLast}) {
     final isCancel = entry.action == OrderHistoryAction.cancelled;
-    final accent = isCancel ? AppColors.destructive : AppColors.primary;
-    final color = isLatest ? accent : AppColors.mutedForeground;
+    final dotColor = !isLatest
+        ? AppColors.mutedForeground
+        : (isCancel ? AppColors.destructive : AppColors.primary);
     final detail = orderHistoryDetail(entry);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isLatest ? accent : AppColors.background,
-                  border: Border.all(color: color, width: 2),
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: isLatest ? 12 : 10,
+                  height: isLatest ? 12 : 10,
+                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
                 ),
-                child: Icon(
-                  isCancel ? Icons.close : Icons.check,
-                  size: 14,
-                  color: isLatest ? AppColors.primaryForeground : color,
-                ),
-              ),
-              if (!isLast) Expanded(child: Container(width: 2, color: AppColors.border)),
-            ],
+                if (!isLast) Expanded(child: Container(width: 2, color: AppColors.border)),
+              ],
+            ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.lg),
+              padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     orderHistoryTitle(entry),
-                    style: theme.titleSmall?.copyWith(color: isLatest && isCancel ? AppColors.destructive : null),
+                    style: (isLatest ? theme.titleSmall : theme.bodyMedium)?.copyWith(
+                      color: isLatest && isCancel ? AppColors.destructive : null,
+                    ),
                   ),
                   if (detail != null) Text(detail, style: theme.bodySmall),
                   Text(_formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
@@ -571,10 +590,12 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
 }
 
 /// First-load placeholder mirroring the order detail layout section by
-/// section (status → history timeline → address → shipping/payment → items →
-/// totals), so the page fills in without jumping.
+/// section (status → timeline → address → shipping/payment → items →
+/// totals → history), so the page fills in without jumping.
 class _OrderDetailSkeleton extends StatelessWidget {
-  const _OrderDetailSkeleton();
+  const _OrderDetailSkeleton({required this.timelineSteps});
+
+  final int timelineSteps;
 
   static Widget _amountRow({double labelWidth = 88, double valueWidth = 72, double height = 14}) {
     return Padding(
@@ -617,9 +638,15 @@ class _OrderDetailSkeleton extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          const AppSkeleton(width: 120, height: 14, borderRadius: 7),
-          const SizedBox(height: AppSpacing.sm),
-          const _OrderHistorySkeleton(),
+          // Progress timeline
+          Row(
+            children: [
+              for (var i = 0; i < timelineSteps; i++) ...[
+                const AppSkeleton.circle(size: 18),
+                if (i != timelineSteps - 1) const Expanded(child: AppSkeleton(height: 2, borderRadius: 1)),
+              ],
+            ],
+          ),
           const SizedBox(height: AppSpacing.lg),
           // Shipping address
           const AppSkeleton(width: 128, height: 14, borderRadius: 7),
@@ -642,13 +669,18 @@ class _OrderDetailSkeleton extends StatelessWidget {
           _amountRow(labelWidth: 104, valueWidth: 56),
           const SizedBox(height: AppSpacing.xs),
           _amountRow(labelWidth: 96, valueWidth: 96, height: 18),
+          const SizedBox(height: AppSpacing.lg),
+          // History
+          const AppSkeleton(width: 120, height: 14, borderRadius: 7),
+          const SizedBox(height: AppSpacing.sm),
+          const _OrderHistorySkeleton(),
         ],
       ),
     );
   }
 }
 
-/// Placeholder for the order history timeline: circle + title + timestamp rows.
+/// Placeholder for the order history timeline: dot + title + timestamp rows.
 class _OrderHistorySkeleton extends StatelessWidget {
   const _OrderHistorySkeleton();
 
@@ -664,8 +696,14 @@ class _OrderHistorySkeleton extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppSkeleton.circle(size: 24),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(
+                  width: 20,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Center(child: AppSkeleton.circle(size: 10)),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
