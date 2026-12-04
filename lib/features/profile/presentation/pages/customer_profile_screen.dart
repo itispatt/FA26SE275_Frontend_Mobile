@@ -38,7 +38,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   CustomerProfile _profile = const CustomerProfile(phone: '', address: '');
   List<Hobby> _allHobbies = [];
-  int _bookmarkedCount = 0;
   int? _loyaltyBalance;
 
   late final _phone = TextEditingController();
@@ -57,7 +56,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   Future<void> _load() async {
     final profile = await _profileService.get();
     final allHobbies = await _profileService.getAllHobbies();
-    final bookmarked = await _recipeService.getBookmarked();
+    // Only feeds [RecipeService.bookmarkCount]; a failure leaves the count
+    // blank instead of blocking the profile.
+    await _recipeService.refreshBookmarkedIds().then<void>((_) {}).catchError((_) {});
     // Loyalty balance is a nice-to-have on this screen — a hiccup here
     // shouldn't block the rest of the profile from loading.
     final loyaltyBalance = await _loyaltyService.getBalance().then<int?>((b) => b.balance).catchError((_) => null);
@@ -65,7 +66,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     setState(() {
       _profile = profile;
       _allHobbies = allHobbies;
-      _bookmarkedCount = bookmarked.length;
       _loyaltyBalance = loyaltyBalance;
       _phone.text = profile.phone;
       _address.text = profile.address;
@@ -394,7 +394,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.bookmark_border),
                     title: const Text('Công thức đã lưu'),
-                    trailing: Text('$_bookmarkedCount'),
+                    trailing: ValueListenableBuilder<int?>(
+                      valueListenable: _recipeService.bookmarkCount,
+                      builder: (context, count, _) => Text(count == null ? '–' : '$count'),
+                    ),
                     onTap: () => context.push(RoutePaths.customerBookmarks),
                   ),
                   const Divider(height: 1),

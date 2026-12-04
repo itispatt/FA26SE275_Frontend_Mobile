@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/recipes/domain/entities/comment.dart';
@@ -45,6 +46,13 @@ class RecipeService {
   /// sync by [toggleBookmark] so repeat lookups don't re-hit the network.
   final Map<String, String> _bookmarkIdByRecipe = {};
   bool _bookmarksLoaded = false;
+
+  /// Number of saved recipes, kept current by every load and change of the
+  /// bookmark cache. Null until the first successful load.
+  ValueListenable<int?> get bookmarkCount => _bookmarkCount;
+  final _bookmarkCount = ValueNotifier<int?>(null);
+
+  void _publishBookmarkCount() => _bookmarkCount.value = _bookmarkIdByRecipe.length;
   String? _customerId;
   String? _myUserId;
 
@@ -64,6 +72,7 @@ class RecipeService {
   void resetSession() {
     _bookmarkIdByRecipe.clear();
     _bookmarksLoaded = false;
+    _bookmarkCount.value = null;
     _customerId = null;
     _myUserId = null;
   }
@@ -92,6 +101,12 @@ class RecipeService {
     }
   }
 
+  /// Recipe categories for the filter sheet; empty if they couldn't be loaded.
+  Future<List<({String id, String name})>> getCategories() async {
+    await _ensureCategoriesLoaded();
+    return [for (final e in _categoryNameById.entries) (id: e.key, name: e.value)];
+  }
+
   /// Real backend call to `GET /api/v1/recipes/search`. `recipeStatus` is
   /// `PUBLISHED` for the customer-facing browse/search screen — drafts belong
   /// to the baker-staff authoring flow, not here. With [personalOnly] it is
@@ -102,6 +117,8 @@ class RecipeService {
     RecipeDifficulty? difficulty,
     String? userId,
     bool personalOnly = false,
+    String? categoryId,
+    bool oldestFirst = false,
     int page = 0,
     int size = 30,
   }) async {
@@ -123,7 +140,8 @@ class RecipeService {
           'recipeStatus': personalOnly ? 'PERSONAL' : 'PUBLISHED',
           'page': page,
           'size': size,
-          'sort': 'createdAt,desc',
+          if (categoryId != null) 'categoryId': categoryId,
+          'sort': oldestFirst ? 'createdAt,asc' : 'createdAt,desc',
         },
       );
       final page0 = res.data!['data'] as Map<String, dynamic>;
@@ -207,6 +225,7 @@ class RecipeService {
     try {
       await _dio.delete<void>('${ApiConstants.recipes}/$id/permanent');
       _bookmarkIdByRecipe.remove(id);
+      if (_bookmarksLoaded) _publishBookmarkCount();
     } on DioException catch (e) {
       throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
     }
@@ -587,6 +606,7 @@ class RecipeService {
         _bookmarkIdByRecipe[m['recipeId'] as String] = m['id'] as String;
       }
       _bookmarksLoaded = true;
+      _publishBookmarkCount();
     } on DioException catch (e) {
       if (force) throw Exception(_backendMessage(e));
       // Not signed in yet, or a transient failure — leave bookmarks unknown
@@ -614,6 +634,7 @@ class RecipeService {
       if (existingId != null) {
         await _dio.delete<void>('${ApiConstants.recipeBookmarks}/$existingId');
         _bookmarkIdByRecipe.remove(recipeId);
+        _publishBookmarkCount();
         return false;
       }
       try {
@@ -623,6 +644,7 @@ class RecipeService {
         );
         final created = res.data!['data'] as Map<String, dynamic>;
         _bookmarkIdByRecipe[recipeId] = created['id'] as String;
+        _publishBookmarkCount();
         return true;
       } on DioException {
         // The backend can hold a bookmark row our cache missed (e.g. a

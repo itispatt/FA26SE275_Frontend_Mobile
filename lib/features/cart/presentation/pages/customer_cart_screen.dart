@@ -7,6 +7,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
 import '../../domain/entities/cart.dart';
@@ -120,11 +121,12 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                 child: ListView.separated(
                   padding: const EdgeInsets.all(AppSpacing.base),
                   itemCount: cart.items.length,
-                  separatorBuilder: (_, _) => const Divider(),
+                  separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, index) {
                     final item = cart.items[index];
                     final key = _keyOf(item);
                     final selected = _selectedKeys.contains(key);
+                    final limit = item.product.cartLimitFor(item.unit);
                     return Dismissible(
                       key: ValueKey(key),
                       direction: DismissDirection.endToStart,
@@ -134,89 +136,35 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                       },
                       background: Container(
                         alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                        color: AppColors.destructive,
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+                        decoration: BoxDecoration(
+                          color: AppColors.destructive,
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                        ),
                         child: const Icon(Icons.delete_outline, color: AppColors.destructiveForeground),
                       ),
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: selected,
-                            onChanged: (value) => setState(() {
-                              if (value ?? false) {
-                                _selectedKeys.add(key);
-                              } else {
-                                _selectedKeys.remove(key);
-                              }
-                            }),
-                          ),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            child: SizedBox(
-                              width: 56,
-                              height: 56,
-                              child: item.product.imageUrl == null
-                                  ? const _CartItemImagePlaceholder()
-                                  : Image.network(
-                                      item.product.imageUrl!,
-                                      fit: BoxFit.cover,
-                                      loadingBuilder: (context, child, progress) =>
-                                          progress == null ? child : const _CartItemImagePlaceholder(),
-                                      errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (item.product.brand.isNotEmpty)
-                                  Text(
-                                    item.product.brand,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: AppTypography.xs),
-                                  ),
-                                Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                                Text(
-                                  item.unit == null
-                                      ? formatVnd(item.unitPrice)
-                                      : '${item.unit!.label} · ${formatVnd(item.unitPrice)}',
-                                  style: theme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Giảm số lượng',
-                            icon: const Icon(Icons.remove_circle_outline),
-                            onPressed: () => controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
-                          ),
-                          Text('${item.quantity}', style: theme.titleMedium),
-                          IconButton(
-                            tooltip: 'Tăng số lượng',
-                            icon: const Icon(Icons.add_circle_outline),
-                            onPressed:
-                                item.product.cartLimitFor(item.unit) != null &&
-                                    item.quantity >= item.product.cartLimitFor(item.unit)!
-                                ? null
-                                : () => controller.updateQuantity(item.product.id, item.quantity + 1, unit: item.unit),
-                          ),
-                          SizedBox(
-                            width: 90,
-                            child: Text(
-                              formatVnd(item.subtotal),
-                              textAlign: TextAlign.right,
-                              style: theme.titleSmall,
-                            ),
-                          ),
-                        ],
+                      child: _CartItemCard(
+                        item: item,
+                        selected: selected,
+                        onSelectedChanged: (value) => setState(() {
+                          if (value) {
+                            _selectedKeys.add(key);
+                          } else {
+                            _selectedKeys.remove(key);
+                          }
+                        }),
+                        // Quantity 0 removes the line.
+                        onDecrease: () =>
+                            controller.updateQuantity(item.product.id, item.quantity - 1, unit: item.unit),
+                        onIncrease: limit != null && item.quantity >= limit
+                            ? null
+                            : () => controller.updateQuantity(item.product.id, item.quantity + 1, unit: item.unit),
                       ),
                     );
                   },
                 ),
               ),
+              const Divider(height: 1, color: AppColors.border),
               SafeArea(
                 top: false,
                 child: Padding(
@@ -311,6 +259,138 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
         currentIndex: -1,
         onTabSelected: (index) => _goToShellTab(context, index),
         tabs: customerTabs,
+      ),
+    );
+  }
+}
+
+/// One cart line: checkbox, image and name on top; line total and quantity
+/// stepper on their own row below so neither squeezes the name.
+class _CartItemCard extends StatelessWidget {
+  const _CartItemCard({
+    required this.item,
+    required this.selected,
+    required this.onSelectedChanged,
+    required this.onDecrease,
+    required this.onIncrease,
+  });
+
+  final CartItem item;
+  final bool selected;
+  final ValueChanged<bool> onSelectedChanged;
+  final VoidCallback onDecrease;
+
+  /// Null when the quantity is already at the stock limit.
+  final VoidCallback? onIncrease;
+
+  static const _imageSize = 80.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final imageUrl = item.product.imageUrl;
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(0, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // As tall as the image, so the box lines up with its middle.
+          SizedBox(
+            height: _imageSize,
+            child: Checkbox(value: selected, onChanged: (value) => onSelectedChanged(value ?? false)),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: SizedBox.square(
+                        dimension: _imageSize,
+                        child: imageUrl == null
+                            ? const _CartItemImagePlaceholder()
+                            : Image.network(
+                                imageUrl,
+                                fit: BoxFit.cover,
+                                loadingBuilder: (context, child, progress) =>
+                                    progress == null ? child : const _CartItemImagePlaceholder(),
+                                errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (item.product.brand.isNotEmpty)
+                            Text(
+                              item.product.brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted?.copyWith(fontSize: AppTypography.xs),
+                            ),
+                          Text(item.product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          if (item.unit != null) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(item.unit!.label, style: muted),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatVnd(item.subtotal),
+                            style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+                          ),
+                          if (item.quantity > 1) Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
+                        ],
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            // A trash icon warns that this tap removes the line.
+                            tooltip: item.quantity <= 1 ? 'Xóa khỏi giỏ' : 'Giảm số lượng',
+                            icon: Icon(item.quantity <= 1 ? Icons.delete_outline : Icons.remove, size: 18),
+                            onPressed: onDecrease,
+                          ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 28),
+                            child: Text('${item.quantity}', textAlign: TextAlign.center, style: theme.titleSmall),
+                          ),
+                          IconButton(
+                            tooltip: 'Tăng số lượng',
+                            icon: const Icon(Icons.add, size: 18),
+                            onPressed: onIncrease,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

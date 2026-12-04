@@ -5,7 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/product_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -14,6 +14,17 @@ import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../domain/entities/product.dart';
 import '../../../../core/network/api_error_messages.dart';
+
+/// Price brackets of the filter sheet, in VND; [max] is exclusive.
+const _priceRanges = <({String id, String label, double min, double max})>[
+  (id: 'under50', label: 'Dưới 50.000đ', min: 0, max: 50000),
+  (id: '50to100', label: '50.000đ – 100.000đ', min: 50000, max: 100000),
+  (id: '100to200', label: '100.000đ – 200.000đ', min: 100000, max: 200000),
+  (id: 'over200', label: 'Từ 200.000đ', min: 200000, max: double.infinity),
+];
+
+/// The price the product card shows.
+double _priceOf(Product product) => product.defaultUnit?.price ?? product.price;
 
 class CustomerShopScreen extends StatefulWidget {
   const CustomerShopScreen({super.key});
@@ -26,7 +37,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   final _productService = ProductService();
   final _search = TextEditingController();
   String _query = '';
-  ProductCategoryOption? _categoryFilter;
+  Map<String, Object> _filters = {};
   List<ProductCategoryOption> _categories = [];
   List<Product> _products = [];
   bool _isLoading = true;
@@ -68,20 +79,63 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   }
 
   List<Product> get _filtered {
-    return _products.where((product) {
-      final matchesQuery = matchesSearch(product.name, _query);
-      final matchesCategory = _categoryFilter == null || product.categoryId == _categoryFilter!.id;
-      return matchesQuery && matchesCategory;
+    final categoryIds = _filters['category'] as Set<Object>?;
+    final priceIds = _filters['price'] as Set<Object>?;
+    final ranges = _priceRanges.where((r) => priceIds?.contains(r.id) ?? false).toList();
+    final result = _products.where((product) {
+      final price = _priceOf(product);
+      return matchesSearch(product.name, _query) &&
+          (categoryIds == null || categoryIds.contains(product.categoryId)) &&
+          (ranges.isEmpty || ranges.any((r) => price >= r.min && price < r.max));
     }).toList();
+    final sort = _filters['sort'];
+    if (sort == 'priceAsc') result.sort((a, b) => _priceOf(a).compareTo(_priceOf(b)));
+    if (sort == 'priceDesc') result.sort((a, b) => _priceOf(b).compareTo(_priceOf(a)));
+    return result;
   }
 
   void _applySearch() => setState(() => _query = _search.text);
+
+  Future<void> _openFilters() async {
+    final result = await showFilterSheet(
+      context,
+      selected: _filters,
+      groups: [
+        if (_categories.isNotEmpty)
+          FilterGroup(
+            key: 'category',
+            title: 'Danh mục',
+            multiple: true,
+            options: [for (final c in _categories) (value: c.id, label: c.name)],
+          ),
+        FilterGroup(
+          key: 'price',
+          title: 'Khoảng giá',
+          multiple: true,
+          columns: 2,
+          options: [for (final r in _priceRanges) (value: r.id, label: r.label)],
+        ),
+        const FilterGroup(
+          key: 'sort',
+          title: 'Sắp xếp',
+          defaultValue: 'default',
+          options: [
+            (value: 'default', label: 'Mặc định'),
+            (value: 'priceAsc', label: 'Giá tăng dần'),
+            (value: 'priceDesc', label: 'Giá giảm dần'),
+          ],
+        ),
+      ],
+    );
+    if (result == null || !mounted) return;
+    setState(() => _filters = result);
+  }
 
   void _clearFilters() {
     _search.clear();
     setState(() {
       _query = '';
-      _categoryFilter = null;
+      _filters = {};
     });
   }
 
@@ -130,41 +184,30 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.base),
-            child: TextField(
-              controller: _search,
-              decoration: InputDecoration(
-                hintText: 'Tìm kiếm sản phẩm',
-                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _applySearch, tooltip: 'Tìm kiếm'),
-              ),
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _applySearch(),
-            ),
-          ),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+            child: Row(
               children: [
-                for (final category in _categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: AppChip.filter(
-                      label: category.name,
-                      selected: _categoryFilter?.id == category.id,
-                      onSelected: (selected) => setState(() => _categoryFilter = selected ? category : null),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    decoration: InputDecoration(
+                      hintText: 'Tìm kiếm sản phẩm',
+                      suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _applySearch, tooltip: 'Tìm kiếm'),
                     ),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _applySearch(),
                   ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                FilterButton(activeCount: _filters.length, onPressed: _openFilters),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final filtered = _filtered;
                 if (filtered.isEmpty) {
-                  final isFiltering = _query.trim().isNotEmpty || _categoryFilter != null;
+                  final isFiltering = _query.trim().isNotEmpty || _filters.isNotEmpty;
                   return isFiltering
                       ? StateMessage(
                           icon: Icons.search_off,
@@ -182,6 +225,8 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
                 // ratio overflowed on narrow screens or with larger text.
                 final cardHeight = cardWidth + ProductCard.contentHeight(MediaQuery.textScalerOf(context)) + 1;
                 return GridView.builder(
+                  // A new key per filter set starts the new results from the top.
+                  key: ValueKey(Object.hashAll([_query, ..._filters.entries.map((e) => '${e.key}=${e.value}')])),
                   // Extra bottom padding so the last row can scroll clear of the
                   // cart FAB instead of sitting underneath it (the FAB floats
                   // over the body, it doesn't reserve space in the layout).
@@ -215,13 +260,11 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
   }
 }
 
-/// First-load placeholder mirroring the Shop layout: search field, category
-/// chips, then a 2-column grid of [ShopProductCardSkeleton] using the same
+/// First-load placeholder mirroring the Shop layout: search field and filter
+/// button, then a 2-column grid of [ShopProductCardSkeleton] using the same
 /// padding, spacing and cell height as the real product grid.
 class _ShopLoadingSkeleton extends StatelessWidget {
   const _ShopLoadingSkeleton();
-
-  static const _chipWidths = [72.0, 96.0, 64.0, 88.0, 80.0];
 
   @override
   Widget build(BuildContext context) {
@@ -232,24 +275,18 @@ class _ShopLoadingSkeleton extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.all(AppSpacing.base),
-            child: AppSkeleton(height: kMinInteractiveDimension, borderRadius: AppRadius.md),
-          ),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+            child: Row(
               children: [
-                for (final width in _chipWidths)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: Center(child: AppSkeleton(width: width, height: 32, borderRadius: AppRadius.sm)),
-                  ),
+                Expanded(child: AppSkeleton(height: kMinInteractiveDimension, borderRadius: AppRadius.md)),
+                SizedBox(width: AppSpacing.sm),
+                AppSkeleton(
+                  width: kMinInteractiveDimension,
+                  height: kMinInteractiveDimension,
+                  borderRadius: AppRadius.md,
+                ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {

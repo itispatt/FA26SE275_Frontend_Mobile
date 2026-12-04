@@ -100,7 +100,7 @@ class _CustomerBookmarksScreenState extends State<CustomerBookmarksScreen> {
           child: Wrap(
             spacing: AppSpacing.xs,
             children: [
-              _buildSortChip('Mới lưu nhất', oldestFirst: false),
+              _buildSortChip('Mới nhất', oldestFirst: false),
               _buildSortChip('Cũ nhất', oldestFirst: true),
             ],
           ),

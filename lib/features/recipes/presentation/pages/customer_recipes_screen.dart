@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
@@ -32,7 +32,10 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   int _requestSeq = 0;
   final _recipeService = RecipeService();
   final _search = TextEditingController();
-  RecipeDifficulty? _difficultyFilter;
+  /// Filter sheet selection, shared by both tabs.
+  Map<String, Object> _filters = {};
+  static const _sortNewest = 'newest';
+  static const _sortOldest = 'oldest';
   List<Recipe> _recipes = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -73,7 +76,9 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     try {
       final response = await _recipeService.search(
         query: _search.text,
-        difficulty: _difficultyFilter,
+        difficulty: _filters['difficulty'] as RecipeDifficulty?,
+        categoryId: _filters['category'] as String?,
+        oldestFirst: _filters['sort'] == _sortOldest,
         personalOnly: _isPersonalTab,
       );
       if (!mounted || seq != _requestSeq) return;
@@ -102,7 +107,9 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     try {
       final response = await _recipeService.search(
         query: _search.text,
-        difficulty: _difficultyFilter,
+        difficulty: _filters['difficulty'] as RecipeDifficulty?,
+        categoryId: _filters['category'] as String?,
+        oldestFirst: _filters['sort'] == _sortOldest,
         personalOnly: _isPersonalTab,
         page: _page + 1,
       );
@@ -147,8 +154,41 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     if (exit == VideoExtractionExit.pickAnotherVideo) _showVideoExtractionSheet();
   }
 
-  void _setDifficultyFilter(RecipeDifficulty? difficulty) {
-    setState(() => _difficultyFilter = difficulty);
+  Future<void> _openFilters() async {
+    final categories = await _recipeService.getCategories();
+    if (!mounted) return;
+    final result = await showFilterSheet(
+      context,
+      selected: _filters,
+      groups: [
+        FilterGroup(
+          key: 'difficulty',
+          title: 'Độ khó',
+          options: [for (final d in RecipeDifficulty.values) (value: d, label: d.label)],
+        ),
+        if (categories.isNotEmpty)
+          FilterGroup(
+            key: 'category',
+            title: 'Danh mục',
+            options: [for (final c in categories) (value: c.id, label: c.name)],
+          ),
+        const FilterGroup(
+          key: 'sort',
+          title: 'Sắp xếp',
+          columns: 2,
+          defaultValue: _sortNewest,
+          options: [(value: _sortNewest, label: 'Mới nhất'), (value: _sortOldest, label: 'Cũ nhất')],
+        ),
+      ],
+    );
+    if (result == null || !mounted) return;
+    setState(() => _filters = result);
+    _load();
+  }
+
+  void _clearFilters() {
+    _search.clear();
+    setState(() => _filters = {});
     _load();
   }
 
@@ -211,36 +251,28 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.base),
-            child: TextField(
-              controller: _search,
-              decoration: InputDecoration(
-                hintText: 'Tìm công thức theo tên',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), tooltip: 'Tìm kiếm', onPressed: _applySearch),
-              ),
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _applySearch(),
-            ),
-          ),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+            child: Row(
               children: [
-                for (final difficulty in RecipeDifficulty.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.xs),
-                    child: AppChip.filter(
-                      label: difficulty.label,
-                      selected: _difficultyFilter == difficulty,
-                      onSelected: (selected) => _setDifficultyFilter(selected ? difficulty : null),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    decoration: InputDecoration(
+                      hintText: 'Tìm công thức theo tên',
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.search),
+                        tooltip: 'Tìm kiếm',
+                        onPressed: _applySearch,
+                      ),
                     ),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _applySearch(),
                   ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                FilterButton(activeCount: _filters.length, onPressed: _openFilters),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
           Expanded(child: _buildBody()),
         ],
       ),
@@ -275,6 +307,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       );
     }
     if (_recipes.isEmpty) {
+      final isFiltering = _filters.isNotEmpty || _search.text.trim().isNotEmpty;
       return RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -282,10 +315,12 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
             SizedBox(
               height: 300,
               child: StateMessage(
-                icon: _isPersonalTab ? Icons.video_library_outlined : Icons.search_off,
-                message: _isPersonalTab
+                icon: _isPersonalTab && !isFiltering ? Icons.video_library_outlined : Icons.search_off,
+                message: _isPersonalTab && !isFiltering
                     ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
                     : 'Không tìm thấy công thức nào',
+                actionLabel: isFiltering ? 'Xóa bộ lọc' : null,
+                onAction: isFiltering ? _clearFilters : null,
               ),
             ),
           ],
