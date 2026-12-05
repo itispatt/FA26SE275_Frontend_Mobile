@@ -216,6 +216,17 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     setState(() => _profile = updated);
   }
 
+  /// Signs out even when the logout call fails (offline, account gone):
+  /// [AuthService.logout] has already dropped the local tokens by then.
+  Future<void> _logout() async {
+    final session = AuthScope.of(context);
+    try {
+      await session.service.logout();
+    } catch (_) {}
+    session.signOut();
+    if (mounted) context.go(RoutePaths.guestHome);
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = AuthScope.of(context);
@@ -238,7 +249,19 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             slivers: [
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: StateMessage.error(message: _error!, onRetry: _load),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: StateMessage.error(message: _error!, onRetry: _load),
+                    ),
+                    // A profile that can never load (account removed) must
+                    // not trap the user on "Thử lại".
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      child: AppButton(label: 'Đăng xuất', variant: AppButtonVariant.outline, onPressed: _logout),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -295,6 +318,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           AppInput(
                             controller: _phone,
                             label: 'Số điện thoại',
+                            hintText: '0901234567',
                             keyboardType: TextInputType.phone,
                             errorText: _phoneError,
                             onChanged: (_) {
@@ -302,7 +326,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                             },
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          AppInput(controller: _address, label: 'Địa chỉ', maxLines: 2),
+                          AppInput(controller: _address, label: 'Địa chỉ', hintText: 'Ví dụ: 12 Nguyễn Huệ, Quận 1', maxLines: 2),
                           const SizedBox(height: AppSpacing.sm),
                           Text('Ngày sinh', style: theme.labelLarge),
                           const SizedBox(height: 6),
@@ -493,11 +517,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 AppButton(
                   label: 'Đăng xuất',
                   variant: AppButtonVariant.outline,
-                  onPressed: () async {
-                    await session.service.logout();
-                    session.signOut();
-                    if (context.mounted) context.go(RoutePaths.guestHome);
-                  },
+                  onPressed: _logout,
                 ),
             ],
           ),

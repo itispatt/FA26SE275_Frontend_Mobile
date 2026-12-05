@@ -5,6 +5,9 @@ import 'api_error.dart';
 /// backend's English `message` — because the message is free text that can
 /// change, while the code is the enum name.
 const Map<String, String> _messagesByCode = {
+  // Account (`CustomerErrorCode`)
+  'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
+
   // Voucher (`VoucherErrorCode`) — the seven a customer can hit at
   // `/vouchers/validate`, `/orders/preview-points` and `POST /orders`.
   'VOUCHER_NOT_FOUND': 'Mã giảm giá không tồn tại.',
