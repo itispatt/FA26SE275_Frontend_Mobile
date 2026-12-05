@@ -55,6 +55,7 @@ dependencies:
   shimmer: ^3.0.0
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
 
@@ -67,6 +68,15 @@ dev_dependencies:
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/logo.png"
+  remove_alpha_ios: true
+  background_color_ios: "#FDF9ED"
+  adaptive_icon_background: "#FDF9ED"
+  adaptive_icon_foreground: "assets/images/logo.png"
 
 # The following section is specific to Flutter packages.
 flutter:
