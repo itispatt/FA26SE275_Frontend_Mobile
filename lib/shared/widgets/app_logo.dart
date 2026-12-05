@@ -41,7 +41,7 @@ class AppLogo extends StatelessWidget {
         if (showLabel) ...[
           const SizedBox(width: 8),
           Text(
-            'CrumbTrail',
+            'BakeAI',
             style: TextStyle(fontSize: size * 0.5, fontWeight: FontWeight.w600, letterSpacing: -0.2),
           ),
         ],
