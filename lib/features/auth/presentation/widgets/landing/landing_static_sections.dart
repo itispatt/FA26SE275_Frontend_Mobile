@@ -307,7 +307,7 @@ class LandingClosingSection extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text('© ${DateTime.now().year} CrumbTrail', style: theme.bodySmall),
+              Text('© ${DateTime.now().year} BakeAI', style: theme.bodySmall),
             ],
           ),
         ),
