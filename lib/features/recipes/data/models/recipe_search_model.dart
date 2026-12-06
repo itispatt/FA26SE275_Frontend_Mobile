@@ -121,12 +121,20 @@ class RecipeSearchModel {
   static RecipeIngredient _ingredientFromJson(Map<String, dynamic> json) {
     final raw = json['quantity'];
     // 250.0 -> "250", 0.5 -> "0.5" (only keep decimals when really fractional).
-    final quantity = raw is num && raw == raw.truncate() ? raw.truncate().toString() : raw.toString();
+    // A video extraction may not know the amount (null) — show "-" instead
+    // of "null" / "null giọt".
     final unit = json['unitName'] as String? ?? '';
+    final String quantityLabel;
+    if (raw == null) {
+      quantityLabel = '-';
+    } else {
+      final quantity = raw is num && raw == raw.truncate() ? raw.truncate().toString() : raw.toString();
+      quantityLabel = unit.isEmpty ? quantity : '$quantity $unit';
+    }
     return RecipeIngredient(
       id: json['id'] as String,
       name: json['ingredientName'] as String? ?? '',
-      quantity: unit.isEmpty ? '$quantity' : '$quantity $unit',
+      quantity: quantityLabel,
       inCatalog: !_isUnapproved(json['ingredientStatus']),
     );
   }

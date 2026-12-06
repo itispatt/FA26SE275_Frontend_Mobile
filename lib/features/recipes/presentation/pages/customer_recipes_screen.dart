@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -17,6 +19,7 @@ import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import 'customer_video_extraction_screen.dart';
+import '../widgets/extraction_warning.dart';
 import '../../../../core/network/api_error_messages.dart';
 
 class CustomerRecipesScreen extends StatefulWidget {
@@ -455,25 +458,58 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
     if (mounted) _loadBalance();
   }
 
+  static const _pickerHint =
+      'Không mở được video này (có thể video chưa được tải về máy từ Google Photos). '
+      'Hãy tải video về máy rồi chọn lại, hoặc dùng nút "Chọn từ Tệp / Tải xuống".';
+
+  /// Gallery route. A `null` result is the user cancelling — stay silent.
   Future<void> _pickVideo() async {
     try {
       final picked = await _picker.pickVideo(source: ImageSource.gallery);
       if (picked == null || !mounted) return;
-      final bytes = await picked.length();
+      await _applyPicked(picked);
+    } on PlatformException {
       if (!mounted) return;
-      // Android pickers can return a cache path without the original name.
-      final name = picked.name.isNotEmpty ? picked.name : picked.path.split(RegExp(r'[/\\]')).last;
-      final invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
-      setState(() {
-        _video = invalid == null ? picked : null;
-        _videoName = name;
-        _sizeLabel = '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-        _error = invalid;
-      });
+      setState(() => _error = _pickerHint);
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Không thể mở thư viện video.');
     }
+  }
+
+  /// Fallback that bypasses Google Photos (Files / Downloads via SAF).
+  Future<void> _pickFromFiles() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: VideoUploadLimits.allowedExtensions.toList(),
+      );
+      if (files.isEmpty || !mounted) return; // cancelled
+      final file = files.first;
+      final path = file.path;
+      if (path == null) return;
+      await _applyPicked(XFile(path, name: file.name));
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() => _error = 'Không thể mở trình quản lý tệp. Hãy thử lại.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Không thể mở trình quản lý tệp.');
+    }
+  }
+
+  Future<void> _applyPicked(XFile picked) async {
+    final bytes = await picked.length();
+    if (!mounted) return;
+    // Android pickers can return a cache path without the original name.
+    final name = picked.name.isNotEmpty ? picked.name : picked.path.split(RegExp(r'[/\\]')).last;
+    final invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+    setState(() {
+      _video = invalid == null ? picked : null;
+      _videoName = name;
+      _sizeLabel = '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+      _error = invalid;
+    });
   }
 
   /// Last chance before points are spent — the BE has no idempotency key and
@@ -489,7 +525,8 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
         content: Text(
           '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
           'Nếu video không phải hướng dẫn làm món, điểm sẽ không được hoàn. '
-          'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.',
+          'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.\n\n'
+          '$aiRecipeNotice',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
@@ -533,6 +570,11 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               icon: const Icon(Icons.video_library_outlined),
               label: Text(video == null ? 'Chọn video (MP4, MOV, WebM · tối đa 50MB)' : 'Chọn video khác'),
             ),
+            TextButton.icon(
+              onPressed: _hasEnoughPoints ? _pickFromFiles : null,
+              icon: const Icon(Icons.folder_open_outlined),
+              label: const Text('Chọn từ Tệp / Tải xuống'),
+            ),
             if (video != null) ...[
               const SizedBox(height: AppSpacing.sm),
               Row(
@@ -552,7 +594,8 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               '• Chỉ video hướng dẫn làm món được chấp nhận.\n'
               '• Điểm bị trừ ngay trước khi AI xử lý. Điểm được hoàn nếu AI/hệ thống lỗi, '
               'nhưng KHÔNG hoàn nếu video không phải công thức.\n'
-              '• Có thể mất 30 giây đến vài phút tuỳ độ dài video.',
+              '• Có thể mất 30 giây đến vài phút tuỳ độ dài video.\n'
+              '• Công thức do AI tạo có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.base),

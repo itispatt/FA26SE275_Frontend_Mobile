@@ -449,60 +449,91 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
             ),
           ],
         ),
-        body: Column(
-          children: [
-            // Pinned media slot, shared by every tab: the guide video when
-            // there is one (cover image as its poster), otherwise the single
-            // cover image in the same 16:9 frame so the layout never shifts.
-            // Step photos stay with their step in the instructions tab.
+        // The media slot scrolls away with the page; only the tab bar stays
+        // pinned under the AppBar once it reaches it.
+        body: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            // Media slot shared by every tab: the guide video when there is
+            // one (cover image as its poster), otherwise the single cover
+            // image in the same 16:9 frame. Step photos stay with their step
+            // in the instructions tab.
             if (recipe.videoUrl != null || recipe.thumbnailUrl != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, 0),
-                child: recipe.videoUrl != null
-                    ? RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl)
-                    : _CoverImage(url: recipe.thumbnailUrl!),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.base, AppSpacing.xs),
+                  child: recipe.videoUrl != null
+                      ? RecipeVideoPlayer(videoUrl: recipe.videoUrl!, thumbnailUrl: recipe.thumbnailUrl)
+                      : _CoverImage(url: recipe.thumbnailUrl!),
+                ),
               ),
-            TabBar(
-              tabs: [
-                const Tab(text: 'Nguyên liệu'),
-                const Tab(text: 'Hướng dẫn'),
-                if (showReviews) const Tab(text: 'Đánh giá'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _IngredientsTab(
-                    recipe: recipe,
-                    textTheme: theme,
-                    onAddToCart: _addIngredientToCart,
-                    detailLoading: _detailLoading,
-                    warnings: _warnings,
-                    fromVideoExtraction: widget.fromVideoExtraction,
-                  ),
-                  _InstructionsTab(recipe: recipe, detailLoading: _detailLoading, warnings: _warnings),
-                  if (showReviews)
-                    _ReviewsTab(
-                      recipe: recipe,
-                      ratingBreakdown: _ratingBreakdown,
-                      commentController: _comment,
-                      myRating: _myRating,
-                      onRatingChanged: (value) => setState(() => _myRating = value),
-                      onSubmit: _submitReview,
-                      comments: _comments,
-                      commentsLoading: _commentsLoading,
-                      onReply: _postReply,
-                      onEdit: _editComment,
-                      onDelete: _deleteComment,
-                    ),
-                ],
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _PinnedTabBarDelegate(
+                background: Theme.of(context).scaffoldBackgroundColor,
+                tabBar: TabBar(
+                  tabs: [
+                    const Tab(text: 'Nguyên liệu'),
+                    const Tab(text: 'Hướng dẫn'),
+                    if (showReviews) const Tab(text: 'Đánh giá'),
+                  ],
+                ),
               ),
             ),
           ],
+          body: TabBarView(
+            children: [
+              _IngredientsTab(
+                recipe: recipe,
+                textTheme: theme,
+                onAddToCart: _addIngredientToCart,
+                detailLoading: _detailLoading,
+                warnings: _warnings,
+                fromVideoExtraction: widget.fromVideoExtraction,
+              ),
+              _InstructionsTab(recipe: recipe, detailLoading: _detailLoading, warnings: _warnings),
+              if (showReviews)
+                _ReviewsTab(
+                  recipe: recipe,
+                  ratingBreakdown: _ratingBreakdown,
+                  commentController: _comment,
+                  myRating: _myRating,
+                  onRatingChanged: (value) => setState(() => _myRating = value),
+                  onSubmit: _submitReview,
+                  comments: _comments,
+                  commentsLoading: _commentsLoading,
+                  onReply: _postReply,
+                  onEdit: _editComment,
+                  onDelete: _deleteComment,
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Keeps the [TabBar] stuck under the AppBar while the page scrolls.
+class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  const _PinnedTabBarDelegate({required this.tabBar, required this.background});
+
+  final TabBar tabBar;
+  final Color background;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return ColoredBox(color: background, child: tabBar);
+  }
+
+  @override
+  bool shouldRebuild(_PinnedTabBarDelegate oldDelegate) =>
+      tabBar != oldDelegate.tabBar || background != oldDelegate.background;
 }
 
 class _IngredientsTab extends StatelessWidget {
@@ -525,8 +556,6 @@ class _IngredientsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = textTheme;
-    final pendingItemCount =
-        recipe.ingredients.where((i) => !i.inCatalog).length + recipe.uncatalogedTools.length;
     final timeWarnings = warnings.time;
 
     return ListView(
@@ -538,13 +567,9 @@ class _IngredientsTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
         ],
-        if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, pendingItemCount, fromVideoExtraction)) ...[
+        if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, fromVideoExtraction)) ...[
           const SizedBox(height: AppSpacing.md),
-          ExtractionSummaryBanner(
-            warnings: warnings,
-            pendingItemCount: pendingItemCount,
-            showAiReminder: fromVideoExtraction,
-          ),
+          ExtractionSummaryBanner(warnings: warnings),
         ],
         const SizedBox(height: AppSpacing.base),
         _RecipeStats(recipe: recipe, warnings: warnings),
@@ -811,7 +836,6 @@ class _IngredientRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(ingredient.name, style: theme.bodyMedium),
-                if (showUncataloged) ...[const SizedBox(height: 2), const PendingCatalogBadge()],
                 if (warnings.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xs),
                   ExtractionWarningList(warnings: warnings),
@@ -857,7 +881,7 @@ class _ToolChip extends StatelessWidget {
           Icon(uncataloged ? Icons.help_outline : Icons.handyman_outlined, size: 14, color: color),
           const SizedBox(width: 6),
           Text(
-            uncataloged ? '$label · Mới · chờ duyệt' : label,
+            label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
           ),
         ],

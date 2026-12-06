@@ -45,6 +45,7 @@ dependencies:
   video_player: ^2.14.1
   chewie: ^1.17.2
   image_picker: ^1.1.2
+  file_picker: ^13.5.0
   google_fonts: ^6.2.1
   webview_flutter: ^4.14.1
   url_launcher: ^6.3.3

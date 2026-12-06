@@ -190,7 +190,7 @@ class _ItemChip extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              pending ? '$label · Mới · chờ duyệt' : label,
+              label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
             ),
           ),
