@@ -1016,6 +1016,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
               AppInput(
                 controller: widget.commentController,
                 label: 'Chia sẻ cảm nhận (không bắt buộc)',
+                hintText: 'Ví dụ: Bánh mềm, vị vừa ăn',
                 maxLines: 3,
                 maxLength: Comment.maxLength,
               ),

@@ -42,8 +42,7 @@ class AppInput extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label != null) ...[
-          Text(label!, style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 6),
+          AppFieldLabel(label!, hasError: errorText != null),
         ],
         TextField(
           controller: controller,
@@ -61,6 +60,25 @@ class AppInput extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Label sitting above a form field (also used by dropdowns), turning red
+/// together with the field when it has an error.
+class AppFieldLabel extends StatelessWidget {
+  const AppFieldLabel(this.text, {super.key, this.hasError = false});
+
+  final String text;
+  final bool hasError;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.labelLarge;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(text, style: hasError ? style?.copyWith(color: theme.colorScheme.error) : style),
     );
   }
 }

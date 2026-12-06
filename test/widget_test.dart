@@ -2,6 +2,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:fa26se275_mobile/features/auth/presentation/pages/guest_home_screen.dart';
 import 'package:fa26se275_mobile/main.dart';
 
 void main() {
@@ -18,7 +19,7 @@ void main() {
     await tester.pumpWidget(const AppRoot());
     await tester.pumpAndSettle();
 
-    expect(find.text('Chào mừng'), findsWidgets);
+    expect(find.byType(GuestHomeScreen), findsOneWidget);
   });
 
   // The sign-in -> bottom-nav -> sign-out widget test that lived here was
