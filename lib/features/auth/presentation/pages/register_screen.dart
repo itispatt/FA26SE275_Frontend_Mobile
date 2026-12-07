@@ -4,6 +4,7 @@ import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/register_dto.dart';
 import '../../../../shared/widgets/back_to.dart';
@@ -96,45 +97,40 @@ class _RegisterScreenState extends State<RegisterScreen> with RateLimitCooldown 
         children: [
           AuthHeader(title: 'Tạo tài khoản', description: 'Tham gia BakeAI. Chúng tôi sẽ gửi mã qua email để xác minh địa chỉ của bạn.'),
           const SizedBox(height: AppSpacing.lg),
-          TextField(
+          AppInput(
             controller: _name,
-            decoration: InputDecoration(
-              labelText: 'Họ và tên',
-              hintText: 'Nguyễn Văn A',
-              errorText: _nameError,
-            ),
+            label: 'Họ và tên',
+            hintText: 'Nguyễn Văn A',
+            errorText: _nameError,
           ),
           const SizedBox(height: AppSpacing.md),
-          TextField(
+          AppInput(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(
-              labelText: 'Email',
-              errorText: _emailError,
-            ),
+            label: 'Email',
+            hintText: 'you@example.com',
+            errorText: _emailError,
           ),
           const SizedBox(height: AppSpacing.md),
-          TextField(
+          AppInput(
             controller: _password,
             obscureText: !_showPassword,
-            decoration: InputDecoration(
-              labelText: 'Mật khẩu',
-              errorText: _passwordError,
-              suffixIcon: IconButton(
-                icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-              ),
+            label: 'Mật khẩu',
+            hintText: '••••••',
+            errorText: _passwordError,
+            suffixIcon: IconButton(
+              icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          TextField(
+          AppInput(
             controller: _confirmPassword,
             obscureText: !_showPassword,
-            decoration: InputDecoration(
-              labelText: 'Xác nhận mật khẩu',
-              errorText: _confirmError,
-            ),
+            label: 'Xác nhận mật khẩu',
+            hintText: '••••••',
+            errorText: _confirmError,
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(

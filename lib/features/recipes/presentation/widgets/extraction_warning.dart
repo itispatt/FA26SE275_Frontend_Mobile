@@ -6,8 +6,8 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 
 /// Display-only markers for recipes extracted from a video: where a number
-/// doesn't add up or is missing, and catalog items AI created that staff
-/// haven't approved yet. Nothing here is tappable.
+/// doesn't add up or is missing. Whether an item is in the catalog yet isn't
+/// shown to customers. Nothing here is tappable.
 
 ({Color foreground, Color background, IconData icon}) _tone(DiscrepancySeverity severity) => switch (severity) {
   DiscrepancySeverity.high => (
@@ -114,53 +114,22 @@ class ExtractionWarningList extends StatelessWidget {
   }
 }
 
-/// "Mới · chờ duyệt" marker for an `AI_GENERATED` ingredient/tool.
-class PendingCatalogBadge extends StatelessWidget {
-  const PendingCatalogBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Text(
-        'Mới · chờ duyệt',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.mutedForeground),
-      ),
-    );
-  }
-}
-
-/// Summary at the top of a recipe: how many points to check, warnings that
-/// no longer map to an ingredient row, pending catalog items and, right
-/// after extraction, a general "AI made this" reminder.
+/// Notice at the top of an AI-extracted recipe: the content may be wrong, so
+/// the customer should double-check it. Per-row warnings are shown inline
+/// under the ingredient / time they refer to; only the ones that no longer
+/// map to a row are listed here.
 class ExtractionSummaryBanner extends StatelessWidget {
-  const ExtractionSummaryBanner({
-    super.key,
-    required this.warnings,
-    required this.pendingItemCount,
-    required this.showAiReminder,
-  });
+  const ExtractionSummaryBanner({super.key, required this.warnings});
 
   final RecipeExtractionWarnings warnings;
-  final int pendingItemCount;
-  final bool showAiReminder;
 
-  /// Whether the banner has anything to show at all.
-  static bool hasContent(RecipeExtractionWarnings warnings, int pendingItemCount, bool showAiReminder) =>
-      !warnings.isEmpty || pendingItemCount > 0 || showAiReminder;
+  /// Shown right after extraction, or whenever the recipe carries warnings.
+  static bool hasContent(RecipeExtractionWarnings warnings, bool fromVideoExtraction) =>
+      fromVideoExtraction || !warnings.isEmpty;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final parts = [
-      if (warnings.ingredientCount > 0) '${warnings.ingredientCount} về nguyên liệu',
-      if (warnings.timeCount > 0) '${warnings.timeCount} về thời gian',
-      if (warnings.missingCount > 0) '${warnings.missingCount} thiếu dữ liệu',
-    ];
     final severity = worstSeverity(warnings.all) ?? DiscrepancySeverity.info;
     final tone = _tone(warnings.isEmpty ? DiscrepancySeverity.info : severity);
     return Container(
@@ -170,40 +139,31 @@ class ExtractionSummaryBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!warnings.isEmpty)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(tone.icon, size: 18, color: tone.foreground),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    'Công thức được AI tạo từ video. Có ${warnings.all.length} điểm cần kiểm tra: ${parts.join(', ')}.',
-                    style: theme.bodyMedium?.copyWith(color: tone.foreground, fontWeight: FontWeight.w600),
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(tone.icon, size: 18, color: tone.foreground),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  aiRecipeNotice,
+                  style: theme.bodyMedium?.copyWith(color: tone.foreground, fontWeight: FontWeight.w600),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
           if (warnings.orphan.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             ExtractionWarningList(warnings: warnings.orphan, suffix: 'Nguyên liệu này đã được sửa hoặc xoá.'),
-          ],
-          if (pendingItemCount > 0) ...[
-            if (!warnings.isEmpty) const SizedBox(height: AppSpacing.sm),
-            Text(
-              '$pendingItemCount nguyên liệu/dụng cụ mới do AI nhận diện, đang chờ duyệt.',
-              style: theme.bodySmall,
-            ),
-          ],
-          if (showAiReminder) ...[
-            if (!warnings.isEmpty || pendingItemCount > 0) const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Nội dung do AI tạo, hãy xem lại tên nguyên liệu, các bước và danh mục trước khi dùng.',
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-            ),
           ],
         ],
       ),
     );
   }
 }
+
+/// Shared wording for "this recipe came from AI" — used on the recipe page
+/// and in the confirm step before extraction.
+const aiRecipeNotice =
+    'Công thức này do AI tạo từ video nên có thể chưa chính xác. '
+    'Hãy kiểm tra kỹ nguyên liệu, định lượng, thời gian và các bước trước khi làm theo.';

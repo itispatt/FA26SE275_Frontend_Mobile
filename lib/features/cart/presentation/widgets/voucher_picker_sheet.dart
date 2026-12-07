@@ -221,7 +221,7 @@ class _VoucherPickerSheetState extends State<VoucherPickerSheet> {
                 Expanded(
                   child: AppInput(
                     controller: _manualCode,
-                    hintText: 'Nhập mã giảm giá',
+                    hintText: 'Ví dụ: BAKEAI10',
                     enabled: !_busy,
                   ),
                 ),

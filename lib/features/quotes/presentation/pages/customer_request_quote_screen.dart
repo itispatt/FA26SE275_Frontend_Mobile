@@ -907,7 +907,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
             AppInput(
               controller: _contactPhone,
               label: 'Số điện thoại liên hệ',
-              hintText: '09xxxxxxxx',
+              hintText: '0901234567',
               errorText: _phoneError,
               keyboardType: TextInputType.phone,
               maxLength: _maxPhoneLength,
@@ -916,7 +916,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            AppInput(controller: _contactName, label: 'Tên liên hệ (không bắt buộc)', maxLength: _maxContactNameLength),
+            AppInput(controller: _contactName, label: 'Tên liên hệ (không bắt buộc)', hintText: 'Nguyễn Văn A', maxLength: _maxContactNameLength),
             const SizedBox(height: AppSpacing.md),
             AppInput(
               controller: _content,

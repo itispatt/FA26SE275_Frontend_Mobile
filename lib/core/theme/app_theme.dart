@@ -88,7 +88,7 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.input,
-        hintStyle: textTheme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
+        hintStyle: textTheme.bodyMedium?.copyWith(color: AppColors.mutedForeground.withValues(alpha: 0.5)),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm + 2,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
 import 'rate_limit_cooldown.dart';
@@ -131,14 +132,13 @@ class _OtpVerificationState extends State<OtpVerification> with RateLimitCooldow
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: AppSpacing.md),
-        TextField(
+        AppInput(
           controller: _code,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: InputDecoration(
-            labelText: 'Mã xác minh',
-            errorText: _codeError,
-          ),
+          label: 'Mã xác minh',
+          hintText: '123456',
+          errorText: _codeError,
         ),
         if (_errorMessage != null) ...[
           const SizedBox(height: AppSpacing.xs),

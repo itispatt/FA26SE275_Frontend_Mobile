@@ -3,6 +3,7 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
+import 'image_viewer.dart';
 import 'recipe_video_player.dart';
 
 /// One step of a recipe, drawn as a timeline entry: numbered marker on the
@@ -77,11 +78,14 @@ class StepCard extends StatelessWidget {
                             _ItemChip(
                               label: ingredient.label,
                               icon: Icons.egg_outlined,
-                              pending: !ingredient.inCatalog,
                               trailing: ingredientMarker?.call(ingredient),
                             ),
                           for (final tool in step.tools)
-                            _ItemChip(label: tool.label, icon: Icons.handyman_outlined, pending: !tool.inCatalog),
+                            // A count of 1 is implied for a tool; only show 2+.
+                            _ItemChip(
+                              label: tool.quantity == 1 ? tool.name : tool.label,
+                              icon: Icons.handyman_outlined,
+                            ),
                         ],
                       ),
                     ],
@@ -94,22 +98,54 @@ class StepCard extends StatelessWidget {
                           scrollDirection: Axis.horizontal,
                           itemCount: step.imageUrls.length,
                           separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-                          itemBuilder: (context, index) => ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Image.network(
-                              step.imageUrls[index],
-                              width: 128,
-                              height: 96,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                width: 128,
-                                height: 96,
-                                color: AppColors.muted,
-                                child: const Icon(
-                                  Icons.broken_image_outlined,
-                                  size: 20,
-                                  color: AppColors.mutedForeground,
-                                ),
+                          // Tap a thumbnail to view the step's photos full
+                          // screen (swipe between them, pinch to zoom).
+                          itemBuilder: (context, index) => Semantics(
+                            button: true,
+                            label: 'Xem ảnh ${index + 1} của bước ${step.stepNumber}',
+                            excludeSemantics: true,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              child: Stack(
+                                children: [
+                                  Image.network(
+                                    step.imageUrls[index],
+                                    width: 128,
+                                    height: 96,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) => Container(
+                                      width: 128,
+                                      height: 96,
+                                      color: AppColors.muted,
+                                      child: const Icon(
+                                        Icons.broken_image_outlined,
+                                        size: 20,
+                                        color: AppColors.mutedForeground,
+                                      ),
+                                    ),
+                                  ),
+                                  // Hint that the photo opens bigger.
+                                  Positioned(
+                                    right: 4,
+                                    bottom: 4,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black45,
+                                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                                      ),
+                                      child: const Icon(Icons.zoom_out_map, size: 14, color: Colors.white),
+                                    ),
+                                  ),
+                                  Positioned.fill(
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: InkWell(
+                                        onTap: () => showImageViewer(context, step.imageUrls, initialIndex: index),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -162,35 +198,34 @@ class _DurationPill extends StatelessWidget {
   }
 }
 
-/// Same outlined primary-tone chip as the ingredients tab's tool chips; an
-/// AI-created, not-yet-approved item ([pending]) is muted with a "Mới · chờ
-/// duyệt" suffix, like the ingredients tab's markers.
+/// Same outlined primary-tone chip as the ingredients tab's tool chips.
+/// Whether the item is already in the catalog or still AI-created
+/// (`AI_GENERATED`) isn't shown — it doesn't matter to the customer.
 class _ItemChip extends StatelessWidget {
-  const _ItemChip({required this.label, required this.icon, this.pending = false, this.trailing});
+  const _ItemChip({required this.label, required this.icon, this.trailing});
 
   final String label;
   final IconData icon;
-  final bool pending;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final color = pending ? AppColors.mutedForeground : AppColors.primary;
+    const color = AppColors.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: pending ? AppColors.border : AppColors.primaryContainer),
-        color: pending ? null : AppColors.surfaceContainerLow,
+        border: Border.all(color: AppColors.primaryContainer),
+        color: AppColors.surfaceContainerLow,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(pending ? Icons.help_outline : icon, size: 14, color: color),
+          Icon(icon, size: 14, color: color),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              pending ? '$label · Mới · chờ duyệt' : label,
+              label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
             ),
           ),

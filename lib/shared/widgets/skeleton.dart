@@ -509,7 +509,7 @@ class LinesSkeleton extends StatelessWidget {
 
 /// Placeholder for one form field shaped like `AppInput`: an optional label
 /// line above a 48dp rounded input box. Pass `labelWidth: null` for fields
-/// whose label sits inside the box (e.g. a dropdown with `labelText`).
+/// without a label above them.
 class FormFieldSkeleton extends StatelessWidget {
   const FormFieldSkeleton({
     super.key,
