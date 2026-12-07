@@ -133,9 +133,15 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// Ratings, comments and bookmark state — all keyed on [_recipe], so only
   /// started once it's set.
   void _loadExtras() {
-    _loadRating();
-    _loadComments();
-    _syncBookmark();
+    // A PERSONAL recipe has no reviews tab and can't be bookmarked; the BE
+    // answers its comments with 404 `RECIPE_NOT_PUBLISHED`, so skip them all.
+    if (_recipe.isPersonal) {
+      _commentsLoading = false;
+    } else {
+      _loadRating();
+      _loadComments();
+      _syncBookmark();
+    }
     if (widget.initialDiscrepancies == null) _loadDiscrepancies();
   }
 
@@ -432,21 +438,23 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 onPressed: _exportingPdf ? null : _exportPdf,
               ),
             if (recipe.isPersonal)
-              IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xoá công thức', onPressed: _deleteRecipe),
-            IconButton(
-              icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
-              onPressed: () async {
-                try {
-                  final isBookmarked = await _recipeService.toggleBookmark(recipe.id, recommId: recipe.recommId);
-                  if (!mounted) return;
-                  setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
-                } catch (e) {
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
-                }
-              },
-              tooltip: recipe.isBookmarked ? 'Bỏ lưu' : 'Lưu',
-            ),
+              IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xoá công thức', onPressed: _deleteRecipe)
+            // The BE refuses to bookmark a PERSONAL recipe, even the owner's own.
+            else
+              IconButton(
+                icon: Icon(recipe.isBookmarked ? Icons.bookmark : Icons.bookmark_border),
+                onPressed: () async {
+                  try {
+                    final isBookmarked = await _recipeService.toggleBookmark(recipe.id, recommId: recipe.recommId);
+                    if (!mounted) return;
+                    setState(() => _recipe = recipe.copyWith(isBookmarked: isBookmarked));
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật công thức đã lưu.'))));
+                  }
+                },
+                tooltip: recipe.isBookmarked ? 'Bỏ lưu' : 'Lưu',
+              ),
           ],
         ),
         // The media slot scrolls away with the page; only the tab bar stays

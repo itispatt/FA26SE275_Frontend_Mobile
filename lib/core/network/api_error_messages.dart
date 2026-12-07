@@ -8,6 +8,13 @@ const Map<String, String> _messagesByCode = {
   // Account (`CustomerErrorCode`)
   'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
 
+  // Recipe — a customer only reaches PUBLISHED recipes (and their own
+  // PERSONAL one); a DRAFT/HIDDEN recipe answers 404 so the BE never confirms
+  // it exists. Comments, ratings and bookmarks need a PUBLISHED recipe.
+  'RECIPE_NOT_FOUND': 'Công thức này không còn tồn tại hoặc đã bị ẩn.',
+  'RECIPE_NOT_PUBLISHED': 'Công thức này không còn tồn tại hoặc đã bị ẩn.',
+  'RECIPE_ACCESS_DENIED': 'Bạn không có quyền thao tác trên công thức này.',
+
   // Voucher (`VoucherErrorCode`) — the seven a customer can hit at
   // `/vouchers/validate`, `/orders/preview-points` and `POST /orders`.
   'VOUCHER_NOT_FOUND': 'Mã giảm giá không tồn tại.',
@@ -60,6 +67,11 @@ const Set<String> voucherErrorCodes = {
 };
 
 bool isVoucherError(Object error) => voucherErrorCodes.contains(backendErrorCode(error));
+
+/// The Vietnamese message for [error]'s backend `code`, or null when the code
+/// is missing or unmapped — for services that otherwise prefix their own
+/// "Không thể …: " context onto the backend's message.
+String? knownApiErrorMessage(Object error) => _messagesByCode[backendErrorCode(error)];
 
 /// Message a customer can act on. Order of preference: a known `code`, then
 /// the backend's own `message` (DTO-validation failures only carry that),

@@ -35,6 +35,11 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   int _requestSeq = 0;
   final _recipeService = RecipeService();
   final _search = TextEditingController();
+  static const _searchDebounce = Duration(milliseconds: 400);
+  Timer? _searchTimer;
+  // Query of the last request sent, so typing that ends up unchanged
+  // (extra spaces, delete-and-retype) doesn't flash the skeleton again.
+  String _lastQuery = '';
 
   /// Filter sheet selection, shared by both tabs.
   Map<String, Object> _filters = {};
@@ -53,7 +58,10 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     super.initState();
     _tabs = TabController(length: 2, vsync: this)
       ..addListener(() {
-        if (!_tabs.indexIsChanging) _load();
+        if (!_tabs.indexIsChanging) {
+          _searchTimer?.cancel();
+          _load();
+        }
       });
     _scroll.addListener(_onScroll);
     _load();
@@ -61,6 +69,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _scroll.dispose();
     _tabs.dispose();
     _search.dispose();
@@ -72,6 +81,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   /// SnackBar instead of the error state.
   Future<void> _load({bool refresh = false}) async {
     final seq = ++_requestSeq;
+    final query = _normalizedQuery;
+    _lastQuery = query;
     setState(() {
       // Bumping the seq orphans any in-flight `_loadMore`, so its footer
       // spinner has to be cleared here either way.
@@ -86,7 +97,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     });
     try {
       final response = await _recipeService.search(
-        query: _search.text,
+        query: query,
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
@@ -127,7 +138,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
     setState(() => _isLoadingMore = true);
     try {
       final response = await _recipeService.search(
-        query: _search.text,
+        query: _lastQuery,
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
@@ -155,7 +166,30 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
 
   bool get _isPersonalTab => _tabs.index == 1;
 
-  void _applySearch() => _load();
+  /// Trimmed with inner whitespace collapsed. Diacritics and case are left
+  /// as typed: the BE does the Vietnamese matching, and `normalizeForSearch`
+  /// (which folds y→i) would change what the user meant.
+  String get _normalizedQuery => _search.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// Search button / keyboard action: runs immediately, skipping the debounce.
+  void _applySearch() {
+    _searchTimer?.cancel();
+    _load();
+  }
+
+  void _onSearchChanged(String _) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(_searchDebounce, () {
+      if (!mounted || _normalizedQuery == _lastQuery) return;
+      _load();
+    });
+  }
+
+  void _clearSearch() {
+    _searchTimer?.cancel();
+    _search.clear();
+    if (_lastQuery.isNotEmpty) _load();
+  }
 
   /// Sheet (pick + validate + confirm price) → full-screen processing page.
   /// Whatever happens there, "Của tôi" is reloaded on return: even a failed
@@ -212,6 +246,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   }
 
   void _clearFilters() {
+    _searchTimer?.cancel();
     _search.clear();
     setState(() => _filters = {});
     _load();
@@ -289,13 +324,28 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
                     controller: _search,
                     decoration: InputDecoration(
                       hintText: 'Tìm công thức theo tên',
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.search),
-                        tooltip: 'Tìm kiếm',
-                        onPressed: _applySearch,
+                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _search,
+                        builder: (context, value, _) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (value.text.isNotEmpty)
+                              IconButton(
+                                icon: const Icon(Icons.close),
+                                tooltip: 'Xóa',
+                                onPressed: _clearSearch,
+                              ),
+                            IconButton(
+                              icon: const Icon(Icons.search),
+                              tooltip: 'Tìm kiếm',
+                              onPressed: _applySearch,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     textInputAction: TextInputAction.search,
+                    onChanged: _onSearchChanged,
                     onSubmitted: (_) => _applySearch(),
                   ),
                 ),

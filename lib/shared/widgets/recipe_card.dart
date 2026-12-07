@@ -92,14 +92,16 @@ class RecipeCard extends StatelessWidget {
                         child: Text(recipe.title, style: theme.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
                       ),
                     ),
-                    IconButton(
-                      onPressed: onBookmarkTap,
-                      icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border, color: AppColors.primary),
-                      iconSize: 20,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                      tooltip: isBookmarked ? 'Bỏ lưu' : 'Lưu',
-                    ),
+                    // The BE refuses to bookmark a PERSONAL recipe, even the owner's own.
+                    if (onBookmarkTap != null && !recipe.isPersonal)
+                      IconButton(
+                        onPressed: onBookmarkTap,
+                        icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border, color: AppColors.primary),
+                        iconSize: 20,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        tooltip: isBookmarked ? 'Bỏ lưu' : 'Lưu',
+                      ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xs),

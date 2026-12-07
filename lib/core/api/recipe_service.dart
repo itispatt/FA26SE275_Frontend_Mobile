@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
+import '../network/api_error_messages.dart';
 import '../network/dio_client.dart';
 import '../../features/recipes/domain/entities/comment.dart';
 import '../../features/recipes/domain/entities/recipe.dart';
@@ -47,12 +48,14 @@ class RecipeService {
   final Map<String, String> _bookmarkIdByRecipe = {};
   bool _bookmarksLoaded = false;
 
-  /// Number of saved recipes, kept current by every load and change of the
-  /// bookmark cache. Null until the first successful load.
+  /// Number of saved recipes: the server's `totalElements` from each load
+  /// (not the cache's length, which stops at one page), then nudged by every
+  /// change made here. Null until the first successful load.
   ValueListenable<int?> get bookmarkCount => _bookmarkCount;
   final _bookmarkCount = ValueNotifier<int?>(null);
+  int _bookmarkTotal = 0;
 
-  void _publishBookmarkCount() => _bookmarkCount.value = _bookmarkIdByRecipe.length;
+  void _publishBookmarkTotal(int total) => _bookmarkCount.value = _bookmarkTotal = total < 0 ? 0 : total;
   String? _customerId;
   String? _myUserId;
 
@@ -72,6 +75,7 @@ class RecipeService {
   void resetSession() {
     _bookmarkIdByRecipe.clear();
     _bookmarksLoaded = false;
+    _bookmarkTotal = 0;
     _bookmarkCount.value = null;
     _customerId = null;
     _myUserId = null;
@@ -178,7 +182,7 @@ class RecipeService {
           .toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(id))
           .copyWith(rating: stats.rating, category: _categoryNameById[model.categoryId] ?? '');
     } on DioException catch (e) {
-      throw Exception('Không thể tải công thức: ${e.message}');
+      throw Exception(_failure('Không thể tải công thức', e));
     }
   }
 
@@ -224,8 +228,8 @@ class RecipeService {
   Future<void> deleteRecipe(String id) async {
     try {
       await _dio.delete<void>('${ApiConstants.recipes}/$id/permanent');
-      _bookmarkIdByRecipe.remove(id);
-      if (_bookmarksLoaded) _publishBookmarkCount();
+      final wasBookmarked = _bookmarkIdByRecipe.remove(id) != null;
+      if (_bookmarksLoaded && wasBookmarked) _publishBookmarkTotal(_bookmarkTotal - 1);
     } on DioException catch (e) {
       throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
     }
@@ -606,7 +610,8 @@ class RecipeService {
         _bookmarkIdByRecipe[m['recipeId'] as String] = m['id'] as String;
       }
       _bookmarksLoaded = true;
-      _publishBookmarkCount();
+      // The BE counts only bookmarks of PUBLISHED recipes, same as `content`.
+      _publishBookmarkTotal((page['totalElements'] as num?)?.toInt() ?? _bookmarkIdByRecipe.length);
     } on DioException catch (e) {
       if (force) throw Exception(_backendMessage(e));
       // Not signed in yet, or a transient failure — leave bookmarks unknown
@@ -623,6 +628,11 @@ class RecipeService {
     return e.message ?? e.toString();
   }
 
+  /// `[action]: <backend message>`, except a code with its own Vietnamese
+  /// message (e.g. `RECIPE_NOT_PUBLISHED` once a recipe is hidden), which
+  /// replaces the backend's English text whole.
+  String _failure(String action, DioException e) => knownApiErrorMessage(e) ?? '$action: ${_backendMessage(e)}';
+
   /// Real backend call: creates via `POST /api/v1/recipe-bookmarks` or
   /// removes via `DELETE /api/v1/recipe-bookmarks/{id}`. Always force-syncs
   /// with the server first, rather than trusting the cache, so this can
@@ -634,7 +644,7 @@ class RecipeService {
       if (existingId != null) {
         await _dio.delete<void>('${ApiConstants.recipeBookmarks}/$existingId');
         _bookmarkIdByRecipe.remove(recipeId);
-        _publishBookmarkCount();
+        _publishBookmarkTotal(_bookmarkTotal - 1);
         return false;
       }
       try {
@@ -644,7 +654,7 @@ class RecipeService {
         );
         final created = res.data!['data'] as Map<String, dynamic>;
         _bookmarkIdByRecipe[recipeId] = created['id'] as String;
-        _publishBookmarkCount();
+        _publishBookmarkTotal(_bookmarkTotal + 1);
         return true;
       } on DioException {
         // The backend can hold a bookmark row our cache missed (e.g. a
@@ -658,7 +668,7 @@ class RecipeService {
         rethrow;
       }
     } on DioException catch (e) {
-      throw Exception('Không thể cập nhật trạng thái lưu: ${_backendMessage(e)}');
+      throw Exception(_failure('Không thể cập nhật trạng thái lưu', e));
     }
   }
 
@@ -668,12 +678,29 @@ class RecipeService {
   /// this screen always reflects the server, not whatever the cache held
   /// from earlier in the session.
   ///
-  /// Ordered newest bookmark first.
+  /// Ordered newest bookmark first. A recipe that fails to load (e.g. hidden
+  /// between the two calls) is left out instead of failing the whole list.
   Future<List<Recipe>> getBookmarked() async {
     try {
       await _ensureBookmarksLoaded(force: true);
       final recipeIds = _bookmarkIdByRecipe.keys.toList();
-      final recipes = await Future.wait(recipeIds.map(getById));
+      Object? firstError;
+      final results = await Future.wait(
+        recipeIds.map(
+          (id) => getById(id).then<Recipe?>(
+            (recipe) => recipe,
+            onError: (Object e) {
+              firstError ??= e;
+              return null;
+            },
+          ),
+        ),
+      );
+      final recipes = results.whereType<Recipe>().toList();
+      // Every load failing points at the network, not at hidden recipes —
+      // surface it rather than show an empty "Đã lưu" list.
+      final error = firstError;
+      if (recipes.isEmpty && error != null) throw error;
       return recipes;
     } on DioException catch (e) {
       throw Exception('Không thể tải công thức đã lưu: ${e.message}');
@@ -753,7 +780,7 @@ class RecipeService {
         await _dio.post<void>(ApiConstants.recipeRatings, data: data);
       }
     } on DioException catch (e) {
-      throw Exception('Không thể gửi đánh giá: ${e.message}');
+      throw Exception(_failure('Không thể gửi đánh giá', e));
     }
   }
 
@@ -802,7 +829,7 @@ class RecipeService {
       topLevel.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return topLevel;
     } on DioException catch (e) {
-      throw Exception('Không thể tải bình luận: ${_backendMessage(e)}');
+      throw Exception(_failure('Không thể tải bình luận', e));
     } catch (e) {
       throw Exception('Không thể tải bình luận: $e');
     }
@@ -827,7 +854,7 @@ class RecipeService {
         data: {'recipeId': recipeId, 'content': content, if (parentId != null) 'parentId': parentId},
       );
     } on DioException catch (e) {
-      throw Exception('Không thể đăng bình luận: ${_backendMessage(e)}');
+      throw Exception(_failure('Không thể đăng bình luận', e));
     }
   }
 
