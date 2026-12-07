@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/skeleton.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -98,11 +99,16 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   bool _viewRecorded = false;
   bool _exportingPdf = false;
   final _comment = TextEditingController();
+  /// Stars currently picked in the form; [_savedRating] is the score the
+  /// backend has (0 = not rated yet). They differ until the form is sent.
   int _myRating = 0;
+  int _savedRating = 0;
+  bool _submittingReview = false;
   Map<int, int> _ratingBreakdown = const {};
   late Recipe _recipe;
   List<Comment> _comments = const [];
   bool _commentsLoading = true;
+  bool _commentsError = false;
   bool _detailLoading = true;
 
   /// Video-extraction discrepancies (owner only), grouped for display.
@@ -271,9 +277,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     }
   }
 
-  /// Mirrors [_loadRating]: a comment-loading hiccup shouldn't interrupt
-  /// browsing the rest of the recipe, so this fails quietly to an empty list
-  /// rather than surfacing a SnackBar on every screen open.
+  /// A comment-loading hiccup shouldn't interrupt browsing the rest of the
+  /// recipe, so a failure only flips [_commentsError] — the reviews tab then
+  /// shows an inline error with "Thử lại" instead of a misleading empty list.
   Future<void> _loadComments() async {
     try {
       final comments = await _recipeService.getComments(_recipe.id);
@@ -281,11 +287,23 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       setState(() {
         _comments = comments;
         _commentsLoading = false;
+        _commentsError = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _commentsLoading = false);
+      setState(() {
+        _commentsLoading = false;
+        _commentsError = true;
+      });
     }
+  }
+
+  void _retryComments() {
+    setState(() {
+      _commentsLoading = true;
+      _commentsError = false;
+    });
+    _loadComments();
   }
 
   /// The recipe passed in from the list card has a default/unset [Recipe.rating]
@@ -303,7 +321,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       setState(() {
         _recipe = _recipe.copyWith(rating: stats.rating);
         _ratingBreakdown = stats.breakdown;
-        _myRating = mine?.score ?? 0;
+        _savedRating = mine?.score ?? 0;
+        // Don't overwrite stars the user already picked while this loaded.
+        if (_myRating == 0) _myRating = _savedRating;
       });
     } catch (_) {
       // Keep whatever rating the recipe already carried; not worth failing
@@ -323,14 +343,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xoá công thức?'),
-        content: const Text('Công thức cá nhân này sẽ bị xoá vĩnh viễn. Điểm đã dùng để tạo sẽ không được hoàn.'),
+        title: const Text('Xóa công thức?'),
+        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để tạo sẽ không được hoàn.'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Hủy')),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Xoá'),
+            child: const Text('Xóa'),
           ),
         ],
       ),
@@ -339,11 +359,11 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     try {
       await _recipeService.deleteRecipe(_recipe.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã xoá công thức')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã xóa công thức')));
       context.pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xoá công thức.'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xóa công thức.'))));
     }
   }
 
@@ -354,15 +374,21 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
-  /// Submits the star rating (if the user picked one) and posts the comment
-  /// text (if any) as a new top-level comment — both live in the same "Viết
-  /// đánh giá" form, but are two independent backend calls.
+  /// Submits the star rating (only if it differs from the saved one) and
+  /// posts the comment text (if any) as a new top-level comment — both live
+  /// in the same "Đánh giá của bạn" form, but are two independent backend
+  /// calls. [_submittingReview] guards against a double tap posting twice.
   Future<void> _submitReview() async {
+    if (_submittingReview) return;
     final content = _comment.text.trim();
-    if (_myRating < 1 && content.isEmpty) return;
+    final ratingChanged = _myRating >= 1 && _myRating != _savedRating;
+    if (!ratingChanged && content.isEmpty) return;
+    setState(() => _submittingReview = true);
     try {
-      if (_myRating >= 1) {
+      if (ratingChanged) {
         await _recipeService.submitRating(_recipe.id, _myRating, recommId: _recipe.recommId);
+        // Saved now, so a retry after a failed comment won't resend the score.
+        _savedRating = _myRating;
         final stats = await _recipeService.getRatingStats(_recipe.id);
         if (!mounted) return;
         setState(() {
@@ -376,40 +402,52 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
         await _loadComments();
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã đăng đánh giá')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(content.isEmpty ? 'Đã cập nhật đánh giá' : 'Đã đăng đánh giá')),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể đăng đánh giá.'))));
+    } finally {
+      if (mounted) setState(() => _submittingReview = false);
     }
   }
 
-  Future<void> _postReply(String parentId, String content) async {
+  /// Reply/edit/delete return whether the call succeeded, so the reviews tab
+  /// can keep its spinner up until then and keep the typed text on failure.
+  Future<bool> _postReply(String parentId, String content) async {
     try {
       await _recipeService.createComment(_recipe.id, content, parentId: parentId);
       await _loadComments();
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi phản hồi.'))));
+      return false;
     }
   }
 
-  Future<void> _editComment(Comment comment, String content) async {
+  Future<bool> _editComment(Comment comment, String content) async {
     try {
       await _recipeService.updateComment(comment.id, content);
       await _loadComments();
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể sửa bình luận.'))));
+      return false;
     }
   }
 
-  Future<void> _deleteComment(Comment comment) async {
+  Future<bool> _deleteComment(Comment comment) async {
     try {
       await _recipeService.deleteComment(comment.id);
       await _loadComments();
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xoá bình luận.'))));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể xóa bình luận.'))));
+      return false;
     }
   }
 
@@ -438,7 +476,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 onPressed: _exportingPdf ? null : _exportPdf,
               ),
             if (recipe.isPersonal)
-              IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xoá công thức', onPressed: _deleteRecipe)
+              IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Xóa công thức', onPressed: _deleteRecipe)
             // The BE refuses to bookmark a PERSONAL recipe, even the owner's own.
             else
               IconButton(
@@ -505,10 +543,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                   ratingBreakdown: _ratingBreakdown,
                   commentController: _comment,
                   myRating: _myRating,
+                  savedRating: _savedRating,
                   onRatingChanged: (value) => setState(() => _myRating = value),
                   onSubmit: _submitReview,
+                  submitting: _submittingReview,
                   comments: _comments,
                   commentsLoading: _commentsLoading,
+                  commentsError: _commentsError,
+                  onRetryComments: _retryComments,
                   onReply: _postReply,
                   onEdit: _editComment,
                   onDelete: _deleteComment,
@@ -978,8 +1020,12 @@ class _ReviewsTab extends StatefulWidget {
     required this.myRating,
     required this.onRatingChanged,
     required this.onSubmit,
+    required this.savedRating,
+    required this.submitting,
     required this.comments,
     required this.commentsLoading,
+    required this.commentsError,
+    required this.onRetryComments,
     required this.onReply,
     required this.onEdit,
     required this.onDelete,
@@ -991,14 +1037,21 @@ class _ReviewsTab extends StatefulWidget {
   /// [RecipeService.getRatingStats] — the backend has no breakdown endpoint.
   final Map<int, int> ratingBreakdown;
   final TextEditingController commentController;
+
+  /// Stars picked in the form vs. the score already saved on the backend
+  /// (0 = none); they differ until the form is sent.
   final int myRating;
+  final int savedRating;
   final ValueChanged<int> onRatingChanged;
   final VoidCallback onSubmit;
+  final bool submitting;
   final List<Comment> comments;
   final bool commentsLoading;
-  final void Function(String parentId, String content) onReply;
-  final void Function(Comment comment, String content) onEdit;
-  final void Function(Comment comment) onDelete;
+  final bool commentsError;
+  final VoidCallback onRetryComments;
+  final Future<bool> Function(String parentId, String content) onReply;
+  final Future<bool> Function(Comment comment, String content) onEdit;
+  final Future<bool> Function(Comment comment) onDelete;
 
   @override
   State<_ReviewsTab> createState() => _ReviewsTabState();
@@ -1010,6 +1063,10 @@ class _ReviewsTabState extends State<_ReviewsTab> {
   final _reply = TextEditingController();
   final _edit = TextEditingController();
 
+  /// Comment whose reply/edit/delete call is in flight: its "Gửi"/"Lưu"
+  /// button spins and its menu is hidden, so a double tap can't send twice.
+  String? _busyId;
+
   @override
   void dispose() {
     _reply.dispose();
@@ -1019,95 +1076,166 @@ class _ReviewsTabState extends State<_ReviewsTab> {
 
   int _countAll(List<Comment> comments) => comments.fold(0, (sum, c) => sum + 1 + _countAll(c.replies));
 
+  /// Runs one comment action with [_busyId] set; returns whether it worked.
+  Future<bool> _runBusy(String commentId, Future<bool> Function() action) async {
+    if (_busyId != null) return false;
+    setState(() => _busyId = commentId);
+    try {
+      return await action();
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  String _ratingStatus() {
+    final picked = widget.myRating;
+    final saved = widget.savedRating;
+    if (picked == 0) return 'Chạm vào sao để chấm điểm';
+    if (picked == saved) return 'Bạn đã chấm $saved/5 · chạm để đổi';
+    return 'Đã chọn $picked/5 · chưa gửi';
+  }
+
+  Widget _reviewForm(TextTheme theme) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Đánh giá của bạn', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(
+            _ratingStatus(),
+            style: theme.bodySmall?.copyWith(
+              color: widget.myRating > 0 && widget.myRating != widget.savedRating
+                  ? AppColors.primary
+                  : AppColors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: RatingBar(
+              value: widget.myRating.toDouble(),
+              size: 36,
+              onChanged: widget.submitting ? null : widget.onRatingChanged,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const AppFieldLabel('Chia sẻ cảm nhận (không bắt buộc)'),
+          // Grows from 3 to 6 lines, then scrolls inside the field.
+          TextField(
+            controller: widget.commentController,
+            enabled: !widget.submitting,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: Comment.maxLength,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'Ví dụ: Bánh mềm, vị vừa ăn',
+              helperText: 'Mỗi lần gửi sẽ thêm một bình luận mới. Sửa bình luận cũ bằng nút ⋯ bên dưới.',
+              helperMaxLines: 2,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          // Rebuilds on typing so the button enables as soon as there's text.
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: widget.commentController,
+            builder: (context, value, _) {
+              final hasText = value.text.trim().isNotEmpty;
+              final ratingChanged = widget.myRating >= 1 && widget.myRating != widget.savedRating;
+              final canSubmit = hasText || ratingChanged;
+              final ratingOnlyUpdate = !hasText && widget.savedRating > 0;
+              return AppButton(
+                label: ratingOnlyUpdate ? 'Cập nhật đánh giá' : 'Gửi đánh giá',
+                isLoading: widget.submitting,
+                onPressed: canSubmit ? widget.onSubmit : null,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _commentTile(Comment comment) {
+    return _CommentTile(
+      comment: comment,
+      depth: 0,
+      busyId: _busyId,
+      onReplyTap: _toggleReply,
+      replyingToId: _replyingToId,
+      reply: _reply,
+      onPostReply: (parentId) async {
+        final content = _reply.text.trim();
+        if (content.isEmpty) return;
+        final ok = await _runBusy(parentId, () => widget.onReply(parentId, content));
+        if (!ok || !mounted) return;
+        setState(() {
+          _replyingToId = null;
+          _reply.clear();
+        });
+      },
+      editingId: _editingId,
+      edit: _edit,
+      onEditTap: _toggleEdit,
+      onSaveEdit: (c) async {
+        final content = _edit.text.trim();
+        if (content.isEmpty) return;
+        final ok = await _runBusy(c.id, () => widget.onEdit(c, content));
+        if (!ok || !mounted) return;
+        setState(() {
+          _editingId = null;
+          _edit.clear();
+        });
+      },
+      onDelete: (c) => _confirmDelete(context, c),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final recipe = widget.recipe;
     final totalComments = _countAll(widget.comments);
+    final showList = !widget.commentsLoading && !widget.commentsError && widget.comments.isNotEmpty;
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.base),
-      children: [
-        _RatingSummary(rating: recipe.rating, breakdown: widget.ratingBreakdown),
-        const SizedBox(height: AppSpacing.md),
-        AppCard(
+    // Fixed rows above the comments; the comments themselves are built
+    // lazily by [ListView.builder] as they scroll into view.
+    final header = <Widget>[
+      _RatingSummary(rating: recipe.rating, breakdown: widget.ratingBreakdown),
+      const SizedBox(height: AppSpacing.md),
+      _reviewForm(theme),
+      const SizedBox(height: AppSpacing.lg),
+      _SectionHeader(
+        title: 'Bình luận',
+        count: widget.commentsLoading || widget.commentsError ? null : totalComments,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      if (widget.commentsLoading)
+        const _CommentsSkeleton()
+      else if (widget.commentsError)
+        StateMessage.error(message: 'Không thể tải bình luận.', onRetry: widget.onRetryComments)
+      else if (widget.comments.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Đánh giá của bạn', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
+              const Icon(Icons.chat_bubble_outline, size: 32, color: AppColors.mutedForeground),
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                widget.myRating > 0 ? 'Bạn đã chấm ${widget.myRating} sao · chạm để đổi' : 'Chạm vào sao để chấm điểm',
+                'Chưa có bình luận nào. Hãy là người đầu tiên!',
                 style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: RatingBar(value: widget.myRating.toDouble(), size: 36, onChanged: widget.onRatingChanged),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppInput(
-                controller: widget.commentController,
-                label: 'Chia sẻ cảm nhận (không bắt buộc)',
-                hintText: 'Ví dụ: Bánh mềm, vị vừa ăn',
-                maxLines: 3,
-                maxLength: Comment.maxLength,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(label: 'Gửi đánh giá', onPressed: widget.onSubmit),
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        _SectionHeader(title: 'Bình luận', count: widget.commentsLoading ? null : totalComments),
-        const SizedBox(height: AppSpacing.sm),
-        if (widget.commentsLoading)
-          const _CommentsSkeleton()
-        else if (widget.comments.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            child: Column(
-              children: [
-                const Icon(Icons.chat_bubble_outline, size: 32, color: AppColors.mutedForeground),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Chưa có bình luận nào. Hãy là người đầu tiên!',
-                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-                ),
-              ],
-            ),
-          )
-        else
-          for (final comment in widget.comments)
-            _CommentTile(
-              comment: comment,
-              depth: 0,
-              onReplyTap: _toggleReply,
-              replyingToId: _replyingToId,
-              reply: _reply,
-              onPostReply: (parentId) {
-                final content = _reply.text.trim();
-                if (content.isEmpty) return;
-                widget.onReply(parentId, content);
-                setState(() {
-                  _replyingToId = null;
-                  _reply.clear();
-                });
-              },
-              editingId: _editingId,
-              edit: _edit,
-              onEditTap: _toggleEdit,
-              onSaveEdit: (c) {
-                final content = _edit.text.trim();
-                if (content.isEmpty) return;
-                widget.onEdit(c, content);
-                setState(() {
-                  _editingId = null;
-                  _edit.clear();
-                });
-              },
-              onDelete: (c) => _confirmDelete(context, c),
-            ),
-      ],
+    ];
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppSpacing.base),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: header.length + (showList ? widget.comments.length : 0),
+      itemBuilder: (context, index) =>
+          index < header.length ? header[index] : _commentTile(widget.comments[index - header.length]),
     );
   }
 
@@ -1138,11 +1266,15 @@ class _ReviewsTabState extends State<_ReviewsTab> {
         content: const Text('Bạn có chắc muốn xóa bình luận này?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xóa')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
+            child: const Text('Xóa'),
+          ),
         ],
       ),
     );
-    if (confirmed == true) widget.onDelete(comment);
+    if (confirmed == true) await _runBusy(comment.id, () => widget.onDelete(comment));
   }
 }
 
@@ -1150,6 +1282,7 @@ class _CommentTile extends StatelessWidget {
   const _CommentTile({
     required this.comment,
     required this.depth,
+    required this.busyId,
     required this.onReplyTap,
     required this.replyingToId,
     required this.reply,
@@ -1163,6 +1296,9 @@ class _CommentTile extends StatelessWidget {
 
   final Comment comment;
   final int depth;
+
+  /// Comment whose reply/edit/delete is in flight (see `_ReviewsTabState`).
+  final String? busyId;
   final ValueChanged<String> onReplyTap;
   final String? replyingToId;
   final TextEditingController reply;
@@ -1177,6 +1313,7 @@ class _CommentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final isEditing = editingId == comment.id;
+    final busy = busyId == comment.id;
     final isReply = depth > 0;
     final edited = comment.updatedAt != null && comment.updatedAt!.difference(comment.createdAt).inSeconds > 5;
 
@@ -1208,7 +1345,7 @@ class _CommentTile extends StatelessWidget {
                     ),
                     const Spacer(),
                     // A deleted comment (kept only because it has replies) can't be edited or deleted again.
-                    if (comment.isMine && !comment.deleted)
+                    if (comment.isMine && !comment.deleted && !busy)
                       SizedBox(
                         height: 24,
                         width: 32,
@@ -1240,7 +1377,12 @@ class _CommentTile extends StatelessWidget {
                     children: [
                       TextButton(onPressed: () => onEditTap(comment), child: const Text('Hủy')),
                       const SizedBox(width: AppSpacing.xs),
-                      AppButton(label: 'Lưu', size: AppButtonSize.sm, onPressed: () => onSaveEdit(comment)),
+                      AppButton(
+                        label: 'Lưu',
+                        size: AppButtonSize.sm,
+                        isLoading: busy,
+                        onPressed: () => onSaveEdit(comment),
+                      ),
                     ],
                   ),
                 ] else
@@ -1293,7 +1435,12 @@ class _CommentTile extends StatelessWidget {
                     children: [
                       TextButton(onPressed: () => onReplyTap(comment.id), child: const Text('Hủy')),
                       const SizedBox(width: AppSpacing.xs),
-                      AppButton(label: 'Gửi', size: AppButtonSize.sm, onPressed: () => onPostReply(comment.id)),
+                      AppButton(
+                        label: 'Gửi',
+                        size: AppButtonSize.sm,
+                        isLoading: busy,
+                        onPressed: () => onPostReply(comment.id),
+                      ),
                     ],
                   ),
                 ],
@@ -1309,6 +1456,7 @@ class _CommentTile extends StatelessWidget {
         _CommentTile(
           comment: child,
           depth: depth + 1,
+          busyId: busyId,
           onReplyTap: onReplyTap,
           replyingToId: replyingToId,
           reply: reply,
