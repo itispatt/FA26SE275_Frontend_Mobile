@@ -6,7 +6,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/notification_bell_button.dart';
-import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
@@ -30,66 +29,103 @@ class CustomerHomeScreen extends StatefulWidget {
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   final _recipeService = RecipeService();
   final _productService = ProductService();
+
+  /// How many newest products the horizontal strip shows.
+  static const _newestProductCount = 6;
+
+  // Each section loads and fails on its own, so a products error never hides
+  // the recommendations (and vice versa).
   List<Product> _products = [];
+  bool _productsLoading = true;
+  String? _productsError;
+
   List<RecipeRecommendationItem> _recommendations = [];
-  bool _isLoading = true;
-  String? _error;
+  bool _recommendationsLoading = true;
+  String? _recommendationsError;
 
   bool _initialLoadStarted = false;
+
+  /// `/recommendations/recipes` is CUSTOMER only (BE 401s guests).
+  bool get _isCustomer => AuthScope.of(context).isAuthenticated;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Kicked off here rather than `initState` so it's safe to reintroduce an
-    // inherited-widget read (e.g. `AuthScope.of(context)` for
-    // `isAuthenticated`, needed again once the recommendations call below is
-    // re-enabled) without hitting "called before initState() completed".
+    // Here rather than `initState`: [_isCustomer] reads an inherited widget.
     if (!_initialLoadStarted) {
       _initialLoadStarted = true;
-      _load();
+      _loadProducts();
+      if (_isCustomer) _loadRecommendations();
     }
   }
 
-  /// [refresh] is pull-to-refresh: the current content stays on screen
-  /// (no skeleton swap under the indicator) and a failure keeps it, showing a
-  /// SnackBar instead of replacing the page with the error state.
-  Future<void> _load({bool refresh = false}) async {
+  /// [refresh] is pull-to-refresh: current content stays on screen and a
+  /// failure keeps it (SnackBar) instead of swapping in the error state.
+  Future<void> _loadProducts({bool refresh = false}) async {
     if (!refresh) {
       setState(() {
-        _isLoading = true;
-        _error = null;
+        _productsLoading = true;
+        _productsError = null;
       });
     }
     try {
-      // The home screen no longer calls `/api/v1/recipes/search` (backend N+1
-      // lazy-load made it too slow). `/recommendations/recipes` is CUSTOMER
-      // only (BE 401s guests), hence the `isAuthenticated` gate.
-      final isCustomer = AuthScope.of(context).isAuthenticated;
-      final products = await _productService.getAll();
-      final recommendations = isCustomer ? await _recipeService.getRecommendations() : null;
+      final products = await _productService.getNewest(size: _newestProductCount);
       if (!mounted) return;
       setState(() {
-        _products = products.data;
-        _recommendations = recommendations?.recipes ?? [];
-        _isLoading = false;
-        _error = null;
+        _products = products;
+        _productsLoading = false;
+        _productsError = null;
       });
     } catch (e) {
       if (!mounted) return;
-      if (refresh && _error == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể làm mới trang chủ.'))));
+      final message = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm mới.');
+      if (refresh && _productsError == null && _products.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
       setState(() {
-        _error = displayErrorMessage(e, fallback: 'Không thể tải trang chủ.');
-        _isLoading = false;
+        _productsError = message;
+        _productsLoading = false;
       });
     }
   }
 
-  Future<void> _refresh() => _load(refresh: true);
+  /// Recommendation logic is unchanged: one `getRecommendations()` call
+  /// (default `count`), shown in the BE's order, each recipe carrying the
+  /// response's `recommId` for attribution.
+  Future<void> _loadRecommendations({bool refresh = false}) async {
+    if (!refresh) {
+      setState(() {
+        _recommendationsLoading = true;
+        _recommendationsError = null;
+      });
+    }
+    try {
+      final recommendations = await _recipeService.getRecommendations();
+      if (!mounted) return;
+      setState(() {
+        _recommendations = recommendations.recipes;
+        _recommendationsLoading = false;
+        _recommendationsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final message = displayErrorMessage(e, fallback: 'Không thể tải gợi ý công thức.');
+      if (refresh && _recommendationsError == null && _recommendations.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      setState(() {
+        _recommendationsError = message;
+        _recommendationsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refresh() => Future.wait([
+    _loadProducts(refresh: true),
+    if (_isCustomer) _loadRecommendations(refresh: true),
+  ]);
 
   Future<void> _toggleRecommendedBookmark(Recipe recipe) async {
     try {
@@ -114,8 +150,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  /// Re-checks bookmark flags on the already-loaded [_recipes] against the
-  /// server — see [RecipeService.refreshBookmarkedIds].
+  /// Re-checks bookmark flags on the already-loaded recommendations against
+  /// the server — see [RecipeService.refreshBookmarkedIds].
   Future<void> _syncBookmarkFlags() async {
     try {
       final ids = await _recipeService.refreshBookmarkedIds();
@@ -135,100 +171,79 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  /// Static entry card to the AI ingredient picker — needs no data, so it is
-  /// shown as-is during the first load too.
-  Widget _buildAiCard(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return AppCard(
-      onTap: () => context.push(RoutePaths.customerAiIngredients),
-      child: Row(
-        children: [
-          const Icon(Icons.auto_awesome, color: AppColors.primary, size: 28),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Mình có thể làm món gì với nguyên liệu này?', style: theme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text('Cho chúng tôi biết nguyên liệu của bạn để AI gợi ý công thức.', style: theme.bodySmall),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right),
-        ],
+  List<Widget> _productSection() {
+    // Loaded fine but nothing to show → no heading over an empty strip.
+    if (!_productsLoading && _productsError == null && _products.isEmpty) return const [];
+    return [
+      const SizedBox(height: AppSpacing.lg),
+      _SectionHeader(
+        title: 'Sản phẩm mới',
+        actionLabel: 'Xem tất cả',
+        onAction: () => context.go(RoutePaths.customerShop),
       ),
-    );
+      const SizedBox(height: AppSpacing.sm),
+      if (_productsLoading)
+        const _ProductStripSkeleton()
+      else if (_productsError != null)
+        _SectionError(message: _productsError!, onRetry: _loadProducts)
+      else
+        SizedBox(
+          height: _ProductTile.height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            // Bleed to the screen edges so the last tile peeks out — a cue
+            // that the strip scrolls.
+            clipBehavior: Clip.none,
+            itemCount: _products.length,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+            itemBuilder: (context, index) => _ProductTile(product: _products[index]),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _recommendationSection() {
+    if (!_isCustomer) return const [];
+    final theme = Theme.of(context).textTheme;
+    return [
+      const SizedBox(height: AppSpacing.lg),
+      const _SectionHeader(title: 'Gợi ý riêng cho bạn'),
+      const SizedBox(height: 2),
+      Text(
+        'Dựa trên món bạn đã xem, trình độ và sở thích',
+        style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      if (_recommendationsLoading) ...[
+        const RecipeCardSkeleton(),
+        const SizedBox(height: AppSpacing.md),
+        const RecipeCardSkeleton(),
+      ] else if (_recommendationsError != null)
+        _SectionError(message: _recommendationsError!, onRetry: _loadRecommendations)
+      else if (_recommendations.isEmpty)
+        const _RecommendationsEmpty()
+      else
+        // Same order the BE returned — never re-sorted or filtered here.
+        for (final item in _recommendations) ...[
+          if (item.reasons.isNotEmpty) ...[
+            _ReasonLine(reasons: item.reasons),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          RecipeCard(
+            recipe: item.recipe,
+            onTap: () async {
+              await context.push(RoutePaths.customerRecipeDetail, extra: item.recipe);
+              _syncBookmarkFlags();
+            },
+            onBookmarkTap: () => _toggleRecommendedBookmark(item.recipe),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
-        body: Semantics(
-          label: 'Đang tải trang chủ',
-          liveRegion: true,
-          child: ListView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.base),
-            children: [
-              _buildAiCard(context),
-              const SizedBox(height: AppSpacing.lg),
-              const _HomeSectionTitleSkeleton(width: 168),
-              const SizedBox(height: AppSpacing.sm),
-              const _ProductBannerSkeleton(),
-              // Recommendations are CUSTOMER-only (see `_load`), so guests
-              // get no recipe placeholders that would then vanish.
-              if (AuthScope.of(context).isAuthenticated) ...[
-                const SizedBox(height: AppSpacing.lg),
-                const _HomeSectionTitleSkeleton(width: 190),
-                const SizedBox(height: AppSpacing.xs),
-                const AppSkeleton(width: 260, height: 12, borderRadius: 6),
-                const SizedBox(height: AppSpacing.md),
-                const RecipeCardSkeleton(),
-                const SizedBox(height: AppSpacing.md),
-                const RecipeCardSkeleton(),
-              ],
-            ],
-          ),
-        ),
-      );
-    }
-    if (_error != null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
-        body: RefreshIndicator(
-          onRefresh: _refresh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: AppSpacing.md),
-                        AppButton(label: 'Thử lại', onPressed: _load),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final theme = Theme.of(context).textTheme;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Trang chủ'), actions: const [NotificationBellButton()]),
       body: RefreshIndicator(
@@ -237,53 +252,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.base),
           children: [
-            _buildAiCard(context),
-            // Section headings share one style (titleLarge) so both sections
-            // read at the same level; the AI card title above is a card title.
-            // No products → no heading over an empty box.
-            if (_products.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text('Sản phẩm nổi bật', style: theme.titleLarge),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                height: 96,
-                child: PageView.builder(
-                  itemCount: _products.length > 3 ? 3 : _products.length,
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: _ProductBanner(product: _products[index]),
-                  ),
-                ),
-              ),
-            ],
-            if (_recommendations.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text('Gợi ý riêng cho bạn', style: theme.titleLarge),
-              const SizedBox(height: AppSpacing.xs),
-              Text('Dựa trên món bạn đã xem, trình độ và sở thích của bạn', style: theme.bodySmall),
-              const SizedBox(height: AppSpacing.md),
-              for (final item in _recommendations) ...[
-                RecipeCard(
-                  recipe: item.recipe,
-                  onTap: () async {
-                    await context.push(RoutePaths.customerRecipeDetail, extra: item.recipe);
-                    _syncBookmarkFlags();
-                  },
-                  onBookmarkTap: () => _toggleRecommendedBookmark(item.recipe),
-                ),
-                if (item.reasons.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      for (final reason in item.reasons) AppBadge(label: reason, variant: AppBadgeVariant.secondary),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.md),
-              ],
-            ],
+            // Static, needs no data — shown during the first load too.
+            const _AiHeroCard(),
+            ..._productSection(),
+            ..._recommendationSection(),
           ],
         ),
       ),
@@ -291,74 +263,171 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 }
 
-class _ProductBannerPlaceholder extends StatelessWidget {
-  const _ProductBannerPlaceholder();
+/// Entry to the "Quét AI" tab (photo → recognized ingredients → recipe
+/// suggestions; it also links to manual entry): a soft-tinted card (surface tint +
+/// thin primary border) with an outline CTA — stands out without shouting.
+class _AiHeroCard extends StatelessWidget {
+  const _AiHeroCard();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 24, color: AppColors.mutedForeground),
+    final theme = Theme.of(context).textTheme;
+    // `go`, not `push`: Quét AI is a shell tab — same as the bottom-nav button.
+    void open() => context.go(RoutePaths.customerAiCamera);
+    return Material(
+      color: AppColors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        side: BorderSide(color: AppColors.primaryContainer),
+      ),
+      child: InkWell(
+        onTap: open,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.auto_awesome, color: AppColors.primary, size: 24),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Có nguyên liệu, chưa biết làm gì?',
+                          style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Chụp ảnh nguyên liệu bạn có, AI sẽ gợi ý món phù hợp.',
+                          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Align(
+                alignment: Alignment.centerRight,
+                child: AppButton(
+                  label: 'Thử ngay',
+                  size: AppButtonSize.sm,
+                  icon: const Icon(Icons.arrow_forward, size: 16),
+                  onPressed: open,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _ProductBanner extends StatelessWidget {
-  const _ProductBanner({required this.product});
+/// Section heading (titleLarge) with an optional trailing text action.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.actionLabel, this.onAction});
 
-  final Product product;
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+        if (actionLabel != null)
+          TextButton(
+            onPressed: onAction,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [Text(actionLabel!), const Icon(Icons.chevron_right, size: 18)],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Why the BE recommended the recipe right below — attached to its card.
+class _ReasonLine extends StatelessWidget {
+  const _ReasonLine({required this.reasons});
+
+  final List<String> reasons;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 1),
+          child: Icon(Icons.auto_awesome, size: 14, color: AppColors.primary),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text(
+            reasons.join(' · '),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w500),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Inline error for one section; the rest of the page keeps working.
+class _SectionError extends StatelessWidget {
+  const _SectionError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.destructive, size: 20),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+        ],
+      ),
+    );
+  }
+}
+
+/// No recommendations yet (e.g. a brand-new customer with no history).
+class _RecommendationsEmpty extends StatelessWidget {
+  const _RecommendationsEmpty();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
-      child: Row(
+      child: Column(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: SizedBox(
-              width: 72,
-              height: 72,
-              child: product.imageUrl == null
-                  ? const _ProductBannerPlaceholder()
-                  : Image.network(
-                      product.imageUrl!,
-                      fit: BoxFit.cover,
-                      loadingBuilder: (context, child, progress) =>
-                          progress == null ? child : const _ProductBannerPlaceholder(),
-                      errorBuilder: (context, error, stackTrace) => const _ProductBannerPlaceholder(),
-                    ),
-            ),
+          const Icon(Icons.menu_book_outlined, size: 32, color: AppColors.mutedForeground),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Xem và lưu vài công thức để nhận gợi ý riêng cho bạn.',
+            textAlign: TextAlign.center,
+            style: theme.bodyMedium,
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(product.name, style: theme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(
-                  formatVnd(product.defaultUnit?.price ?? product.price),
-                  style: theme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: AppSpacing.md),
           AppButton(
-            label: 'Thêm',
-            size: AppButtonSize.sm,
-            // Disabled when nothing can be bought (sold out / discontinued).
-            onPressed: !product.isPurchasable
-                ? null
-                : () {
-                    CartScope.of(context).addProduct(product);
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
-                  },
+            label: 'Khám phá công thức',
+            variant: AppButtonVariant.outline,
+            onPressed: () => context.go(RoutePaths.customerRecipes),
           ),
         ],
       ),
@@ -366,47 +435,133 @@ class _ProductBanner extends StatelessWidget {
   }
 }
 
-/// Placeholder for a section heading (titleLarge).
-class _HomeSectionTitleSkeleton extends StatelessWidget {
-  const _HomeSectionTitleSkeleton({required this.width});
-
-  final double width;
-
-  @override
-  Widget build(BuildContext context) => AppSkeleton(width: width, height: 22, borderRadius: 11);
-}
-
-/// Placeholder for one [_ProductBanner]: 72×72 image, name + price, "Thêm"
-/// button, in the same 96-tall slot as the real banner carousel.
-class _ProductBannerSkeleton extends StatelessWidget {
-  const _ProductBannerSkeleton();
+class _ProductImagePlaceholder extends StatelessWidget {
+  const _ProductImagePlaceholder();
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      height: 96,
-      child: Padding(
-        padding: EdgeInsets.only(right: AppSpacing.sm),
-        child: AppCard(
-          padding: EdgeInsets.all(AppSpacing.sm),
-          child: Row(
-            children: [
-              AppSkeleton(width: 72, height: 72, borderRadius: AppRadius.md),
-              SizedBox(width: AppSpacing.md),
-              Expanded(
+    return Container(
+      color: AppColors.muted,
+      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground),
+    );
+  }
+}
+
+/// Compact product card for the horizontal "Sản phẩm mới" strip: square
+/// image, name, price and an add-to-cart button.
+class _ProductTile extends StatelessWidget {
+  const _ProductTile({required this.product});
+
+  final Product product;
+
+  static const double width = 148;
+  static const double height = 252;
+
+  void _addToCart(BuildContext context) {
+    CartScope.of(context).addProduct(product);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return SizedBox(
+      width: width,
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => context.push(RoutePaths.customerProductDetailOf(product.id), extra: product),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: product.imageUrl == null
+                    ? const _ProductImagePlaceholder()
+                    : Image.network(
+                        product.imageUrl!,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) =>
+                            progress == null ? child : const _ProductImagePlaceholder(),
+                        errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
+                      ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.sm, AppSpacing.xs, AppSpacing.xs),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LinesSkeleton(lines: 1, lineHeight: 14),
-                    SizedBox(height: 6),
-                    AppSkeleton(width: 72, height: 14, borderRadius: 7),
+                    Text(product.name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    const Spacer(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            formatVnd(product.defaultUnit?.price ?? product.price),
+                            style: theme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          // Disabled when nothing can be bought (sold out / discontinued).
+                          onPressed: product.isPurchasable ? () => _addToCart(context) : null,
+                          icon: const Icon(Icons.add_shopping_cart_outlined, size: 20),
+                          color: AppColors.primary,
+                          tooltip: 'Thêm vào giỏ',
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              SizedBox(width: AppSpacing.md),
-              AppSkeleton(width: 56, height: 32, borderRadius: AppRadius.md),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder for the product strip: same tile size, two and a bit visible.
+class _ProductStripSkeleton extends StatelessWidget {
+  const _ProductStripSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _ProductTile.height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        clipBehavior: Clip.none,
+        itemCount: 3,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+        itemBuilder: (_, _) => const SizedBox(
+          width: _ProductTile.width,
+          child: AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(aspectRatio: 1, child: AppSkeleton(borderRadius: 0)),
+                Padding(
+                  padding: EdgeInsets.all(AppSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LinesSkeleton(lines: 2, lineHeight: 12),
+                      SizedBox(height: AppSpacing.md),
+                      AppSkeleton(width: 64, height: 14, borderRadius: 7),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

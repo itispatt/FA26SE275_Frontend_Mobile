@@ -200,20 +200,64 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     _cancelEdit();
   }
 
-  Future<void> _removeHobby(Hobby hobby) async {
-    final updated = await _profileService.update(
-      UpdateProfileDTO(hobbyIds: _profile.hobbies.where((h) => h.id != hobby.id).map((h) => h.id).toList()),
-    );
-    if (!mounted) return;
-    setState(() => _profile = updated);
+  /// State only changes after the server accepts the update, so a failed
+  /// request leaves the chips as they were; the error is shown in a SnackBar.
+  Future<void> _updateHobbies(List<String> hobbyIds, String failMessage) async {
+    try {
+      final updated = await _profileService.update(UpdateProfileDTO(hobbyIds: hobbyIds));
+      if (!mounted) return;
+      setState(() => _profile = updated);
+    } catch (e) {
+      if (!mounted) return;
+      // The backend replaces the whole list and rejects it if any id is an
+      // inactive hobby, without saying which. `_allHobbies` is active-only, so
+      // a selected hobby missing from it was switched off by an admin.
+      final activeIds = _allHobbies.map((h) => h.id).toSet();
+      final stale = _profile.hobbies.where((h) => hobbyIds.contains(h.id) && !activeIds.contains(h.id)).toList();
+      if (stale.isEmpty) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: failMessage))));
+        return;
+      }
+      final names = stale.map((h) => '"${h.name}"').join(', ');
+      final remove = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Sở thích không còn khả dụng'),
+          content: Text(
+            'Sở thích $names đã bị quản trị viên ngừng sử dụng nên không thể giữ lại khi cập nhật. '
+            'Bạn cần gỡ ${stale.length > 1 ? 'chúng' : 'nó'} khỏi hồ sơ để tiếp tục.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Để sau')),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gỡ và tiếp tục')),
+          ],
+        ),
+      );
+      if (remove != true || !mounted) return;
+      final staleIds = stale.map((h) => h.id).toSet();
+      await _updateHobbies(hobbyIds.where((id) => !staleIds.contains(id)).toList(), failMessage);
+    }
   }
 
-  Future<void> _addHobby(Hobby hobby) async {
-    final updated = await _profileService.update(
-      UpdateProfileDTO(hobbyIds: [..._profile.hobbies.map((h) => h.id), hobby.id]),
-    );
-    if (!mounted) return;
-    setState(() => _profile = updated);
+  Future<void> _removeHobby(Hobby hobby) => _updateHobbies(
+    _profile.hobbies.where((h) => h.id != hobby.id).map((h) => h.id).toList(),
+    'Không thể xoá sở thích.',
+  );
+
+  Future<void> _addHobby(Hobby hobby) =>
+      _updateHobbies([..._profile.hobbies.map((h) => h.id), hobby.id], 'Không thể thêm sở thích.');
+
+  /// Signs out even when the logout call fails (offline, account gone):
+  /// [AuthService.logout] has already dropped the local tokens by then.
+  Future<void> _logout() async {
+    final session = AuthScope.of(context);
+    try {
+      await session.service.logout();
+    } catch (_) {}
+    session.signOut();
+    if (mounted) context.go(RoutePaths.guestHome);
   }
 
   @override
@@ -238,7 +282,19 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             slivers: [
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: StateMessage.error(message: _error!, onRetry: _load),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: StateMessage.error(message: _error!, onRetry: _load),
+                    ),
+                    // A profile that can never load (account removed) must
+                    // not trap the user on "Thử lại".
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      child: AppButton(label: 'Đăng xuất', variant: AppButtonVariant.outline, onPressed: _logout),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -295,6 +351,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           AppInput(
                             controller: _phone,
                             label: 'Số điện thoại',
+                            hintText: '0901234567',
                             keyboardType: TextInputType.phone,
                             errorText: _phoneError,
                             onChanged: (_) {
@@ -302,7 +359,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                             },
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          AppInput(controller: _address, label: 'Địa chỉ', maxLines: 2),
+                          AppInput(controller: _address, label: 'Địa chỉ', hintText: 'Ví dụ: 12 Nguyễn Huệ, Quận 1', maxLines: 2),
                           const SizedBox(height: AppSpacing.sm),
                           Text('Ngày sinh', style: theme.labelLarge),
                           const SizedBox(height: 6),
@@ -493,11 +550,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 AppButton(
                   label: 'Đăng xuất',
                   variant: AppButtonVariant.outline,
-                  onPressed: () async {
-                    await session.service.logout();
-                    session.signOut();
-                    if (context.mounted) context.go(RoutePaths.guestHome);
-                  },
+                  onPressed: _logout,
                 ),
             ],
           ),

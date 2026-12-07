@@ -615,12 +615,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             AppInput(
               controller: _recipientName,
               label: 'Tên người nhận',
-              hintText: 'Họ và tên',
+              hintText: 'Nguyễn Văn A',
             ),
             const SizedBox(height: AppSpacing.sm),
             AppInput(
               controller: _recipientPhone,
               label: 'Số điện thoại người nhận',
+              hintText: '0901234567',
               keyboardType: TextInputType.phone,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -631,9 +632,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
+            const AppFieldLabel('Tỉnh/Thành phố'),
             DropdownButtonFormField<AddressOption>(
               initialValue: _city,
-              decoration: const InputDecoration(labelText: 'Tỉnh/Thành phố'),
+              isExpanded: true,
+              hint: const Text('Chọn tỉnh/thành phố'),
               items: [
                 for (final c in _cities)
                   DropdownMenuItem(value: c, child: Text(c.name)),
@@ -641,9 +644,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               onChanged: _onCitySelected,
             ),
             const SizedBox(height: AppSpacing.sm),
+            const AppFieldLabel('Quận/Huyện'),
             DropdownButtonFormField<AddressOption>(
               initialValue: _district,
-              decoration: const InputDecoration(labelText: 'Quận/Huyện'),
+              isExpanded: true,
+              hint: const Text('Chọn quận/huyện'),
               items: [
                 for (final d in _districts)
                   DropdownMenuItem(value: d, child: Text(d.name)),
@@ -651,9 +656,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               onChanged: _city == null ? null : _onDistrictSelected,
             ),
             const SizedBox(height: AppSpacing.sm),
+            const AppFieldLabel('Phường/Xã'),
             DropdownButtonFormField<AddressOption>(
               initialValue: _ward,
-              decoration: const InputDecoration(labelText: 'Phường/Xã'),
+              isExpanded: true,
+              hint: const Text('Chọn phường/xã'),
               items: [
                 for (final w in _wards)
                   DropdownMenuItem(value: w, child: Text(w.name)),
@@ -664,13 +671,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             AppInput(
               controller: _addressDetail,
               label: 'Địa chỉ chi tiết',
-              hintText: 'Tên đường, số nhà',
+              hintText: 'Ví dụ: 12 Nguyễn Huệ',
             ),
             const SizedBox(height: AppSpacing.sm),
             AppInput(
               controller: _note,
               label: 'Ghi chú đơn hàng (không bắt buộc)',
-              hintText: 'Ghi chú cho người giao hàng',
+              hintText: 'Ví dụ: Giao giờ hành chính',
               maxLines: 2,
             ),
             const SizedBox(height: AppSpacing.lg),

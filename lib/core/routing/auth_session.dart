@@ -18,8 +18,19 @@ import '../realtime/notification_center.dart';
 /// `AuthContext` listening for `AUTH_FORCED_LOGOUT_EVENT`.
 class AuthSession extends ChangeNotifier {
   AuthSession() {
-    _forcedLogoutSubscription = AuthEvents.instance.forcedLogout.listen((_) => signOut());
+    _forcedLogoutSubscription = AuthEvents.instance.forcedLogout.listen((_) {
+      // Nobody was signed in (e.g. restore at launch): nothing to announce.
+      if (_user == null) return;
+      signOut();
+      _sessionEnded.add(null);
+    });
   }
+
+  final _sessionEnded = StreamController<void>.broadcast();
+
+  /// Fires when a signed-in customer is signed out by the app rather than by
+  /// their own choice, so the UI can say why they are back on guest.
+  Stream<void> get sessionEnded => _sessionEnded.stream;
 
   final service = AuthService();
   final _onboarding = OnboardingStore();
@@ -91,6 +102,7 @@ class AuthSession extends ChangeNotifier {
   @override
   void dispose() {
     _forcedLogoutSubscription.cancel();
+    _sessionEnded.close();
     super.dispose();
   }
 }

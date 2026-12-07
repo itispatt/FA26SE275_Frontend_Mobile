@@ -5,6 +5,7 @@ import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/login_dto.dart';
 import '../../../../shared/widgets/back_to.dart';
@@ -122,26 +123,24 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitCooldown {
         children: [
           AuthHeader(title: 'Chào mừng trở lại', description: 'Đăng nhập vào tài khoản BakeAI của bạn.'),
           const SizedBox(height: AppSpacing.lg),
-          TextField(
+          AppInput(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(
-              labelText: 'Email',
-              errorText: _emailError,
-            ),
+            label: 'Email',
+            hintText: 'you@example.com',
+            errorText: _emailError,
           ),
           const SizedBox(height: AppSpacing.md),
-          TextField(
+          AppInput(
             controller: _password,
             obscureText: !_showPassword,
-            decoration: InputDecoration(
-              labelText: 'Mật khẩu',
-              errorText: _passwordError,
-              suffixIcon: IconButton(
-                icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-              ),
+            label: 'Mật khẩu',
+            hintText: '••••••',
+            errorText: _passwordError,
+            suffixIcon: IconButton(
+              icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),

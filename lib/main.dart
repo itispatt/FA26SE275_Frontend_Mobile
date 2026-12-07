@@ -59,6 +59,7 @@ class _AppRootState extends State<AppRoot> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final StreamSubscription<Object?> _liveNotifications;
   late final StreamSubscription<String> _cartErrors;
+  late final StreamSubscription<void> _sessionEnded;
 
   @override
   void initState() {
@@ -68,6 +69,11 @@ class _AppRootState extends State<AppRoot> {
       _messengerKey.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
+    });
+    _sessionEnded = _session.sessionEnded.listen((_) {
+      _messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.')));
     });
     _session.addListener(_bindCart);
     _bindCart();
@@ -87,6 +93,7 @@ class _AppRootState extends State<AppRoot> {
   void dispose() {
     _liveNotifications.cancel();
     _cartErrors.cancel();
+    _sessionEnded.cancel();
     _session.removeListener(_bindCart);
     _session.dispose();
     _cart.dispose();

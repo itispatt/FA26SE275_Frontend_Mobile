@@ -5,6 +5,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
 import '../../../../core/api/auth_exception.dart';
 import '../../data/models/otp_pending_model.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
@@ -161,13 +162,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
             children: [
               AuthHeader(title: 'Quên mật khẩu', description: 'Nhập email của bạn, chúng tôi sẽ gửi mã xác minh.'),
               const SizedBox(height: AppSpacing.lg),
-              TextField(
+              AppInput(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  errorText: _emailError,
-                ),
+                label: 'Email',
+                hintText: 'you@example.com',
+                errorText: _emailError,
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -225,13 +225,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with RateLi
                 description: 'Chọn mật khẩu mới cho tài khoản của bạn.',
               ),
               const SizedBox(height: AppSpacing.lg),
-              TextField(
+              AppInput(
                 controller: _newPassword,
                 obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'Mật khẩu mới',
-                  errorText: _passwordError,
-                ),
+                label: 'Mật khẩu mới',
+                hintText: '••••••',
+                errorText: _passwordError,
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.xs),

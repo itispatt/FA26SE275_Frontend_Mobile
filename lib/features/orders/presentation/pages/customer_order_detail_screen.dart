@@ -637,7 +637,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ),
           const SizedBox(height: AppSpacing.md),
           AppButton(
-            label: 'Thanh toán lại',
+            label: 'Tiến hành thanh toán',
             isLoading: _isActionInProgress,
             onPressed: _isActionInProgress ? null : _payAgain,
           ),
