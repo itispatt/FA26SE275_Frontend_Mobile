@@ -3,6 +3,7 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
+import 'image_viewer.dart';
 import 'recipe_video_player.dart';
 
 /// One step of a recipe, drawn as a timeline entry: numbered marker on the
@@ -97,22 +98,54 @@ class StepCard extends StatelessWidget {
                           scrollDirection: Axis.horizontal,
                           itemCount: step.imageUrls.length,
                           separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-                          itemBuilder: (context, index) => ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Image.network(
-                              step.imageUrls[index],
-                              width: 128,
-                              height: 96,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                width: 128,
-                                height: 96,
-                                color: AppColors.muted,
-                                child: const Icon(
-                                  Icons.broken_image_outlined,
-                                  size: 20,
-                                  color: AppColors.mutedForeground,
-                                ),
+                          // Tap a thumbnail to view the step's photos full
+                          // screen (swipe between them, pinch to zoom).
+                          itemBuilder: (context, index) => Semantics(
+                            button: true,
+                            label: 'Xem ảnh ${index + 1} của bước ${step.stepNumber}',
+                            excludeSemantics: true,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              child: Stack(
+                                children: [
+                                  Image.network(
+                                    step.imageUrls[index],
+                                    width: 128,
+                                    height: 96,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) => Container(
+                                      width: 128,
+                                      height: 96,
+                                      color: AppColors.muted,
+                                      child: const Icon(
+                                        Icons.broken_image_outlined,
+                                        size: 20,
+                                        color: AppColors.mutedForeground,
+                                      ),
+                                    ),
+                                  ),
+                                  // Hint that the photo opens bigger.
+                                  Positioned(
+                                    right: 4,
+                                    bottom: 4,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black45,
+                                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                                      ),
+                                      child: const Icon(Icons.zoom_out_map, size: 14, color: Colors.white),
+                                    ),
+                                  ),
+                                  Positioned.fill(
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: InkWell(
+                                        onTap: () => showImageViewer(context, step.imageUrls, initialIndex: index),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
