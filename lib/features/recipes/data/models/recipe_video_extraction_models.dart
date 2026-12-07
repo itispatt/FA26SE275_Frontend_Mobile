@@ -313,6 +313,7 @@ class RecipeExtractionDiscrepancy {
     this.cause,
     this.targetKey,
     this.recipeIngredientId,
+    this.statedValue,
   });
 
   factory RecipeExtractionDiscrepancy.fromJson(Map<String, dynamic> json) => RecipeExtractionDiscrepancy(
@@ -320,6 +321,7 @@ class RecipeExtractionDiscrepancy {
     cause: json['cause'] as String?,
     targetKey: json['targetKey'] as String?,
     recipeIngredientId: json['recipeIngredientId'] as String?,
+    statedValue: json['statedValue'] as num?,
     message: json['message'] as String? ?? '',
   );
 
@@ -341,10 +343,19 @@ class RecipeExtractionDiscrepancy {
   /// since edited/removed (while [targetKey] is still set).
   final String? recipeIngredientId;
 
+  /// The number the video itself stated (ingredient total or minutes); null
+  /// when it never said one. For an ingredient's `MISSING_DATA` a null here
+  /// means the saved total is only the sum of the steps that gave an amount.
+  final num? statedValue;
+
   /// Vietnamese sentence, shown as is.
   final String message;
 
   bool get isMissingData => type == 'MISSING_DATA';
+
+  /// Ingredient total is incomplete: some steps had no amount and the video
+  /// never stated a total, so the BE saved only the known steps' sum.
+  bool get isPartialTotal => isMissingData && targetKey != null && statedValue == null;
   bool get isTime => type == 'PREP_TIME' || type == 'COOK_TIME' || type == 'TOTAL_TIME';
 
   DiscrepancySeverity get severity => switch (cause) {

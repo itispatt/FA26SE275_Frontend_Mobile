@@ -12,6 +12,7 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/difficulty_style.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -654,7 +655,6 @@ class _IngredientsTab extends StatelessWidget {
                       if (i > 0) const Divider(height: 1),
                       _IngredientRow(
                         ingredient: recipe.ingredients[i],
-                        showUncataloged: !recipe.ingredients[i].inCatalog,
                         warnings: warnings.forIngredient(recipe.ingredients[i].id),
                         onAddToCart: onAddToCart,
                       ),
@@ -671,7 +671,7 @@ class _IngredientsTab extends StatelessWidget {
             runSpacing: AppSpacing.xs,
             children: [
               for (final tool in recipe.tools)
-                _ToolChip(label: tool, uncataloged: recipe.uncatalogedTools.contains(tool)),
+                _ToolChip(label: tool),
             ],
           ),
         ],
@@ -717,20 +717,21 @@ class _RecipeStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.signal_cellular_alt, recipe.difficulty.label, 'Độ khó', null),
+      // Difficulty uses its level's icon + color, same as on the recipe card.
+      (DifficultyBars(difficulty: recipe.difficulty, size: 20), recipe.difficulty.label, 'Độ khó', null),
       (
-        Icons.schedule,
+        const Icon(Icons.schedule, size: 20, color: AppColors.primary),
         recipe.hasPrepTime ? '${recipe.prepTimeMinutes} phút' : 'Chưa có',
         'Chuẩn bị',
         worstSeverity(warnings.prepTime),
       ),
       (
-        Icons.local_fire_department_outlined,
+        const Icon(Icons.local_fire_department_outlined, size: 20, color: AppColors.primary),
         recipe.hasBakeTime ? '${recipe.bakeTimeMinutes} phút' : 'Chưa có',
-        'Nướng',
+        'Nấu',
         worstSeverity(warnings.cookTime),
       ),
-      (Icons.people_outline, '${recipe.servings}', 'Phần ăn', null),
+      (const Icon(Icons.people_outline, size: 20, color: AppColors.primary), '${recipe.servings}', 'Phần ăn', null),
     ];
     final theme = Theme.of(context).textTheme;
     return Container(
@@ -747,7 +748,7 @@ class _RecipeStats extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    Icon(items[i].$1, size: 20, color: AppColors.primary),
+                    items[i].$1,
                     const SizedBox(height: AppSpacing.xs),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -857,19 +858,21 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Name on the left (with the "chờ duyệt" marker and any video-extraction
-/// warnings under it), quantity right-aligned and bold so amounts line up
-/// for quick scanning.
+/// Name on the left (with any video-extraction warnings under it), quantity
+/// right-aligned and bold so amounts line up for quick scanning.
+///
+/// Only what the customer can act on is shown: a mismatched total
+/// (`INGREDIENT_QUANTITY`) keeps its badge + explanation; otherwise a short
+/// badge — "Thiếu lượng" when there's no total at all (quantity "-", which
+/// only a video extraction can produce: manual recipes require a quantity,
+/// and the BE raises no warning when the ingredient is used in a single
+/// step), "Chưa đủ lượng" when the video never stated a total and the BE
+/// saved just the sum of the steps that gave one. Which steps lack an amount
+/// is marked on the instructions tab.
 class _IngredientRow extends StatelessWidget {
-  const _IngredientRow({
-    required this.ingredient,
-    required this.showUncataloged,
-    required this.onAddToCart,
-    this.warnings = const [],
-  });
+  const _IngredientRow({required this.ingredient, required this.onAddToCart, this.warnings = const []});
 
   final RecipeIngredient ingredient;
-  final bool showUncataloged;
   final ValueChanged<String> onAddToCart;
   final List<RecipeExtractionDiscrepancy> warnings;
 
@@ -877,6 +880,9 @@ class _IngredientRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final productId = ingredient.productId;
+    final mismatches = warnings.where((d) => !d.isMissingData).toList();
+    final noAmount = ingredient.quantity == '-';
+    final partialAmount = !noAmount && warnings.any((d) => d.isPartialTotal);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
@@ -886,9 +892,16 @@ class _IngredientRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(ingredient.name, style: theme.bodyMedium),
-                if (warnings.isNotEmpty) ...[
+                if (noAmount || partialAmount) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  ExtractionWarningList(warnings: warnings),
+                  ExtractionWarningBadge(
+                    severity: DiscrepancySeverity.info,
+                    label: noAmount ? 'Thiếu lượng' : 'Chưa đủ lượng',
+                  ),
+                ],
+                if (mismatches.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  ExtractionWarningList(warnings: mismatches),
                 ],
               ],
             ),
@@ -907,28 +920,27 @@ class _IngredientRow extends StatelessWidget {
   }
 }
 
-/// Outlined chip in the primary tone; an AI-created, not-yet-approved tool
-/// gets a "?" icon and a "Mới · chờ duyệt" suffix instead.
+/// Outlined chip in the primary tone. Catalog status (approved vs. still
+/// AI-created) isn't shown — it doesn't matter to the customer.
 class _ToolChip extends StatelessWidget {
-  const _ToolChip({required this.label, required this.uncataloged});
+  const _ToolChip({required this.label});
 
   final String label;
-  final bool uncataloged;
 
   @override
   Widget build(BuildContext context) {
-    final color = uncataloged ? AppColors.mutedForeground : AppColors.primary;
+    const color = AppColors.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: uncataloged ? AppColors.border : AppColors.primaryContainer),
-        color: uncataloged ? null : AppColors.surfaceContainerLow,
+        border: Border.all(color: AppColors.primaryContainer),
+        color: AppColors.surfaceContainerLow,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(uncataloged ? Icons.help_outline : Icons.handyman_outlined, size: 14, color: color),
+          const Icon(Icons.handyman_outlined, size: 14, color: color),
           const SizedBox(width: 6),
           Text(
             label,
@@ -966,14 +978,16 @@ class _InstructionsTab extends StatelessWidget {
   final bool detailLoading;
   final RecipeExtractionWarnings warnings;
 
-  /// "Thiếu lượng" when the BE flagged this ingredient as missing data and
-  /// this step gives no amount; "Sai lệch" when its total didn't add up.
+  /// "Thiếu lượng" whenever this step gives no amount (only a video
+  /// extraction can leave it null — the BE copies the total into a
+  /// single-step use, so null means the amount is really unknown, with or
+  /// without a warning); "Sai lệch" when the ingredient's total didn't add up.
   Widget? _ingredientMarker(RecipeStepItem item) {
-    final list = warnings.forIngredient(item.recipeIngredientId);
-    if (list.isEmpty) return null;
-    if (item.quantity == null && list.any((d) => d.isMissingData)) {
+    if (item.quantity == null) {
       return const ExtractionWarningBadge(severity: DiscrepancySeverity.info, label: 'Thiếu lượng');
     }
+    final list = warnings.forIngredient(item.recipeIngredientId);
+    if (list.isEmpty) return null;
     final severity = worstSeverity(list.where((d) => d.type == 'INGREDIENT_QUANTITY'));
     return severity == null ? null : ExtractionWarningBadge(severity: severity, label: 'Sai lệch');
   }
@@ -1002,7 +1016,7 @@ class _InstructionsTab extends StatelessWidget {
             StepCard(
               step: steps[i],
               isLast: i == steps.length - 1,
-              ingredientMarker: warnings.isEmpty ? null : _ingredientMarker,
+              ingredientMarker: _ingredientMarker,
               durationMarker: warnings.missingStepTime.isNotEmpty && !steps[i].hasDuration
                   ? const ExtractionWarningBadge(severity: DiscrepancySeverity.info, label: 'Thiếu thời gian')
                   : null,

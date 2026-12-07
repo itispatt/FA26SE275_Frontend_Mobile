@@ -91,6 +91,26 @@ class ProductService {
     }
   }
 
+  /// Newest purchasable products (`status=ACTIVE`, `createdAt` desc) for the
+  /// home screen — one small request instead of paging the whole catalog.
+  Future<List<Product>> getNewest({int size = 3}) async {
+    try {
+      final categoriesFuture = getCategories();
+      final res = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.products,
+        queryParameters: {'status': 'ACTIVE', 'page': 0, 'size': size, 'sort': 'createdAt,desc'},
+      );
+      final data = res.data!['data'] as Map<String, dynamic>;
+      final categoryNames = {for (final c in await categoriesFuture) c.id: c.name};
+      return (data['content'] as List)
+          .cast<Map<String, dynamic>>()
+          .map((e) => ProductModel.fromJson(e, categoryName: categoryNames[e['categoryId']]).toEntity())
+          .toList();
+    } catch (e) {
+      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
+    }
+  }
+
   Future<Product> getById(String id) async {
     try {
       final detailFuture = _dio.get<Map<String, dynamic>>('${ApiConstants.products}/$id');

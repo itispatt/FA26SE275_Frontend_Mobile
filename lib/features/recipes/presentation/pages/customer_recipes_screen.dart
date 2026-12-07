@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -200,6 +202,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       isScrollControlled: true,
       // Root navigator: on the tab's navigator, Android back exits the app.
       useRootNavigator: true,
+      showDragHandle: true,
       builder: (_) => const _VideoExtractionSheet(),
     );
     if (request == null || !mounted) return;
@@ -330,16 +333,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (value.text.isNotEmpty)
-                              IconButton(
-                                icon: const Icon(Icons.close),
-                                tooltip: 'Xóa',
-                                onPressed: _clearSearch,
-                              ),
-                            IconButton(
-                              icon: const Icon(Icons.search),
-                              tooltip: 'Tìm kiếm',
-                              onPressed: _applySearch,
-                            ),
+                              IconButton(icon: const Icon(Icons.close), tooltip: 'Xóa', onPressed: _clearSearch),
+                            IconButton(icon: const Icon(Icons.search), tooltip: 'Tìm kiếm', onPressed: _applySearch),
                           ],
                         ),
                       ),
@@ -590,80 +585,252 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final video = _video;
+    final price = _balance?.recipeVideoPrice;
+    final busy = _busyRemaining > Duration.zero;
+    final canPick = _hasEnoughPoints;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.base),
+      // Scrolls on short screens once an error line or the file card shows.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.base, 0, AppSpacing.base, AppSpacing.base),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
+                const Icon(Icons.auto_awesome, color: AppColors.primary),
                 const SizedBox(width: AppSpacing.sm),
-                Text('Tạo công thức từ video', style: theme.textTheme.titleMedium),
+                Text('Tạo công thức từ video', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-            const Text(
-              'AI sẽ xem video nấu ăn của bạn và lưu thành công thức cá nhân (nguyên liệu, dụng cụ, các bước).',
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'AI xem video và lưu thành công thức cá nhân gồm nguyên liệu, dụng cụ và các bước.',
+              style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
             ),
             const SizedBox(height: AppSpacing.base),
             if (_balance != null) ...[
               _VideoPointsCard(balance: _balance!, onTap: _openHistory),
-              const SizedBox(height: AppSpacing.base),
+              const SizedBox(height: AppSpacing.md),
             ],
-            OutlinedButton.icon(
-              onPressed: _hasEnoughPoints ? _pickVideo : null,
-              icon: const Icon(Icons.video_library_outlined),
-              label: Text(video == null ? 'Chọn video (MP4, MOV, WebM · tối đa 50MB)' : 'Chọn video khác'),
-            ),
-            TextButton.icon(
-              onPressed: _hasEnoughPoints ? _pickFromFiles : null,
-              icon: const Icon(Icons.folder_open_outlined),
-              label: const Text('Chọn từ Tệp / Tải xuống'),
-            ),
-            if (video != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  const Icon(Icons.movie_outlined, size: 20),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: Text('$_videoName · $_sizeLabel', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-              ),
-            ],
+            if (video == null)
+              _VideoDropZone(onTap: canPick ? _pickVideo : null)
+            else
+              _PickedVideoCard(name: _videoName!, sizeLabel: _sizeLabel!, onChange: canPick ? _pickVideo : null),
             if (_error != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              const SizedBox(height: AppSpacing.xs),
+              Text(_error!, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
             ],
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '• Chỉ video hướng dẫn làm món được chấp nhận.\n'
-              '• Điểm bị trừ ngay trước khi AI xử lý. Điểm được hoàn nếu AI/hệ thống lỗi, '
-              'nhưng KHÔNG hoàn nếu video không phải công thức.\n'
-              '• Có thể mất 30 giây đến vài phút tuỳ độ dài video.\n'
-              '• Công thức do AI tạo có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.base),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: video != null && _hasEnoughPoints && _busyRemaining == Duration.zero
-                    ? _confirmAndStart
-                    : null,
-                child: Text(
-                  _busyRemaining == Duration.zero
-                      ? 'Tạo công thức'
-                      : 'Hệ thống đang bận, thử lại sau ${(_busyRemaining.inSeconds / 60).ceil()} phút',
+            // Fallback that bypasses Google Photos — kept, but secondary.
+            Center(
+              child: TextButton(
+                onPressed: canPick ? _pickFromFiles : null,
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Không thấy video? ',
+                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                    children: [
+                      TextSpan(
+                        text: 'Chọn từ Tệp / Tải xuống',
+                        style: TextStyle(
+                          color: canPick ? AppColors.primary : AppColors.mutedForeground,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            const _ExtractionNotes(),
+            const SizedBox(height: AppSpacing.base),
+            AppButton(
+              label: busy
+                  ? 'Hệ thống bận · thử lại sau ${(_busyRemaining.inSeconds / 60).ceil()} phút'
+                  : (price == null ? 'Tạo công thức' : 'Tạo công thức · $price điểm'),
+              onPressed: video != null && _hasEnoughPoints && !busy ? _confirmAndStart : null,
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// `9905` -> `9.905`, same grouping as [formatVnd].
+String _groupThousands(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer(value < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
+/// Empty state of the video picker: a dashed drop-zone-style target with the
+/// accepted formats and size limit underneath. Disabled when [onTap] is null.
+class _VideoDropZone extends StatelessWidget {
+  const _VideoDropZone({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final enabled = onTap != null;
+    final color = enabled ? AppColors.primary : AppColors.mutedForeground;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: 'Chọn video từ thư viện',
+      excludeSemantics: true,
+      child: Material(
+        color: enabled ? AppColors.surfaceContainerLow : AppColors.muted,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: CustomPaint(
+            painter: _DashedBorderPainter(color: enabled ? AppColors.primary.withValues(alpha: 0.5) : AppColors.border),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg, horizontal: AppSpacing.base),
+              child: Column(
+                children: [
+                  Icon(Icons.video_library_outlined, size: 32, color: color),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Chọn video từ thư viện',
+                    style: theme.titleSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'MP4, MOV, WebM · tối đa 50 MB',
+                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dash = 6.0;
+    const gap = 4.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final rrect = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(AppRadius.lg)).deflate(0.75);
+    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash + gap) {
+        canvas.drawPath(metric.extractPath(d, d + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// The chosen video: name, size and a "Đổi" action to pick another one.
+class _PickedVideoCard extends StatelessWidget {
+  const _PickedVideoCard({required this.name, required this.sizeLabel, required this.onChange});
+
+  final String name;
+  final String sizeLabel;
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return AppCard(
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: const Icon(Icons.movie_outlined, color: AppColors.primary, size: 22),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(sizeLabel, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onChange, child: const Text('Đổi')),
+        ],
+      ),
+    );
+  }
+}
+
+/// What to know before spending points, including that the AI result may be
+/// wrong (repeated in the confirm dialog and the recipe page banner).
+class _ExtractionNotes extends StatelessWidget {
+  const _ExtractionNotes();
+
+  static const _items = [
+    (Icons.movie_filter_outlined, 'Chỉ nhận video hướng dẫn làm món.'),
+    (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
+    (
+      Icons.toll_outlined,
+      'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải công thức.',
+    ),
+    (Icons.fact_check_outlined, 'Công thức do AI tạo có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(AppRadius.lg)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Lưu ý', style: theme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
+          for (final (icon, text) in _items) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(icon, size: 16, color: AppColors.mutedForeground),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: Text(text, style: theme.bodySmall)),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -681,6 +848,7 @@ class _VideoPointsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final enough = balance.balance >= balance.recipeVideoPrice;
+    final price = balance.recipeVideoPrice;
     return AppCard(
       onTap: onTap,
       child: Row(
@@ -691,16 +859,41 @@ class _VideoPointsCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${balance.balance} điểm', style: theme.titleMedium),
-                Text(
-                  enough
-                      ? 'Tính năng này tốn ${balance.recipeVideoPrice} điểm'
-                      : 'Bạn cần ${balance.recipeVideoPrice} điểm, hiện có ${balance.balance}',
-                  style: theme.bodySmall?.copyWith(color: enough ? AppColors.mutedForeground : AppColors.destructive),
+                Text.rich(
+                  TextSpan(
+                    text: 'Số dư ',
+                    style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
+                    children: [
+                      TextSpan(
+                        text: '${_groupThousands(balance.balance)} điểm',
+                        style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
                 ),
+                if (!enough)
+                  Text(
+                    'Cần thêm ${_groupThousands(price - balance.balance)} điểm',
+                    style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+                  ),
               ],
             ),
           ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+            decoration: BoxDecoration(
+              color: (enough ? AppColors.primary : AppColors.destructive).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppRadius.full),
+            ),
+            child: Text(
+              '−${_groupThousands(price)} điểm',
+              style: theme.labelMedium?.copyWith(
+                color: enough ? AppColors.primary : AppColors.destructive,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
           const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
         ],
       ),

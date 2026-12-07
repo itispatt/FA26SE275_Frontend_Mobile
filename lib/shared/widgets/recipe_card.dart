@@ -4,21 +4,26 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
-import 'app_badge.dart';
 import 'app_card.dart';
+import 'difficulty_style.dart';
 import 'skeleton.dart';
 import 'rating_bar.dart';
 import 'user_avatar.dart';
 import 'video_frame_thumbnail.dart';
 
 class RecipeCard extends StatelessWidget {
-  RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, bool? isBookmarked})
+  RecipeCard({super.key, required this.recipe, this.onTap, this.onBookmarkTap, this.footer, bool? isBookmarked})
       : isBookmarked = isBookmarked ?? recipe.isBookmarked;
 
   final Recipe recipe;
   final VoidCallback? onTap;
   final VoidCallback? onBookmarkTap;
   final bool isBookmarked;
+
+  /// Screen-specific extra (e.g. ingredient match on the AI suggestions
+  /// screen), drawn inside the card under a divider so it clearly belongs to
+  /// this recipe. Null → the card is unchanged.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +94,19 @@ class RecipeCard extends StatelessWidget {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.sm),
-                        child: Text(recipe.title, style: theme.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Category = what kind of bake this is: a small
+                            // overline label, not a chip — so it doesn't read
+                            // like the difficulty (a property, in the stats).
+                            if (recipe.category.isNotEmpty) ...[
+                              _CategoryLabel(category: recipe.category),
+                              const SizedBox(height: 2),
+                            ],
+                            Text(recipe.title, style: theme.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
                       ),
                     ),
                     // The BE refuses to bookmark a PERSONAL recipe, even the owner's own.
@@ -107,26 +124,23 @@ class RecipeCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(recipe.description, style: theme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    AppBadge(label: recipe.difficulty.label, variant: AppBadgeVariant.outline),
-                    if (recipe.category.isNotEmpty) AppBadge(label: recipe.category, variant: AppBadgeVariant.outline),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
-                    _InfoStat(icon: Icons.schedule, label: '${recipe.prepTimeMinutes} phút', caption: 'Chuẩn bị'),
-                    _InfoDivider(),
                     _InfoStat(
-                      icon: Icons.local_fire_department_outlined,
-                      label: '${recipe.bakeTimeMinutes} phút',
-                      caption: 'Nướng',
+                      icon: DifficultyBars(difficulty: recipe.difficulty),
+                      label: recipe.difficulty.label,
+                      caption: 'Độ khó',
                     ),
                     _InfoDivider(),
-                    _InfoStat(icon: Icons.people_outline, label: '${recipe.servings}', caption: 'Phần ăn'),
+                    _InfoStat(icon: const _StatIcon(Icons.schedule), label: '${recipe.prepTimeMinutes} phút', caption: 'Chuẩn bị'),
+                    _InfoDivider(),
+                    _InfoStat(
+                      icon: const _StatIcon(Icons.local_fire_department_outlined),
+                      label: '${recipe.bakeTimeMinutes} phút',
+                      caption: 'Nấu',
+                    ),
+                    _InfoDivider(),
+                    _InfoStat(icon: const _StatIcon(Icons.people_outline), label: '${recipe.servings}', caption: 'Phần ăn'),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -160,10 +174,24 @@ class RecipeCard extends StatelessWidget {
               ],
             ),
           ),
+          if (footer != null) ...[
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.all(AppSpacing.md), child: footer),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Primary-tone 16dp icon for a card stat.
+class _StatIcon extends StatelessWidget {
+  const _StatIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Icon(icon, size: 16, color: AppColors.primary);
 }
 
 /// One labeled stat (prep/bake time, servings) in the card's info strip —
@@ -172,7 +200,8 @@ class RecipeCard extends StatelessWidget {
 class _InfoStat extends StatelessWidget {
   const _InfoStat({required this.icon, required this.label, required this.caption});
 
-  final IconData icon;
+  /// 16dp: a [_StatIcon] or [DifficultyBars].
+  final Widget icon;
   final String label;
   final String caption;
 
@@ -183,7 +212,7 @@ class _InfoStat extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: AppColors.primary),
+          icon,
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -198,6 +227,35 @@ class _InfoStat extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Recipe category as a small primary-tone overline with a tag icon.
+class _CategoryLabel extends StatelessWidget {
+  const _CategoryLabel({required this.category});
+
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(Icons.local_offer_outlined, size: 12, color: AppColors.primary),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            category,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -224,7 +282,8 @@ class _InfoDivider extends StatelessWidget {
 }
 
 /// Loading placeholder for one [RecipeCard]: 16:9 cover, title + bookmark,
-/// 2-line description, two outline badges, the 3-stat strip, rating and
+/// 2-line description, the 4-stat strip (difficulty, prep, bake, servings),
+/// rating and
 /// author — same card, padding and spacing as the real one.
 class RecipeCardSkeleton extends StatelessWidget {
   const RecipeCardSkeleton({super.key});
@@ -260,7 +319,9 @@ class RecipeCardSkeleton extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title + bookmark button (48dp row like the real IconButton).
+                // Category overline, then title + bookmark button (48dp row
+                // like the real IconButton).
+                const AppSkeleton(width: 64, height: 10, borderRadius: 5),
                 const SizedBox(
                   height: 48,
                   child: Row(
@@ -275,16 +336,10 @@ class RecipeCardSkeleton extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 const LinesSkeleton(lines: 2),
                 const SizedBox(height: AppSpacing.sm),
-                const Row(
-                  children: [
-                    AppSkeleton(width: 56, height: 22, borderRadius: AppRadius.full),
-                    SizedBox(width: AppSpacing.xs),
-                    AppSkeleton(width: 72, height: 22, borderRadius: AppRadius.full),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
+                    _stat(),
+                    const _InfoDivider(),
                     _stat(),
                     const _InfoDivider(),
                     _stat(),

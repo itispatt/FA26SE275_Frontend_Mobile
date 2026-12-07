@@ -6,8 +6,8 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 
 /// Display-only markers for recipes extracted from a video: where a number
-/// doesn't add up or is missing, and catalog items AI created that staff
-/// haven't approved yet. Nothing here is tappable.
+/// doesn't add up or is missing. Whether an item is in the catalog yet isn't
+/// shown to customers. Nothing here is tappable.
 
 ({Color foreground, Color background, IconData icon}) _tone(DiscrepancySeverity severity) => switch (severity) {
   DiscrepancySeverity.high => (
@@ -110,26 +110,6 @@ class ExtractionWarningList extends StatelessWidget {
             Text(suffix!, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontStyle: FontStyle.italic)),
         ],
       ],
-    );
-  }
-}
-
-/// "Mới · chờ duyệt" marker for an `AI_GENERATED` ingredient/tool.
-class PendingCatalogBadge extends StatelessWidget {
-  const PendingCatalogBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Text(
-        'Mới · chờ duyệt',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.mutedForeground),
-      ),
     );
   }
 }
