@@ -115,7 +115,8 @@ class RecipeService {
   /// `PUBLISHED` for the customer-facing browse/search screen — drafts belong
   /// to the baker-staff authoring flow, not here. With [personalOnly] it is
   /// `PERSONAL` scoped to the signed-in user (recipes saved from AI video
-  /// extraction).
+  /// extraction). [excludeMyAllergens] drops rows containing an allergen the
+  /// signed-in customer declared.
   Future<RecipesResponse> search({
     String? query,
     RecipeDifficulty? difficulty,
@@ -123,6 +124,7 @@ class RecipeService {
     bool personalOnly = false,
     String? categoryId,
     bool oldestFirst = false,
+    bool excludeMyAllergens = false,
     int page = 0,
     int size = 30,
   }) async {
@@ -146,6 +148,8 @@ class RecipeService {
           'size': size,
           if (categoryId != null) 'categoryId': categoryId,
           'sort': oldestFirst ? 'createdAt,asc' : 'createdAt,desc',
+          // Only takes effect with a CUSTOMER token that has allergens declared.
+          if (excludeMyAllergens) 'excludeMyAllergens': true,
         },
       );
       final page0 = res.data!['data'] as Map<String, dynamic>;

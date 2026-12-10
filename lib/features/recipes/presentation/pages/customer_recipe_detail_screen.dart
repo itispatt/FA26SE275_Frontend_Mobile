@@ -17,6 +17,7 @@ import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -618,6 +619,10 @@ class _IngredientsTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
         ],
+        if (recipe.hasMyAllergens) ...[
+          const SizedBox(height: AppSpacing.md),
+          _MyAllergenBanner(warnings: recipe.myAllergenWarnings),
+        ],
         if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, fromVideoExtraction)) ...[
           const SizedBox(height: AppSpacing.md),
           ExtractionSummaryBanner(warnings: warnings),
@@ -662,6 +667,12 @@ class _IngredientsTab extends StatelessWidget {
                   ],
                 ),
         ),
+        if (!detailLoading) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _SectionHeader(title: 'Chất gây dị ứng', count: recipe.allergens.length),
+          const SizedBox(height: AppSpacing.sm),
+          _AllergenList(allergens: recipe.allergens, mine: recipe.myAllergenWarnings),
+        ],
         if (!detailLoading && recipe.tools.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
           _SectionHeader(title: 'Dụng cụ', count: recipe.tools.length),
@@ -916,6 +927,97 @@ class _IngredientRow extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Red callout naming the customer's declared allergens found in this recipe.
+/// [warnings] is empty while only the search row's flag is known (the full
+/// detail is still loading), so the text then stays generic.
+class _MyAllergenBanner extends StatelessWidget {
+  const _MyAllergenBanner({required this.warnings});
+
+  final List<Allergen> warnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    const color = AppColors.destructive;
+    final names = warnings.map((a) => a.name).join(', ');
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: color, size: 20),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Món này có chất bạn dị ứng',
+                    style: theme.titleSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    names.isEmpty ? 'Có chất trùng với danh sách dị ứng trong hồ sơ của bạn.' : names,
+                    style: theme.bodyMedium?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Every allergen the recipe contains, the customer's own ones in red, plus
+/// a reminder that the data comes from staff tagging and may be incomplete.
+class _AllergenList extends StatelessWidget {
+  const _AllergenList({required this.allergens, required this.mine});
+
+  final List<Allergen> allergens;
+  final List<Allergen> mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final mineIds = mine.map((a) => a.id).toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (allergens.isEmpty)
+          Text('Chưa có thông tin dị ứng cho món này.', style: theme.bodyMedium)
+        else
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final allergen in allergens)
+                StatusToneBadge(
+                  label: allergen.name,
+                  icon: mineIds.contains(allergen.id) ? Icons.warning_amber_rounded : Icons.info_outline,
+                  tone: mineIds.contains(allergen.id) ? StatusTone.danger : StatusTone.warning,
+                ),
+            ],
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Thông tin dị ứng có thể chưa đầy đủ, hãy kiểm tra thành phần trước khi làm.',
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+        ),
+      ],
     );
   }
 }

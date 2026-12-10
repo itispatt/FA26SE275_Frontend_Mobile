@@ -12,6 +12,7 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../core/network/api_error.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/api/profile_service.dart';
@@ -41,6 +42,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   CustomerProfile _profile = const CustomerProfile(phone: '', address: '');
   List<Hobby> _allHobbies = [];
+
+  /// Active catalog only; the customer's own list can also hold inactive ones.
+  List<Allergen> _allAllergens = [];
+  bool _isSavingAllergens = false;
+
+  /// BE `UpdateCustomerAllergensRequest.allergenIds` @Size(max = 20).
+  static const _maxAllergens = 20;
   int? _loyaltyBalance;
 
   late final _phone = TextEditingController();
@@ -85,6 +93,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       }
       return;
     }
+    // Only feeds the "add allergen" chips; a failure keeps the last list
+    // instead of blocking the profile.
+    final allAllergens = await _profileService.getAllAllergens().catchError((_) => _allAllergens);
     // Only feeds [RecipeService.bookmarkCount]; a failure leaves the count
     // blank instead of blocking the profile.
     await _recipeService.refreshBookmarkedIds().then<void>((_) {}).catchError((_) {});
@@ -95,6 +106,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     setState(() {
       _profile = profile;
       _allHobbies = allHobbies;
+      _allAllergens = allAllergens;
       _loyaltyBalance = loyaltyBalance;
       _phone.text = profile.phone;
       _address.text = profile.address;
@@ -249,6 +261,56 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   Future<void> _addHobby(Hobby hobby) =>
       _updateHobbies([..._profile.hobbies.map((h) => h.id), hobby.id], 'Không thể thêm sở thích.');
 
+  /// Saved per tap like hobbies; the BE replaces the whole list. One request
+  /// at a time, since each sends the full list built from [_profile].
+  Future<void> _updateAllergens(List<String> allergenIds, String failMessage) async {
+    if (_isSavingAllergens) return;
+    setState(() => _isSavingAllergens = true);
+    try {
+      final updated = await _profileService.update(UpdateProfileDTO(allergenIds: allergenIds));
+      if (!mounted) return;
+      setState(() => _profile = updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: failMessage))));
+      // An allergen switched off since the chips were built: refresh them.
+      if (backendErrorCode(e) == 'INVALID_ALLERGEN_SELECTION') {
+        final all = await _profileService.getAllAllergens().catchError((_) => _allAllergens);
+        if (mounted) setState(() => _allAllergens = all);
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingAllergens = false);
+    }
+  }
+
+  /// An inactive allergen can be kept but not picked again, so removing one
+  /// is confirmed first.
+  Future<void> _removeAllergen(Allergen allergen) async {
+    if (!allergen.active) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Gỡ chất đã ngừng sử dụng?'),
+          content: Text(
+            '"${allergen.name}" đã được quản trị viên ngừng sử dụng. Gỡ khỏi hồ sơ rồi thì bạn sẽ không chọn lại được.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ lại')),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gỡ')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await _updateAllergens(
+      _profile.allergens.where((a) => a.id != allergen.id).map((a) => a.id).toList(),
+      'Không thể gỡ chất gây dị ứng.',
+    );
+  }
+
+  Future<void> _addAllergen(Allergen allergen) =>
+      _updateAllergens([..._profile.allergens.map((a) => a.id), allergen.id], 'Không thể thêm chất gây dị ứng.');
+
   /// Signs out even when the logout call fails (offline, account gone):
   /// [AuthService.logout] has already dropped the local tokens by then.
   Future<void> _logout() async {
@@ -258,6 +320,58 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     } catch (_) {}
     session.signOut();
     if (mounted) context.go(RoutePaths.guestHome);
+  }
+
+  /// Declared allergens as chips (inactive ones labelled); in edit mode they
+  /// can be removed and the active catalog's remaining ones added.
+  Widget _buildAllergens(TextTheme theme) {
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final selectedIds = _profile.allergens.map((a) => a.id).toSet();
+    final addable = _allAllergens.where((a) => !selectedIds.contains(a.id)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_profile.allergens.isEmpty)
+          Text('Bạn chưa khai báo chất gây dị ứng nào.', style: theme.bodyMedium)
+        else
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final allergen in _profile.allergens)
+                AppChip.removable(
+                  label: allergen.active ? allergen.name : '${allergen.name} (ngừng sử dụng)',
+                  muted: !allergen.active,
+                  onDeleted: _isEditing && !_isSavingAllergens ? () => _removeAllergen(allergen) : null,
+                ),
+            ],
+          ),
+        if (_isEditing) ...[
+          const SizedBox(height: AppSpacing.sm),
+          if (_allAllergens.isEmpty)
+            Text('Chưa có danh sách chất gây dị ứng để chọn.', style: theme.bodySmall)
+          else if (_profile.allergens.length >= _maxAllergens)
+            Text('Đã chọn tối đa $_maxAllergens chất.', style: theme.bodySmall)
+          else if (addable.isNotEmpty) ...[
+            Text('Thêm chất gây dị ứng:', style: theme.bodySmall),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final allergen in addable)
+                  AppChip.action(
+                    label: allergen.name,
+                    onPressed: _isSavingAllergens ? null : () => _addAllergen(allergen),
+                  ),
+              ],
+            ),
+          ],
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Text('Món đề xuất cho bạn sẽ bỏ qua các món chứa những chất này.', style: muted),
+      ],
+    );
   }
 
   @override
@@ -484,6 +598,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Dị ứng', style: theme.titleMedium),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(child: _buildAllergens(theme)),
               const SizedBox(height: AppSpacing.lg),
               Text('Tài khoản', style: theme.titleMedium),
               const SizedBox(height: AppSpacing.sm),

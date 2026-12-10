@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/profile/domain/entities/customer_profile.dart';
+import '../../features/profile/data/models/allergen_model.dart';
 import '../../features/profile/data/models/customer_profile_model.dart';
 import '../../features/profile/data/models/update_profile_dto.dart';
 
@@ -41,6 +42,11 @@ class ProfileService {
     if (dto.hobbyIds != null) {
       updates.add(_dio.put<void>(ApiConstants.customersMeHobbies, data: {'hobbyIds': dto.hobbyIds}).then((_) {}));
     }
+    if (dto.allergenIds != null) {
+      updates.add(
+        _dio.put<void>(ApiConstants.customersMeAllergens, data: {'allergenIds': dto.allergenIds}).then((_) {}),
+      );
+    }
     await Future.wait(updates);
     return get();
   }
@@ -74,6 +80,13 @@ class ProfileService {
     return list.map((e) => HobbyModel.fromJson(e as Map<String, dynamic>).toEntity()).toList();
   }
 
+  /// `GET /api/v1/allergens` — active allergens only, sorted by name. Empty
+  /// right after a deploy until an admin fills the catalog.
+  Future<List<Allergen>> getAllAllergens() async {
+    final res = await _dio.get<Map<String, dynamic>>(ApiConstants.allergens);
+    return allergenListFromJson(res.data!['data']);
+  }
+
   CustomerProfile _merge(Map<String, dynamic> usersMe, Map<String, dynamic> customersMe) {
     return CustomerProfile(
       phone: usersMe['phone'] as String? ?? '',
@@ -84,6 +97,7 @@ class ProfileService {
       hobbies: ((customersMe['hobbies'] as List?) ?? const [])
           .map((e) => HobbyModel.fromJson(e as Map<String, dynamic>).toEntity())
           .toList(),
+      allergens: allergenListFromJson(customersMe['allergens']),
     );
   }
 }

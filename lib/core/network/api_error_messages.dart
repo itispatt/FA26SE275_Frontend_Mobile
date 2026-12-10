@@ -8,6 +8,10 @@ const Map<String, String> _messagesByCode = {
   // Account (`CustomerErrorCode`)
   'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
 
+  // Allergens (`AllergenErrorCode`)
+  'INVALID_ALLERGEN_SELECTION': 'Có chất gây dị ứng đã chọn không còn khả dụng. Vui lòng tải lại và chọn lại.',
+  'ALLERGEN_NOT_FOUND': 'Không tìm thấy chất gây dị ứng.',
+
   // Recipe — a customer only reaches PUBLISHED recipes (and their own
   // PERSONAL one); a DRAFT/HIDDEN recipe answers 404 so the BE never confirms
   // it exists. Comments, ratings and bookmarks need a PUBLISHED recipe.

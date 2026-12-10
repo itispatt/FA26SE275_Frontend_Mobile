@@ -47,6 +47,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   Map<String, Object> _filters = {};
   static const _sortNewest = 'newest';
   static const _sortOldest = 'oldest';
+  static const _allergyShowAll = 'showAll';
+  static const _allergyHideMine = 'hideMine';
   List<Recipe> _recipes = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -103,6 +105,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
+        excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
         personalOnly: _isPersonalTab,
       );
       if (!mounted || seq != _requestSeq) return;
@@ -144,6 +147,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
+        excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
         personalOnly: _isPersonalTab,
         page: _page + 1,
       );
@@ -240,6 +244,17 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           columns: 2,
           defaultValue: _sortNewest,
           options: [(value: _sortNewest, label: 'Mới nhất'), (value: _sortOldest, label: 'Cũ nhất')],
+        ),
+        // Uses the allergens declared in the profile; no effect when none are.
+        const FilterGroup(
+          key: 'allergy',
+          title: 'Dị ứng',
+          columns: 2,
+          defaultValue: _allergyShowAll,
+          options: [
+            (value: _allergyShowAll, label: 'Hiện tất cả'),
+            (value: _allergyHideMine, label: 'Ẩn món tôi dị ứng'),
+          ],
         ),
       ],
     );

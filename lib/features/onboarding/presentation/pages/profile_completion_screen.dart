@@ -20,7 +20,7 @@ import '../../data/onboarding_store.dart';
 
 /// Shown after sign-in (see `AuthSession.needsProfileCompletion`) in two
 /// steps: personal info (phone*, date of birth, gender), then baking profile
-/// (skill level*, hobbies). Required fields (*) can't be skipped; when they
+/// (skill level*, hobbies, allergens). Required fields (*) can't be skipped; when they
 /// are already filled the whole screen can be dismissed with "Để sau".
 class ProfileCompletionScreen extends StatefulWidget {
   const ProfileCompletionScreen({super.key});
@@ -45,10 +45,23 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   CustomerProfile? _initial;
   List<Hobby> _allHobbies = const [];
 
+  /// Active catalog plus any allergen already on the profile (an inactive one
+  /// would otherwise vanish from the list and be dropped on save).
+  List<Allergen> _allergenOptions = const [];
+
   DateTime? _dateOfBirth;
   Gender? _gender;
   SkillLevel? _skillLevel;
   final Set<String> _hobbyIds = {};
+  final Set<String> _allergenIds = {};
+
+  static List<Allergen> _mergeAllergens(List<Allergen> active, List<Allergen> declared) {
+    final byId = {for (final a in active) a.id: a};
+    for (final a in declared) {
+      byId.putIfAbsent(a.id, () => a);
+    }
+    return byId.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  }
 
   @override
   void initState() {
@@ -68,12 +81,21 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
       _loadError = null;
     });
     try {
-      final results = await Future.wait([_profileService.get(), _profileService.getAllHobbies()]);
+      final results = await Future.wait([
+        _profileService.get(),
+        _profileService.getAllHobbies(),
+        // Optional step: a failure just leaves only the declared allergens.
+        _profileService.getAllAllergens().catchError((_) => const <Allergen>[]),
+      ]);
       final profile = results[0] as CustomerProfile;
       if (!mounted) return;
       setState(() {
         _initial = profile;
         _allHobbies = results[1] as List<Hobby>;
+        _allergenOptions = _mergeAllergens(results[2] as List<Allergen>, profile.allergens);
+        _allergenIds
+          ..clear()
+          ..addAll(profile.allergens.map((a) => a.id));
         _requiredMissing = OnboardingStore.isMissingRequired(profile);
         _phone.text = profile.phone;
         _dateOfBirth = profile.dateOfBirth == null ? null : DateTime.tryParse(profile.dateOfBirth!);
@@ -129,6 +151,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
     final initialHobbyIds = initial.hobbies.map((h) => h.id).toSet();
     final hobbiesChanged =
         _hobbyIds.length != initialHobbyIds.length || !_hobbyIds.containsAll(initialHobbyIds);
+    final initialAllergenIds = initial.allergens.map((a) => a.id).toSet();
+    final allergensChanged =
+        _allergenIds.length != initialAllergenIds.length || !_allergenIds.containsAll(initialAllergenIds);
 
     setState(() => _isSaving = true);
     try {
@@ -141,15 +166,27 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           gender: _gender != initial.gender ? gender : null,
           skillLevel: skillLevel != initial.skillLevel ? skillLevel : null,
           hobbyIds: hobbiesChanged ? _hobbyIds.toList() : null,
+          allergenIds: allergensChanged ? _allergenIds.toList() : null,
         ),
       );
       await _finish();
     } catch (e) {
       if (!mounted) return;
       final code = backendErrorCode(e);
-      final message = code == 'INVALID_HOBBY_SELECTION'
-          ? 'Một số sở thích không còn khả dụng. Danh sách đã được tải lại, vui lòng chọn lại.'
-          : backendErrorMessage(e) ?? 'Không lưu được thông tin. Vui lòng thử lại.';
+      final message = switch (code) {
+        'INVALID_HOBBY_SELECTION' => 'Một số sở thích không còn khả dụng. Danh sách đã được tải lại, vui lòng chọn lại.',
+        'INVALID_ALLERGEN_SELECTION' =>
+          'Một số chất gây dị ứng không còn khả dụng. Danh sách đã được tải lại, vui lòng chọn lại.',
+        _ => backendErrorMessage(e) ?? 'Không lưu được thông tin. Vui lòng thử lại.',
+      };
+      if (code == 'INVALID_ALLERGEN_SELECTION') {
+        final active = await _profileService.getAllAllergens().catchError((_) => const <Allergen>[]);
+        if (!mounted) return;
+        setState(() {
+          _allergenOptions = _mergeAllergens(active, initial.allergens);
+          _allergenIds.removeWhere((id) => !_allergenOptions.any((a) => a.id == id));
+        });
+      }
       if (code == 'INVALID_HOBBY_SELECTION') {
         final hobbies = await _profileService.getAllHobbies().catchError((_) => _allHobbies);
         if (!mounted) return;
@@ -361,6 +398,37 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
               ),
           ],
         ),
+      // Hidden while the catalog is empty (right after deploy, before an admin fills it).
+      if (_allergenOptions.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.md),
+        Text('Dị ứng (không bắt buộc)', style: theme.labelLarge),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Món đề xuất cho bạn sẽ bỏ qua các món chứa chất bạn chọn.',
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            for (final allergen in _allergenOptions)
+              AppChip.filter(
+                label: allergen.active ? allergen.name : '${allergen.name} (ngừng sử dụng)',
+                selected: _allergenIds.contains(allergen.id),
+                onSelected: _isSaving || (!_allergenIds.contains(allergen.id) && _allergenIds.length >= 20)
+                    ? null
+                    : (selected) => setState(() {
+                        if (selected) {
+                          _allergenIds.add(allergen.id);
+                        } else {
+                          _allergenIds.remove(allergen.id);
+                        }
+                      }),
+              ),
+          ],
+        ),
+      ],
       const SizedBox(height: AppSpacing.xl),
       if (_skillLevel == null)
         Padding(

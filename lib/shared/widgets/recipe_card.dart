@@ -8,6 +8,7 @@ import 'app_card.dart';
 import 'difficulty_style.dart';
 import 'skeleton.dart';
 import 'rating_bar.dart';
+import 'status_tone_badge.dart';
 import 'user_avatar.dart';
 import 'video_frame_thumbnail.dart';
 
@@ -121,6 +122,16 @@ class RecipeCard extends StatelessWidget {
                       ),
                   ],
                 ),
+                // Only a positive warning: no badge never means "safe" (guests
+                // always get false, and staff tagging may be incomplete).
+                if (recipe.hasMyAllergens) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  const StatusToneBadge(
+                    label: 'Có chất bạn dị ứng',
+                    icon: Icons.warning_amber_rounded,
+                    tone: StatusTone.danger,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xs),
                 Text(recipe.description, style: theme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: AppSpacing.sm),

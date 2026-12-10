@@ -1,4 +1,7 @@
+import '../../../profile/domain/entities/allergen.dart';
 import 'comment.dart';
+
+export '../../../profile/domain/entities/allergen.dart';
 
 enum RecipeDifficulty { easy, medium, hard }
 
@@ -195,7 +198,25 @@ class Recipe {
     this.recommId,
     this.isPersonal = false,
     this.uncatalogedTools = const {},
+    this.allergens = const [],
+    this.myAllergenWarnings = const [],
+    this.containsMyAllergens = false,
   });
+
+  /// Allergens of the recipe's ingredients as tagged by staff — only on the
+  /// full detail (`GET /recipes/{id}`). Empty does NOT mean allergen-free:
+  /// the tagging may be incomplete.
+  final List<Allergen> allergens;
+
+  /// The part of [allergens] the signed-in customer declared (detail only).
+  final List<Allergen> myAllergenWarnings;
+
+  /// Search rows' flag for the same thing. Always false without a CUSTOMER
+  /// token (guests), so it never means "safe".
+  final bool containsMyAllergens;
+
+  /// Whether to warn the customer, from whichever field this payload has.
+  bool get hasMyAllergens => containsMyAllergens || myAllergenWarnings.isNotEmpty;
 
   /// `recipeStatus == PERSONAL` — the customer's own private recipe (e.g.
   /// made by AI video extraction), not a published one. Ratings/comments
@@ -271,6 +292,9 @@ class Recipe {
       recommId: recommId ?? this.recommId,
       isPersonal: isPersonal,
       uncatalogedTools: uncatalogedTools,
+      allergens: allergens,
+      myAllergenWarnings: myAllergenWarnings,
+      containsMyAllergens: containsMyAllergens,
     );
   }
 }

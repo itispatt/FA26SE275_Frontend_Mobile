@@ -1,3 +1,7 @@
+import 'allergen.dart';
+
+export 'allergen.dart';
+
 enum SkillLevel { beginner, intermediate, advanced }
 
 /// Gender values the app sends. The backend stores a free-form string, so
@@ -28,6 +32,7 @@ class CustomerProfile {
     this.gender,
     this.skillLevel,
     this.hobbies = const [],
+    this.allergens = const [],
   });
 
   final String phone;
@@ -36,4 +41,8 @@ class CustomerProfile {
   final Gender? gender;
   final SkillLevel? skillLevel;
   final List<Hobby> hobbies;
+
+  /// Declared allergies; may include ones an admin has since deactivated
+  /// ([Allergen.active] false), which the BE keeps until the customer removes them.
+  final List<Allergen> allergens;
 }

@@ -46,6 +46,10 @@ class ApiConstants {
 
   static const customersMe = '/api/v1/customers/me';
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
+  static const customersMeAllergens = '/api/v1/customers/me/allergens';
+
+  /// Active allergens only (`AllergenController`), any signed-in role.
+  static const allergens = '/api/v1/allergens';
   static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
   /// Real backend paths — see `BE`'s `CustomerLoyaltyController`.
