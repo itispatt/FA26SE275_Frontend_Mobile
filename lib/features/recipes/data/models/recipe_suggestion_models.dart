@@ -1,5 +1,9 @@
 /// Data-layer models for `BE`'s `RecipeSuggestionController`
 /// (`/api/v1/recipe-suggestions/...`).
+library;
+
+import '../../../profile/data/models/allergen_model.dart';
+import '../../../profile/domain/entities/allergen.dart';
 
 /// Thrown by [RecipeService.recognizeIngredientImage]/[RecipeService.suggestRecipes]
 /// in place of a plain `Exception`, so callers can branch UI (which bottom
@@ -59,6 +63,11 @@ class RecognizedIngredient {
     this.ingredientId,
     this.ingredientName,
     this.candidates = const [],
+    this.myAllergenWarnings = const [],
+    this.quantity,
+    this.unitId,
+    this.unitName,
+    this.quantityText,
   });
 
   final String observedName;
@@ -72,6 +81,17 @@ class RecognizedIngredient {
   final String? ingredientName;
   final List<IngredientCandidate> candidates;
 
+  /// The customer's declared allergens in this ingredient (matched rows only).
+  final List<Allergen> myAllergenWarnings;
+
+  /// Only when the AI counted it or read it on a label — never eyeballed, so
+  /// usually all null. [unitId]/[unitName] are null when the unit didn't
+  /// match the catalog; [quantityText] then keeps the raw words ("3 muỗng").
+  final double? quantity;
+  final String? unitId;
+  final String? unitName;
+  final String? quantityText;
+
   factory RecognizedIngredient.fromJson(Map<String, dynamic> json) {
     return RecognizedIngredient(
       observedName: json['observedName'] as String? ?? '',
@@ -83,8 +103,34 @@ class RecognizedIngredient {
       candidates: (json['candidates'] as List? ?? const [])
           .map((e) => IngredientCandidate.fromJson(e as Map<String, dynamic>))
           .toList(),
+      myAllergenWarnings: allergenListFromJson(json['myAllergenWarnings']),
+      quantity: (json['quantity'] as num?)?.toDouble(),
+      unitId: json['unitId'] as String?,
+      unitName: json['unitName'] as String?,
+      quantityText: json['quantityText'] as String?,
     );
   }
+
+  /// [SelectedIngredient] for [id]/[name] (this row's match or a picked
+  /// candidate), carrying the amount read from the photo.
+  SelectedIngredient toSelected(String id, String name) {
+    return SelectedIngredient(
+      id: id,
+      name: name,
+      quantity: quantity,
+      unitId: unitId,
+      unitName: unitName,
+      quantityHint: quantity != null && unitId == null ? quantityText : null,
+    );
+  }
+}
+
+/// A published measurement unit (`GET /units`), for the amount pickers.
+class MeasurementUnitOption {
+  const MeasurementUnitOption({required this.id, required this.name});
+
+  final String id;
+  final String name;
 }
 
 /// `POST /recipe-suggestions/images/recognize`'s response `data`.
@@ -115,12 +161,66 @@ class IngredientImageRecognitionResult {
 
 /// An ingredient the user has picked (by autocomplete, or resolved from a
 /// photo), carried between the ingredient/camera screens and sent to
-/// `POST /recipe-suggestions` as an id.
+/// `POST /recipe-suggestions`, optionally with the amount the user has.
+///
+/// Equality is by [id] only, so a list never holds the same ingredient twice
+/// (the BE rejects duplicate ids in the `ingredients` form).
 class SelectedIngredient {
-  const SelectedIngredient({required this.id, required this.name});
+  const SelectedIngredient({
+    required this.id,
+    required this.name,
+    this.quantity,
+    this.unitId,
+    this.unitName,
+    this.quantityHint,
+  });
 
   final String id;
   final String name;
+
+  /// Sent only together: the BE wants both or neither.
+  final double? quantity;
+  final String? unitId;
+  final String? unitName;
+
+  /// Raw amount words from a photo whose unit didn't match the catalog
+  /// ("3 muỗng canh"), shown as a hint while the customer picks a unit.
+  final String? quantityHint;
+
+  bool get hasAmount => quantity != null && quantity! > 0 && unitId != null;
+
+  /// Same ingredient with a new amount; pass nulls to clear it.
+  SelectedIngredient withAmount({required double? quantity, required String? unitId, required String? unitName}) {
+    return SelectedIngredient(
+      id: id,
+      name: name,
+      quantity: quantity,
+      unitId: unitId,
+      unitName: unitName,
+      quantityHint: quantityHint,
+    );
+  }
+
+  /// One `ingredients[]` row of `POST /recipe-suggestions`.
+  Map<String, dynamic> toRequestJson() => {
+    'ingredientId': id,
+    'quantity': hasAmount ? quantity : null,
+    'unitId': hasAmount ? unitId : null,
+  };
+
+  /// [current] followed by the new ids of [added]. For an id in both, the
+  /// entry with an amount wins (a photo can bring the amount for an
+  /// ingredient already picked by hand).
+  static List<SelectedIngredient> merge(List<SelectedIngredient> current, Iterable<SelectedIngredient> added) {
+    final byId = <String, SelectedIngredient>{for (final i in current) i.id: i};
+    for (final i in added) {
+      final existing = byId[i.id];
+      if (existing == null || (existing.quantity == null && i.quantity != null)) {
+        byId[i.id] = i;
+      }
+    }
+    return byId.values.toList();
+  }
 
   @override
   bool operator ==(Object other) => other is SelectedIngredient && other.id == id;
@@ -129,8 +229,62 @@ class SelectedIngredient {
   int get hashCode => id.hashCode;
 }
 
+/// `IngredientCheck.status` — how the customer's amount compares with what
+/// the recipe needs.
+enum IngredientCheckStatus {
+  enough,
+  notEnough,
+
+  /// The customer has it, but an amount is missing on either side or the
+  /// units can't be compared (e.g. g vs ml). Counted as enough in
+  /// [SuggestedRecipeMatch.fulfillment].
+  unknownQuantity,
+  missing;
+
+  static IngredientCheckStatus fromJson(String? value) => switch (value) {
+    'ENOUGH' => enough,
+    'NOT_ENOUGH' => notEnough,
+    'UNKNOWN_QUANTITY' => unknownQuantity,
+    _ => missing,
+  };
+}
+
+/// One recipe ingredient in a suggestion. Quantities are in the recipe's
+/// unit ([unitName]); available/shortage are null unless comparable.
+class IngredientCheck {
+  const IngredientCheck({
+    required this.ingredientId,
+    required this.ingredientName,
+    required this.status,
+    this.requiredQuantity,
+    this.availableQuantity,
+    this.shortageQuantity,
+    this.unitName,
+  });
+
+  final String ingredientId;
+  final String ingredientName;
+  final IngredientCheckStatus status;
+  final double? requiredQuantity;
+  final double? availableQuantity;
+  final double? shortageQuantity;
+  final String? unitName;
+
+  factory IngredientCheck.fromJson(Map<String, dynamic> json) {
+    return IngredientCheck(
+      ingredientId: json['ingredientId'] as String? ?? '',
+      ingredientName: json['ingredientName'] as String? ?? '',
+      status: IngredientCheckStatus.fromJson(json['status'] as String?),
+      requiredQuantity: (json['requiredQuantity'] as num?)?.toDouble(),
+      availableQuantity: (json['availableQuantity'] as num?)?.toDouble(),
+      shortageQuantity: (json['shortageQuantity'] as num?)?.toDouble(),
+      unitName: json['unitName'] as String?,
+    );
+  }
+}
+
 /// One entry of `POST /recipe-suggestions`'s `recipes` array — intentionally
-/// not merged into [Recipe]: it only carries coverage math, not the recipe's
+/// not merged into [Recipe]: it only carries the match math, not the recipe's
 /// full catalog data (that's fetched separately via `RecipeService.getById`).
 class SuggestedRecipeMatch {
   const SuggestedRecipeMatch({
@@ -141,7 +295,13 @@ class SuggestedRecipeMatch {
     required this.coverage,
     required this.matchedIngredients,
     required this.missingIngredients,
-  });
+    double? fulfillment,
+    this.batchRatio,
+    this.servings,
+    this.possibleServings,
+    this.myAllergenWarnings = const [],
+    this.ingredients = const [],
+  }) : fulfillment = fulfillment ?? coverage;
 
   final String recipeId;
   final String title;
@@ -150,8 +310,26 @@ class SuggestedRecipeMatch {
 
   /// 0-1, matched ingredient *types* over the recipe's total.
   final double coverage;
+
+  /// 0-1, like [coverage] but weighted by amount (have / need per
+  /// ingredient). Equals [coverage] when no amount was sent; an
+  /// unknown-amount ingredient counts as enough, so 1 isn't proof of enough.
+  final double fulfillment;
   final List<String> matchedIngredients;
   final List<String> missingIngredients;
+
+  /// How many times the recipe can be made; null when nothing could be
+  /// compared or an ingredient is missing.
+  final double? batchRatio;
+  final int? servings;
+
+  /// `servings × batchRatio`, null under the same conditions — then hidden,
+  /// never shown as 0.
+  final double? possibleServings;
+
+  /// Warning only: suggestions don't hide recipes with the customer's allergens.
+  final List<Allergen> myAllergenWarnings;
+  final List<IngredientCheck> ingredients;
 
   factory SuggestedRecipeMatch.fromJson(Map<String, dynamic> json) {
     return SuggestedRecipeMatch(
@@ -162,6 +340,14 @@ class SuggestedRecipeMatch {
       coverage: (json['coverage'] as num?)?.toDouble() ?? 0,
       matchedIngredients: (json['matchedIngredients'] as List? ?? const []).map((e) => e as String).toList(),
       missingIngredients: (json['missingIngredients'] as List? ?? const []).map((e) => e as String).toList(),
+      fulfillment: (json['fulfillment'] as num?)?.toDouble(),
+      batchRatio: (json['batchRatio'] as num?)?.toDouble(),
+      servings: (json['servings'] as num?)?.toInt(),
+      possibleServings: (json['possibleServings'] as num?)?.toDouble(),
+      myAllergenWarnings: allergenListFromJson(json['myAllergenWarnings']),
+      ingredients: (json['ingredients'] as List? ?? const [])
+          .map((e) => IngredientCheck.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }
@@ -176,8 +362,8 @@ class RecipeSuggestionResult {
 
   final List<SelectedIngredient> selectedIngredients;
 
-  /// Already sorted by [SuggestedRecipeMatch.coverage] descending by the
-  /// backend.
+  /// Already sorted by the backend (fulfillment, then coverage) — not
+  /// re-sorted on the client.
   final List<SuggestedRecipeMatch> recipes;
   final List<String> warnings;
 
@@ -187,6 +373,9 @@ class RecipeSuggestionResult {
           .map((e) => SelectedIngredient(
                 id: (e as Map<String, dynamic>)['ingredientId'] as String,
                 name: e['ingredientName'] as String? ?? '',
+                quantity: (e['quantity'] as num?)?.toDouble(),
+                unitId: e['unitId'] as String?,
+                unitName: e['unitName'] as String?,
               ))
           .toList(),
       recipes: (json['recipes'] as List? ?? const [])

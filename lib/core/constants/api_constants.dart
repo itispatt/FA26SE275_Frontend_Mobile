@@ -96,6 +96,9 @@ class ApiConstants {
 
   /// Real backend paths — see `BE`'s `RecipeSuggestionController`.
   static const recipeSuggestions = '/api/v1/recipe-suggestions';
+
+  /// Measurement-unit catalog (`MeasurementUnitController`); paged, PUBLISHED by default.
+  static const units = '/api/v1/units';
   static const recipeSuggestionIngredients = '/api/v1/recipe-suggestions/ingredients';
   static const recipeSuggestionImageRecognize = '/api/v1/recipe-suggestions/images/recognize';
 

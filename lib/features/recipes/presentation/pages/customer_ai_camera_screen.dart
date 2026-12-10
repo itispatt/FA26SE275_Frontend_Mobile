@@ -15,6 +15,8 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
+import '../../../../core/utils/quantity_utils.dart';
 import '../../data/models/recipe_suggestion_models.dart';
 import '../widgets/scanning_view.dart';
 import '../../../../core/network/api_error_messages.dart';
@@ -181,7 +183,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
           ..addAll(
             result.ingredients.map(
               (item) => item.matched && item.ingredientId != null
-                  ? SelectedIngredient(id: item.ingredientId!, name: item.ingredientName ?? item.vietnameseName)
+                  ? item.toSelected(item.ingredientId!, item.ingredientName ?? item.vietnameseName)
                   : null,
             ),
           );
@@ -337,8 +339,13 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   /// which awaits the pop result) or via `context.go` to the AI-Scan shell
   /// tab (e.g. from the bottom nav on another screen), where this is the
   /// branch's only page and there is nothing to pop to.
+  /// Photo picks first, so an ingredient also added by hand keeps the amount
+  /// read from the photo.
+  List<SelectedIngredient> get _allSelected =>
+      SelectedIngredient.merge(_chosen.whereType<SelectedIngredient>().toList(), _manual);
+
   void _confirm() {
-    final selected = {..._chosen.whereType<SelectedIngredient>(), ..._manual}.toList();
+    final selected = _allSelected;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop(selected);
     } else {
@@ -434,7 +441,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   Widget _buildResult(BuildContext context, IngredientImageRecognitionResult result) {
     final theme = Theme.of(context).textTheme;
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
-    final selectedCount = {..._chosen.whereType<SelectedIngredient>(), ..._manual}.length;
+    final selectedCount = _allSelected.length;
     return Column(
       children: [
         Expanded(
@@ -475,7 +482,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                   Text('Không nhận diện được nguyên liệu nào, hãy nhập tay nhé.', style: theme.bodyMedium)
                 else ...[
                   Text('Đã nhận diện (${result.ingredients.length})', style: theme.titleMedium),
-                  Text('Chỉnh sửa nếu cần', style: muted),
+                  Text('Chỉnh sửa nếu cần. Số lượng có thể nhập hoặc sửa ở bước sau.', style: muted),
                   const SizedBox(height: AppSpacing.sm),
                   for (var i = 0; i < result.ingredients.length; i++) _recognizedRow(context, i, result.ingredients[i]),
                 ],
@@ -503,15 +510,45 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     );
   }
 
+  /// The amount read from the photo, if any. A number whose unit didn't
+  /// match the catalog shows the raw words; the unit is picked on the next screen.
+  String? _amountLabel(RecognizedIngredient item) {
+    final quantity = item.quantity;
+    if (quantity == null) return null;
+    if (item.unitId != null) return 'Lượng: ${formatAmount(quantity, item.unitName)}';
+    return 'Lượng: ${item.quantityText ?? formatQuantity(quantity)} (chọn đơn vị ở bước sau)';
+  }
+
   Widget _recognizedRow(BuildContext context, int index, RecognizedIngredient item) {
     final theme = Theme.of(context).textTheme;
     final chosen = _chosen[index];
+    final amount = _amountLabel(item);
+    final allergyNames = item.myAllergenWarnings.map((a) => a.name).join(', ');
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(item.vietnameseName.isNotEmpty ? item.vietnameseName : item.observedName, style: theme.bodyMedium),
+          if (item.uncertain || allergyNames.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                if (item.uncertain)
+                  const StatusToneBadge(label: 'Cần kiểm tra', icon: Icons.help_outline, tone: StatusTone.warning),
+                if (allergyNames.isNotEmpty)
+                  StatusToneBadge(
+                    label: 'Bạn dị ứng: $allergyNames',
+                    icon: Icons.warning_amber_rounded,
+                    tone: StatusTone.danger,
+                  ),
+              ],
+            ),
+          ],
+          if (amount != null)
+            Text(amount, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
           const SizedBox(height: AppSpacing.xs),
           if (item.matched && item.ingredientId != null)
             AppChip.choice(
@@ -519,7 +556,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
               selected: chosen?.id == item.ingredientId,
               onSelected: (_) => _toggleChoice(
                 index,
-                SelectedIngredient(id: item.ingredientId!, name: item.ingredientName ?? item.vietnameseName),
+                item.toSelected(item.ingredientId!, item.ingredientName ?? item.vietnameseName),
               ),
             )
           else if (item.candidates.isEmpty)
@@ -538,7 +575,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                     selected: chosen?.id == candidate.ingredientId,
                     onSelected: (_) => _toggleChoice(
                       index,
-                      SelectedIngredient(id: candidate.ingredientId, name: candidate.ingredientName),
+                      item.toSelected(candidate.ingredientId, candidate.ingredientName),
                     ),
                   ),
               ],

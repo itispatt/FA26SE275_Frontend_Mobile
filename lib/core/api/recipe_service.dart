@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
+import '../network/api_error.dart';
 import '../network/api_error_messages.dart';
 import '../network/dio_client.dart';
 import '../../features/recipes/domain/entities/comment.dart';
@@ -469,41 +470,78 @@ class RecipeService {
   /// Vietnamese message per the status codes `RecipeSuggestionController`'s
   /// image-recognize endpoint actually returns, since a generic Dio message
   /// ("Http status error [429]") isn't something a customer can act on.
+  /// Says whether the scan and points were refunded: 502/504 refund them,
+  /// 422 (AI refused the image) doesn't.
   String _recognitionErrorMessage(DioException e) {
     switch (e.response?.statusCode) {
+      case 400:
+        return backendErrorCode(e) == 'IMAGE_DIMENSIONS_TOO_LARGE'
+            ? 'Ảnh có độ phân giải quá lớn (tối đa 16 triệu điểm ảnh), hãy chọn ảnh khác.'
+            : 'Ảnh không hợp lệ, hãy chọn ảnh khác.';
       case 402:
         return 'Không đủ điểm thưởng để nhận diện ảnh.';
       case 429:
-        return 'Bạn đã dùng hết 5 lượt chụp ảnh hôm nay, hãy nhập tay hoặc thử lại vào ngày mai.';
+        return 'Bạn đã dùng hết 5 lượt chụp ảnh hôm nay, hãy nhập tay hoặc thử lại sau 0 giờ.';
       case 413:
         return 'Ảnh quá lớn (tối đa 5MB).';
       case 415:
         return 'Ảnh phải là JPEG hoặc PNG.';
       case 422:
-        return 'AI không thể xử lý ảnh này, hãy thử ảnh khác.';
+        return 'AI không thể xử lý ảnh này, hãy thử ảnh khác. Lượt quét và điểm của lần này đã bị tính.';
       case 502:
-      case 503:
       case 504:
-        return 'Dịch vụ nhận diện ảnh đang quá tải, vui lòng thử lại sau.';
+        return 'Dịch vụ nhận diện ảnh không phản hồi kịp. Bạn đã được hoàn lượt quét và điểm, hãy thử lại.';
+      case 503:
+        return 'Dịch vụ nhận diện ảnh tạm thời không khả dụng, vui lòng thử lại sau hoặc nhập tay.';
       default:
         return 'Không thể nhận diện ảnh: ${_backendMessage(e)}';
     }
   }
 
-  /// Real backend call to `POST /recipe-suggestions` — pure coverage math
-  /// from the chosen `ingredientIds`, no AI involved.
-  Future<RecipeSuggestionResult> suggestRecipes(List<String> ingredientIds, {int limit = 3}) async {
+  /// Real backend call to `POST /recipe-suggestions`, no AI involved. Always
+  /// sends the `ingredients` form; an entry without a full amount goes as
+  /// `quantity`/`unitId` null, which ranks like the old id-only form. Ids
+  /// must be unique there, so duplicates are merged first.
+  Future<RecipeSuggestionResult> suggestRecipes(List<SelectedIngredient> ingredients, {int limit = 3}) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         ApiConstants.recipeSuggestions,
-        data: {'ingredientIds': ingredientIds, 'limit': limit},
+        data: {
+          'ingredients': SelectedIngredient.merge(const [], ingredients).map((i) => i.toRequestJson()).toList(),
+          'limit': limit,
+        },
       );
       return RecipeSuggestionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      final message = e.response?.statusCode == 400
-          ? 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.'
-          : 'Không thể gợi ý công thức: ${_backendMessage(e)}';
+      final message = switch (backendErrorCode(e)) {
+        'INVALID_INGREDIENT_AMOUNT' =>
+          'Số lượng hoặc đơn vị không hợp lệ: số lượng phải lớn hơn 0, tối đa 100000 và đi kèm đơn vị.',
+        _ when e.response?.statusCode == 400 => 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.',
+        _ => 'Không thể gợi ý công thức: ${_backendMessage(e)}',
+      };
       throw RecipeSuggestionApiException(e.response?.statusCode, message);
+    }
+  }
+
+  List<MeasurementUnitOption>? _units;
+
+  /// `GET /units?size=100` — published units for the amount pickers, sorted
+  /// by name. The endpoint pages (10 rows by default), hence the size.
+  /// Cached for the session once loaded.
+  Future<List<MeasurementUnitOption>> getUnits() async {
+    final cached = _units;
+    if (cached != null) return cached;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(ApiConstants.units, queryParameters: {'size': 100});
+      final page = res.data!['data'] as Map<String, dynamic>;
+      final units = (page['content'] as List? ?? const [])
+          .map((e) => e as Map<String, dynamic>)
+          .map((m) => MeasurementUnitOption(id: m['id'] as String, name: m['name'] as String? ?? ''))
+          .toList();
+      _units = units;
+      return units;
+    } on DioException catch (e) {
+      throw Exception('Không tải được danh sách đơn vị: ${_backendMessage(e)}');
     }
   }
 
