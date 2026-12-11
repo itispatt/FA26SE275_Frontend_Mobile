@@ -284,7 +284,7 @@ class RecipeService {
   }
 
   /// Set once the BE answers `EXTRACTION_NOT_CONFIGURED` (feature off / no
-  /// API key), so the "Tạo từ video" entry point can be disabled for the rest
+  /// API key), so the "Trích xuất từ video" entry point can be disabled for the rest
   /// of the session instead of letting the customer hit the same wall again.
   bool videoExtractionUnavailable = false;
 
@@ -400,7 +400,7 @@ class RecipeService {
       // SUCCEEDED but the recipe has since been deleted. Resubmitting starts
       // a new paid job.
       throw const VideoExtractionException(
-        message: 'Công thức tạo từ video này đã bị xóa.',
+        message: 'Công thức trích xuất từ video này đã bị xóa.',
         points: PointsOutcome.kept,
         canRetry: true,
       );

@@ -322,13 +322,13 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           ? FloatingActionButton.extended(
               onPressed: _recipeService.videoExtractionUnavailable
                   ? () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Tính năng tạo công thức từ video tạm thời chưa khả dụng.')),
+                      const SnackBar(content: Text('Tính năng trích xuất công thức từ video tạm thời chưa khả dụng.')),
                     )
                   : _showVideoExtractionSheet,
               backgroundColor: _recipeService.videoExtractionUnavailable ? AppColors.muted : null,
               foregroundColor: _recipeService.videoExtractionUnavailable ? AppColors.mutedForeground : null,
               icon: const Icon(Icons.auto_awesome),
-              label: const Text('Tạo từ video'),
+              label: const Text('Trích xuất từ video'),
             )
           : null,
       body: Column(
@@ -408,7 +408,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
               child: StateMessage(
                 icon: _isPersonalTab && !isFiltering ? Icons.video_library_outlined : Icons.search_off,
                 message: _isPersonalTab && !isFiltering
-                    ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
+                    ? 'Bạn chưa có công thức cá nhân nào.\nHãy trích xuất từ video bằng AI.'
                     : 'Không tìm thấy công thức nào',
                 actionLabel: isFiltering ? 'Xóa bộ lọc' : null,
                 onAction: isFiltering ? _clearFilters : null,
@@ -617,7 +617,12 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               children: [
                 const Icon(Icons.auto_awesome, color: AppColors.primary),
                 const SizedBox(width: AppSpacing.sm),
-                Text('Tạo công thức từ video', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: Text(
+                    'Trích xuất công thức từ video',
+                    style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -665,7 +670,7 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
             AppButton(
               label: busy
                   ? 'Hệ thống bận · thử lại sau ${(_busyRemaining.inSeconds / 60).ceil()} phút'
-                  : (price == null ? 'Tạo công thức' : 'Tạo công thức · $price điểm'),
+                  : (price == null ? 'Trích xuất công thức' : 'Trích xuất công thức · $price điểm'),
               onPressed: video != null && _hasEnoughPoints && !busy ? _confirmAndStart : null,
             ),
           ],
@@ -818,7 +823,7 @@ class _ExtractionNotes extends StatelessWidget {
       Icons.toll_outlined,
       'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải công thức.',
     ),
-    (Icons.fact_check_outlined, 'Công thức do AI tạo có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
+    (Icons.fact_check_outlined, 'Công thức do AI trích xuất có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
   ];
 
   @override

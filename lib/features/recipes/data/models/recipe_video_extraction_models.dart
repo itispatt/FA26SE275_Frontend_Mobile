@@ -248,7 +248,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Có lỗi hệ thống khi tạo công thức, vui lòng thử lại.',
+          message: 'Có lỗi hệ thống khi trích xuất công thức, vui lòng thử lại.',
           points: PointsOutcome.refunded,
           canRetry: true,
         );
@@ -256,7 +256,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Tính năng tạo công thức từ video tạm thời chưa khả dụng.',
+          message: 'Tính năng trích xuất công thức từ video tạm thời chưa khả dụng.',
         );
     }
     switch (statusCode) {
@@ -287,7 +287,7 @@ class VideoExtractionException implements Exception {
     return VideoExtractionException(
       statusCode: statusCode,
       code: code,
-      message: 'Đã xảy ra lỗi khi tạo công thức${backendMessage != null ? ': $backendMessage' : '.'}',
+      message: 'Đã xảy ra lỗi khi trích xuất công thức${backendMessage != null ? ': $backendMessage' : '.'}',
       points: PointsOutcome.refunded,
       canRetry: true,
     );

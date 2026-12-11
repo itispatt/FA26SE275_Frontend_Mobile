@@ -346,7 +346,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xóa công thức?'),
-        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để tạo sẽ không được hoàn.'),
+        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Hủy')),
           TextButton(
