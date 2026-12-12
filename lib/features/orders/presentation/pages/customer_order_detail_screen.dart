@@ -14,7 +14,9 @@ import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/payment_service.dart';
+import '../../../../core/api/support_service.dart';
 import '../../../payments/presentation/pages/payos_checkout_screen.dart';
+import '../../../support/presentation/widgets/order_support_section.dart';
 import '../../data/order_payment_poller.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_history.dart';
@@ -31,6 +33,7 @@ class CustomerOrderDetailScreen extends StatefulWidget {
     required this.orderId,
     this.orderService,
     this.paymentService,
+    this.supportService,
     this.paymentPollInterval = const Duration(seconds: 3),
   });
 
@@ -39,6 +42,7 @@ class CustomerOrderDetailScreen extends StatefulWidget {
   /// Default to the real services; a test passes ones built on a fake Dio.
   final OrderService? orderService;
   final PaymentService? paymentService;
+  final SupportService? supportService;
 
   /// Gap between re-reads of an unpaid PAYOS order while waiting for the
   /// webhook.
@@ -73,6 +77,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
 
   late final OrderService _orderService = widget.orderService ?? OrderService();
   late final PaymentService _paymentService = widget.paymentService ?? PaymentService();
+  late final SupportService _supportService = widget.supportService ?? SupportService();
+
+  /// Bumped whenever the support requests should be read again.
+  int _supportToken = 0;
   Order? _order;
   bool _isLoading = true;
   bool _isActionInProgress = false;
@@ -152,6 +160,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         _order = order;
         _error = null;
         _isLoading = false;
+        _supportToken++;
       });
       _loadHistory();
       if (watchIfUnpaid && order.canPayAgain) _watchPayment();
@@ -191,7 +200,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       onUpdate: (order) {
         if (!mounted) return;
         final statusChanged = order.status != _order?.status;
-        setState(() => _order = order);
+        setState(() {
+          _order = order;
+          if (statusChanged) _supportToken++;
+        });
         // Paid: the timeline gained a "đã thanh toán" entry.
         if (statusChanged) _loadHistory();
       },
@@ -258,9 +270,10 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
         _order = updated;
         _isActionInProgress = false;
         _isWatching = false;
+        _supportToken++;
       });
       _loadHistory();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cancelSuccessMessage(updated))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cancelSuccessMessage(updated, wasPaid: order.isPaidOnline))));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
@@ -297,7 +310,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       case OrderPaymentMethod.bankTransfer:
         return 'Chuyển khoản';
       case OrderPaymentMethod.cod:
-        return 'Thanh toán khi nhận hàng';
+        return _order!.isReplacement ? 'Không phải trả tiền' : 'Thanh toán khi nhận hàng';
     }
   }
 
@@ -331,6 +344,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     }
     final order = _order!;
     final theme = Theme.of(context).textTheme;
+    final supportOnTop = order.status == OrderStatus.cancelled || order.status == OrderStatus.returned;
 
     return Scaffold(
       appBar: AppBar(title: Text(order.code)),
@@ -377,6 +391,13 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             const SizedBox(height: AppSpacing.md),
             _buildPaymentPending(theme),
           ],
+          if (order.isReplacement) ...[
+            const SizedBox(height: AppSpacing.md),
+            _buildReplacementNotice(theme),
+          ],
+          // A dead order is mostly opened to get the money back, so right here;
+          // otherwise after the totals.
+          if (supportOnTop) _buildSupport(order),
           const SizedBox(height: AppSpacing.lg),
           Text('Địa chỉ giao hàng', style: theme.titleSmall),
           Text(order.fullAddress, style: theme.bodyMedium),
@@ -467,10 +488,11 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
               Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
             ],
           ),
+          if (!supportOnTop) _buildSupport(order),
           const SizedBox(height: AppSpacing.lg),
           _buildHistory(theme),
           const SizedBox(height: AppSpacing.xl),
-          if (order.status.isCancellable)
+          if (order.canCancel)
             AppButton(
               label: 'Hủy đơn hàng',
               variant: AppButtonVariant.destructive,
@@ -487,6 +509,39 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ],
         ],
       )),
+    );
+  }
+
+  Widget _buildSupport(Order order) => OrderSupportSection(
+    order: order,
+    service: _supportService,
+    refreshToken: _supportToken,
+    onOpenOrder: (orderId) => Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => CustomerOrderDetailScreen(orderId: orderId))),
+  );
+
+  Widget _buildReplacementNotice(TextTheme theme) {
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.redeem_outlined, size: 18, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Đơn giao bù', style: theme.titleSmall),
+                Text(
+                  'Cửa hàng gửi bù phần hàng bị thiếu, bạn không phải trả tiền và không cần làm gì thêm.',
+                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

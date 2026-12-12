@@ -88,6 +88,34 @@ void main() {
     });
   });
 
+  group('replacement order', () {
+    Map<String, dynamic> line(num price) => {'id': 'line-1', 'productId': 'p', 'quantity': 1, 'unitPrice': price, 'lineTotal': price};
+
+    test('is an order whose every line is free', () {
+      final order = OrderModel.fromJson(
+        _orderJson(overrides: {'productsPrice': 0, 'shippingFee': 0, 'total': 0, 'items': [line(0)]}),
+      ).toEntity();
+
+      expect(order.isReplacement, isTrue);
+      expect(order.canCancel, isFalse, reason: 'PENDING, but the BE answers ORDER_CANNOT_CANCEL');
+      expect(order.items.single.id, 'line-1');
+    });
+
+    test('is never a normal order, not even with a 100% voucher', () {
+      final order = OrderModel.fromJson(
+        _orderJson(overrides: {'items': [line(300000)], 'voucherDiscountAmount': 300000, 'total': 25000}),
+      ).toEntity();
+
+      expect(order.isReplacement, isFalse);
+      expect(order.canCancel, isTrue);
+    });
+
+    test('in a list row is told by a 0đ COD total', () {
+      expect(OrderSummaryModel.fromJson(_orderJson(overrides: {'total': 0})).isReplacement, isTrue);
+      expect(OrderSummaryModel.fromJson(_orderJson()).isReplacement, isFalse);
+    });
+  });
+
   group('OrderStatus.returned', () {
     test('RETURNED is parsed as returned, not as the PENDING fallback', () {
       expect(OrderModel.fromJson(_orderJson(overrides: {'status': 'RETURNED'})).toEntity().status, OrderStatus.returned);

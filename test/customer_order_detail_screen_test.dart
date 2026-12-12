@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fa26se275_mobile/core/api/order_service.dart';
 import 'package:fa26se275_mobile/core/api/payment_service.dart';
+import 'package:fa26se275_mobile/core/api/support_service.dart';
 import 'package:fa26se275_mobile/features/orders/presentation/pages/customer_order_detail_screen.dart';
 import 'package:fa26se275_mobile/shared/widgets/stepper_animated.dart';
 
@@ -12,6 +13,8 @@ const _orderPath = '/api/v1/orders/o-1';
 const _cancelPath = '/api/v1/orders/o-1/cancel';
 const _payosPath = '/api/v1/payments/orders/o-1/payos-link';
 const _historyPath = '/api/v1/orders/o-1/history';
+const _supportPath = '/api/v1/orders/o-1/support-requests';
+const _eligibilityPath = '/api/v1/orders/o-1/refund-eligibility';
 
 Map<String, dynamic> _json({
   String status = 'PENDING',
@@ -61,6 +64,11 @@ class _Backend {
   List<Map<String, dynamic>> history = [];
   bool historyFails = false;
 
+  /// `GET …/support-requests` and `…/refund-eligibility`.
+  List<Map<String, dynamic>> supportRequests = [];
+  bool supportFails = false;
+  bool refundable = false;
+
   late final FakeHttpAdapter adapter = FakeHttpAdapter(_respond);
 
   List<RequestOptions> get gets => adapter.requests.where((r) => r.method == 'GET' && r.path == _orderPath).toList();
@@ -84,6 +92,10 @@ class _Backend {
       if (onPayosPaidBecomes != null) current = onPayosPaidBecomes!;
       return apiOk({'paymentId': 'pay-1', 'checkoutUrl': null});
     }
+    if (o.path == _supportPath) {
+      return supportFails ? apiError('INTERNAL_ERROR', status: 500) : apiOk(supportRequests);
+    }
+    if (o.path == _eligibilityPath) return apiOk(refundable);
     return apiError('NOT_FOUND', status: 404);
   }
 }
@@ -100,6 +112,7 @@ Future<void> _pump(WidgetTester tester, _Backend backend) async {
         orderId: 'o-1',
         orderService: OrderService(dio: dio),
         paymentService: PaymentService(dio: dio),
+        supportService: SupportService(dio: dio),
         paymentPollInterval: const Duration(milliseconds: 10),
       ),
     ),
@@ -110,7 +123,9 @@ Future<void> _pump(WidgetTester tester, _Backend backend) async {
 /// The history sits behind a dropdown that starts closed.
 Future<void> _openHistory(WidgetTester tester) async {
   final header = find.text('Lịch sử đơn hàng');
+  await tester.scrollUntilVisible(header, 200, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(header);
+  await tester.pumpAndSettle();
   await tester.tap(header);
   await tester.pumpAndSettle();
 }
@@ -164,7 +179,7 @@ void main() {
       await _drainPolls(tester);
 
       expect(find.text('Đơn hàng đang chờ thanh toán'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'Thanh toán lại'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Tiến hành thanh toán'), findsOneWidget);
       expect(find.widgetWithText(ElevatedButton, 'Kiểm tra lại'), findsOneWidget);
     });
 
@@ -187,7 +202,7 @@ void main() {
       await _drainPolls(tester);
 
       expect(find.text('Đơn hàng đang chờ thanh toán'), findsNothing);
-      expect(find.widgetWithText(ElevatedButton, 'Thanh toán lại'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, 'Tiến hành thanh toán'), findsNothing);
       expect(backend.gets, hasLength(3), reason: 'stops polling once paid');
     });
 
@@ -200,13 +215,13 @@ void main() {
       expect(backend.gets, hasLength(1));
     });
 
-    testWidgets('"Thanh toán lại" on an order that turns out to be paid refreshes it instead of opening a page', (tester) async {
+    testWidgets('"Tiến hành thanh toán" on an order that turns out to be paid refreshes it instead of opening a page', (tester) async {
       final backend = _Backend(_json(status: 'AWAITING_PAYMENT', method: 'PAYOS'))
         ..onPayosPaidBecomes = _json(status: 'PENDING', method: 'PAYOS');
       await _pump(tester, backend);
       await _drainPolls(tester);
 
-      await _tapButton(tester, 'Thanh toán lại');
+      await _tapButton(tester, 'Tiến hành thanh toán');
       await tester.pumpAndSettle();
       await _drainPolls(tester);
 
@@ -219,12 +234,12 @@ void main() {
       await _pump(tester, backend);
       await _drainPolls(tester);
 
-      await _tapButton(tester, 'Thanh toán lại');
+      await _tapButton(tester, 'Tiến hành thanh toán');
       await tester.pumpAndSettle();
 
       expect(backend.payosLinks, hasLength(1));
       expect(find.text('Không tạo được liên kết thanh toán, vui lòng thử lại.'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'Thanh toán lại'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Tiến hành thanh toán'), findsOneWidget);
     });
 
     testWidgets('"Kiểm tra lại" reads the order again', (tester) async {
@@ -340,7 +355,11 @@ void main() {
 
     testWidgets('is offered once delivered', (tester) async {
       await _pump(tester, _Backend(_json(status: 'DELIVERED')));
-      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Xác nhận đã nhận hàng'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Xác nhận đã nhận hàng'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       expect(find.widgetWithText(ElevatedButton, 'Xác nhận đã nhận hàng'), findsOneWidget);
     });
@@ -416,6 +435,84 @@ void main() {
 
       await _openHistory(tester);
       expect(find.text('Bạn đã hủy đơn hàng'), findsOneWidget);
+    });
+  });
+
+  group('support', () {
+    testWidgets('a cancelled paid order offers a refund, without asking the BE for other statuses', (tester) async {
+      final backend = _Backend(_json(status: 'CANCELLED', method: 'PAYOS'))..refundable = true;
+      await _pump(tester, backend);
+      expect(find.widgetWithText(ElevatedButton, 'Yêu cầu hoàn tiền'), findsOneWidget);
+
+      final delivered = _Backend(_json(status: 'DELIVERED'))..refundable = true;
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, delivered);
+      expect(delivered.adapter.to(_eligibilityPath), isEmpty);
+      expect(find.widgetWithText(ElevatedButton, 'Yêu cầu hoàn tiền'), findsNothing);
+    });
+
+    testWidgets('cancelling a paid order brings up the refund button', (tester) async {
+      final backend = _Backend(_json(status: 'CONFIRMED', method: 'PAYOS'))
+        ..cancelResponse = _json(status: 'CANCELLED', method: 'PAYOS')
+        ..refundable = true;
+      await _pump(tester, backend);
+
+      await _tapButton(tester, 'Hủy đơn hàng');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Hủy đơn'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('yêu cầu hoàn tiền ở đầu trang'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Trạng thái'), -200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ElevatedButton, 'Yêu cầu hoàn tiền'), findsOneWidget);
+    });
+
+    testWidgets('shows a rejected refund with its reason', (tester) async {
+      final backend = _Backend(_json(status: 'CANCELLED', method: 'PAYOS'))
+        ..supportRequests = [
+          {
+            'id': 's-1',
+            'type': 'REFUND',
+            'reason': 'CANCELLED_PAID',
+            'status': 'REJECTED',
+            'bankName': 'ACB',
+            'accountNumber': '0123456789',
+            'refundAmount': 295000,
+            'rejectReason': 'Sai tên chủ tài khoản',
+            'createdAt': '2026-12-12T09:00:00',
+          },
+        ];
+      await _pump(tester, backend);
+
+      expect(find.text('Bị từ chối'), findsOneWidget);
+      expect(find.text('Lý do từ chối: Sai tên chủ tài khoản'), findsOneWidget);
+      expect(find.text('Tài khoản nhận: ACB •••6789'), findsOneWidget);
+    });
+
+    testWidgets('a failed load offers no button, only a reload', (tester) async {
+      final backend = _Backend(_json(status: 'CANCELLED', method: 'PAYOS'))
+        ..refundable = true
+        ..supportFails = true;
+      await _pump(tester, backend);
+      expect(find.widgetWithText(ElevatedButton, 'Yêu cầu hoàn tiền'), findsNothing);
+
+      backend.supportFails = false;
+      await tester.tap(find.widgetWithText(TextButton, 'Tải lại'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ElevatedButton, 'Yêu cầu hoàn tiền'), findsOneWidget);
+    });
+
+    testWidgets('a replacement order is labelled and cannot be cancelled', (tester) async {
+      final json = _json()
+        ..addAll({'productsPrice': 0, 'shippingFee': 0, 'total': 0})
+        ..['items'] = [
+          {'id': 'i', 'productId': 'p', 'productUnitId': 'u', 'productName': 'Bột mì', 'unitName': '1kg', 'quantity': 1, 'unitPrice': 0, 'lineTotal': 0},
+        ];
+      await _pump(tester, _Backend(json));
+
+      expect(find.text('Đơn giao bù'), findsOneWidget);
+      expect(find.text('Hủy đơn hàng', skipOffstage: false), findsNothing);
     });
   });
 

@@ -47,6 +47,7 @@ class ApiConstants {
   static const customersMe = '/api/v1/customers/me';
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
   static const customersMeAllergens = '/api/v1/customers/me/allergens';
+  static const customersMeDiet = '/api/v1/customers/me/diet';
 
   /// Active allergens only (`AllergenController`), any signed-in role.
   static const allergens = '/api/v1/allergens';
@@ -114,6 +115,13 @@ class ApiConstants {
 
   static const orders = '/api/v1/orders';
   static const ordersMe = '/api/v1/orders/me';
+
+  /// Refunds and complaints — `CustomerSupportRequestController`.
+  static String orderSupportRequests(String orderId) => '$orders/$orderId/support-requests';
+  static String orderRefundEligibility(String orderId) => '$orders/$orderId/refund-eligibility';
+  static String orderRefundRequests(String orderId) => '$orders/$orderId/refund-requests';
+  static String orderComplaints(String orderId) => '$orders/$orderId/complaints';
+  static const supportEvidences = '/api/v1/support-requests/evidences';
 
   static const carts = '/api/v1/carts';
   static const shippingCities = '/api/v1/shipping/cities';

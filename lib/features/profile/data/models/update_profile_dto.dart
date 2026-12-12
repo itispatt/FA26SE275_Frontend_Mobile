@@ -13,6 +13,7 @@ class UpdateProfileDTO {
     this.skillLevel,
     this.hobbyIds,
     this.allergenIds,
+    this.dietPreference,
   });
 
   final String? phone;
@@ -28,6 +29,7 @@ class UpdateProfileDTO {
 
   /// Replaces the whole declared list (`[]` clears it, max 20).
   final List<String>? allergenIds;
+  final DietPreference? dietPreference;
 
   bool get touchesUsersMe => phone != null || address != null || dateOfBirth != null || gender != null;
 }

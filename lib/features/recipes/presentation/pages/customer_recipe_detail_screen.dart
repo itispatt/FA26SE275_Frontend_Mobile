@@ -619,6 +619,10 @@ class _IngredientsTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
         ],
+        if (recipe.vegetarianStatus case final status?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Align(alignment: Alignment.centerLeft, child: _VegetarianBadge(status: status)),
+        ],
         if (recipe.hasMyAllergens) ...[
           const SizedBox(height: AppSpacing.md),
           _MyAllergenBanner(warnings: recipe.myAllergenWarnings),
@@ -980,6 +984,33 @@ class _MyAllergenBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Unlike the list card, the detail also says when the recipe isn't
+/// vegetarian or when that can't be told yet.
+class _VegetarianBadge extends StatelessWidget {
+  const _VegetarianBadge({required this.status});
+
+  final VegetarianStatus status;
+
+  @override
+  Widget build(BuildContext context) => switch (status) {
+    VegetarianStatus.vegetarian => const StatusToneBadge(
+      label: 'Món chay',
+      icon: Icons.eco_outlined,
+      tone: StatusTone.success,
+    ),
+    VegetarianStatus.nonVegetarian => const StatusToneBadge(
+      label: 'Có nguyên liệu không chay',
+      icon: Icons.info_outline,
+      tone: StatusTone.neutral,
+    ),
+    VegetarianStatus.unknown => const StatusToneBadge(
+      label: 'Chưa đủ thông tin ăn chay',
+      icon: Icons.help_outline,
+      tone: StatusTone.neutral,
+    ),
+  };
 }
 
 /// Every allergen the recipe contains, the customer's own ones in red, plus

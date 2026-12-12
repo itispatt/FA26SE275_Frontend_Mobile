@@ -5,27 +5,36 @@ import '../domain/entities/order_history.dart';
 /// needs no confirmation (nothing is held back and nothing was paid).
 ///
 /// The backend refunds the voucher on every cancel and restocks the goods;
-/// money paid through PayOS is not refunded automatically, so that case says
-/// so. The refund wording is provisional until the backend confirms the real
-/// process (BE_REQUESTS_ORDER_VOUCHER.md, item 7).
+/// money paid through PayOS is not refunded automatically: the customer sends
+/// a refund request from the cancelled order (`OrderSupportSection`).
 String? cancelConfirmationMessage(Order order) {
   final lines = <String>[];
   if (order.hasVoucher) lines.add('Mã giảm giá ${order.voucherCode} sẽ được hoàn lại cho bạn.');
   if (order.isPaidOnline) {
-    lines.add('Đơn hàng đã thanh toán qua PayOS. Tiền sẽ được hoàn lại theo quy trình của cửa hàng, không hoàn tự động.');
+    lines.add(
+      'Đơn hàng đã thanh toán qua PayOS. Tiền không hoàn tự động: sau khi hủy, '
+      'hãy gửi yêu cầu hoàn tiền ở mục "Hỗ trợ" trong đơn hàng này.',
+    );
   }
   if (lines.isEmpty) return null;
   return ['Bạn có chắc muốn hủy đơn hàng ${order.code}?', ...lines].join('\n\n');
 }
 
-/// Snackbar shown once cancelling succeeded.
-String cancelSuccessMessage(Order cancelled) =>
-    cancelled.hasVoucher ? 'Đã hủy đơn hàng. Mã giảm giá ${cancelled.voucherCode} đã được hoàn lại.' : 'Đã hủy đơn hàng.';
+/// Snackbar shown once cancelling succeeded. [wasPaid] is `isPaidOnline` from
+/// before: the cancel button sits at the bottom of the screen while the refund
+/// button appears at the top, so it says where to look.
+String cancelSuccessMessage(Order cancelled, {bool wasPaid = false}) => [
+  'Đã hủy đơn hàng.',
+  if (cancelled.hasVoucher) 'Mã giảm giá ${cancelled.voucherCode} đã được hoàn lại.',
+  if (wasPaid) 'Gửi yêu cầu hoàn tiền ở đầu trang này.',
+].join(' ');
 
 /// Headline of one order-history entry, written for the customer.
 String orderHistoryTitle(OrderHistoryEntry entry) {
   switch (entry.action) {
     case OrderHistoryAction.created:
+      // The backend's note on a replacement order names the original one.
+      if (entry.note?.startsWith('Đơn giao bù') ?? false) return 'Cửa hàng tạo đơn giao bù';
       return entry.toStatus == OrderStatus.awaitingPayment ? 'Đặt hàng, chờ thanh toán' : 'Đặt hàng thành công';
     case OrderHistoryAction.statusChanged:
       switch (entry.toStatus) {

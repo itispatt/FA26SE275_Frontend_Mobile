@@ -530,7 +530,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(item.vietnameseName.isNotEmpty ? item.vietnameseName : item.observedName, style: theme.bodyMedium),
-          if (item.uncertain || allergyNames.isNotEmpty) ...[
+          if (item.uncertain || allergyNames.isNotEmpty || item.notVegetarianWarning) ...[
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.xs,
@@ -543,6 +543,13 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                     label: 'Bạn dị ứng: $allergyNames',
                     icon: Icons.warning_amber_rounded,
                     tone: StatusTone.danger,
+                  ),
+                // Not red: that stays reserved for allergies.
+                if (item.notVegetarianWarning)
+                  const StatusToneBadge(
+                    label: 'Nguyên liệu không chay',
+                    icon: Icons.info_outline,
+                    tone: StatusTone.warning,
                   ),
               ],
             ),

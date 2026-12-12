@@ -14,6 +14,7 @@ extension OrderStatusX on OrderStatus {
 /// reference back to the catalog.
 class OrderItem {
   const OrderItem({
+    required this.id,
     required this.productId,
     required this.productUnitId,
     required this.productName,
@@ -23,6 +24,8 @@ class OrderItem {
     required this.lineTotal,
   });
 
+  /// The order line's own id, which a "missing item" complaint refers to.
+  final String id;
   final String productId;
   final String productUnitId;
   final String productName;
@@ -95,6 +98,13 @@ class Order {
 
   bool get hasStaffDiscount => discountAmount > 0;
 
+  /// A free order the shop sends for items missing from an earlier one. The
+  /// response has no field saying so, but only these have every line at 0đ.
+  bool get isReplacement => productsPrice == 0 && items.isNotEmpty && items.every((i) => i.unitPrice == 0);
+
+  /// The backend refuses to let the customer cancel a replacement order.
+  bool get canCancel => status.isCancellable && !isReplacement;
+
   /// A PAYOS order still waiting for the customer to pay — the only state in
   /// which `POST /payments/orders/{id}/payos-link` is accepted, so it is when
   /// "pay again" makes sense.
@@ -102,8 +112,8 @@ class Order {
 
   /// A PAYOS order that has been paid. The status only leaves
   /// `AWAITING_PAYMENT` through the PayOS webhook, so any later status other
-  /// than `CANCELLED` means money was taken — and cancelling it needs a refund
-  /// (the backend only logs "needs refund" today).
+  /// than `CANCELLED` means money was taken — and getting it back after
+  /// cancelling takes a refund request (see `OrderSupportSection`).
   bool get isPaidOnline =>
       paymentMethod == OrderPaymentMethod.payos && status != OrderStatus.awaitingPayment && status != OrderStatus.cancelled;
 

@@ -78,6 +78,33 @@ void main() {
     expect(match.ingredients.first.shortageQuantity, 300);
   });
 
+  test('RecipeSuggestionResult reports the applied vegetarian mode and the non-vegetarian picks', () {
+    final result = RecipeSuggestionResult.fromJson({
+      'selectedIngredients': [
+        {'ingredientId': 'a', 'ingredientName': 'Bột mì', 'vegetarianStatus': 'VEGETARIAN'},
+        {'ingredientId': 'b', 'ingredientName': 'Gelatin', 'vegetarianStatus': 'NON_VEGETARIAN'},
+        {'ingredientId': 'c', 'ingredientName': 'Bơ', 'vegetarianStatus': 'UNKNOWN'},
+      ],
+      'recipes': [],
+      'vegetarianOnly': true,
+    });
+
+    expect(result.vegetarianOnly, isTrue);
+    expect(result.nonVegetarianIngredientIds, {'b'});
+  });
+
+  test('vegetarian fields default to off for an older BE', () {
+    final result = RecipeSuggestionResult.fromJson({
+      'selectedIngredients': [
+        {'ingredientId': 'a', 'ingredientName': 'Bột mì'},
+      ],
+    });
+
+    expect(result.vegetarianOnly, isFalse);
+    expect(result.nonVegetarianIngredientIds, isEmpty);
+    expect(RecognizedIngredient.fromJson({'matched': true}).notVegetarianWarning, isFalse);
+  });
+
   test('fulfillment falls back to coverage for an older BE', () {
     final match = SuggestedRecipeMatch.fromJson({'recipeId': 'r', 'coverage': 0.75});
     expect(match.fulfillment, 0.75);

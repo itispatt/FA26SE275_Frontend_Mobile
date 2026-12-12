@@ -46,6 +46,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   /// Active catalog only; the customer's own list can also hold inactive ones.
   List<Allergen> _allAllergens = [];
   bool _isSavingAllergens = false;
+  bool _isSavingDiet = false;
 
   /// BE `UpdateCustomerAllergensRequest.allergenIds` @Size(max = 20).
   static const _maxAllergens = 20;
@@ -311,6 +312,24 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   Future<void> _addAllergen(Allergen allergen) =>
       _updateAllergens([..._profile.allergens.map((a) => a.id), allergen.id], 'Không thể thêm chất gây dị ứng.');
 
+  /// Saved per tap like allergens.
+  Future<void> _updateDiet(DietPreference diet) async {
+    if (_isSavingDiet || diet == _profile.dietPreference) return;
+    setState(() => _isSavingDiet = true);
+    try {
+      final updated = await _profileService.update(UpdateProfileDTO(dietPreference: diet));
+      if (!mounted) return;
+      setState(() => _profile = updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể cập nhật chế độ ăn.'))));
+    } finally {
+      if (mounted) setState(() => _isSavingDiet = false);
+    }
+  }
+
   /// Signs out even when the logout call fails (offline, account gone):
   /// [AuthService.logout] has already dropped the local tokens by then.
   Future<void> _logout() async {
@@ -320,6 +339,35 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     } catch (_) {}
     session.signOut();
     if (mounted) context.go(RoutePaths.guestHome);
+  }
+
+  /// The saved diet as text; in edit mode, chips to change it.
+  Widget _buildDiet(TextTheme theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_isEditing)
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final diet in DietPreference.values)
+                AppChip.choice(
+                  label: dietPreferenceLabel(diet),
+                  selected: _profile.dietPreference == diet,
+                  onSelected: _isSavingDiet ? null : (_) => _updateDiet(diet),
+                ),
+            ],
+          )
+        else
+          Text(dietPreferenceLabel(_profile.dietPreference), style: theme.bodyMedium),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Nếu chọn ăn chay, món đề xuất cho bạn chỉ gồm các món chay đã có đủ thông tin nguyên liệu.',
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+        ),
+      ],
+    );
   }
 
   /// Declared allergens as chips (inactive ones labelled); in edit mode they
@@ -602,6 +650,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
               Text('Dị ứng', style: theme.titleMedium),
               const SizedBox(height: AppSpacing.sm),
               AppCard(child: _buildAllergens(theme)),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Chế độ ăn', style: theme.titleMedium),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(child: _buildDiet(theme)),
               const SizedBox(height: AppSpacing.lg),
               Text('Tài khoản', style: theme.titleMedium),
               const SizedBox(height: AppSpacing.sm),

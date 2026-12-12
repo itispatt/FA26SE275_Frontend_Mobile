@@ -4,6 +4,7 @@ library;
 
 import '../../../profile/data/models/allergen_model.dart';
 import '../../../profile/domain/entities/allergen.dart';
+import '../../domain/entities/recipe.dart' show VegetarianStatus;
 
 /// Thrown by [RecipeService.recognizeIngredientImage]/[RecipeService.suggestRecipes]
 /// in place of a plain `Exception`, so callers can branch UI (which bottom
@@ -64,6 +65,7 @@ class RecognizedIngredient {
     this.ingredientName,
     this.candidates = const [],
     this.myAllergenWarnings = const [],
+    this.notVegetarianWarning = false,
     this.quantity,
     this.unitId,
     this.unitName,
@@ -83,6 +85,10 @@ class RecognizedIngredient {
 
   /// The customer's declared allergens in this ingredient (matched rows only).
   final List<Allergen> myAllergenWarnings;
+
+  /// The customer saved a vegetarian diet and this ingredient isn't (matched
+  /// rows only).
+  final bool notVegetarianWarning;
 
   /// Only when the AI counted it or read it on a label — never eyeballed, so
   /// usually all null. [unitId]/[unitName] are null when the unit didn't
@@ -104,6 +110,7 @@ class RecognizedIngredient {
           .map((e) => IngredientCandidate.fromJson(e as Map<String, dynamic>))
           .toList(),
       myAllergenWarnings: allergenListFromJson(json['myAllergenWarnings']),
+      notVegetarianWarning: json['notVegetarianWarning'] as bool? ?? false,
       quantity: (json['quantity'] as num?)?.toDouble(),
       unitId: json['unitId'] as String?,
       unitName: json['unitName'] as String?,
@@ -359,6 +366,8 @@ class RecipeSuggestionResult {
     required this.recipes,
     required this.warnings,
     this.selectedAllergyWarnings = const {},
+    this.vegetarianOnly = false,
+    this.nonVegetarianIngredientIds = const {},
   });
 
   final List<SelectedIngredient> selectedIngredients;
@@ -371,6 +380,14 @@ class RecipeSuggestionResult {
   /// The customer's declared allergens per selected ingredient id; ingredients
   /// without any are left out.
   final Map<String, List<Allergen>> selectedAllergyWarnings;
+
+  /// The mode the backend actually applied: the one sent, or the customer's
+  /// saved diet when none was.
+  final bool vegetarianOnly;
+
+  /// Selected ingredients tagged not vegetarian, which no vegetarian recipe
+  /// can use.
+  final Set<String> nonVegetarianIngredientIds;
 
   factory RecipeSuggestionResult.fromJson(Map<String, dynamic> json) {
     return RecipeSuggestionResult(
@@ -391,6 +408,12 @@ class RecipeSuggestionResult {
         for (final e in (json['selectedIngredients'] as List? ?? const []).cast<Map<String, dynamic>>())
           if ((e['myAllergenWarnings'] as List? ?? const []).isNotEmpty)
             e['ingredientId'] as String: allergenListFromJson(e['myAllergenWarnings']),
+      },
+      vegetarianOnly: json['vegetarianOnly'] as bool? ?? false,
+      nonVegetarianIngredientIds: {
+        for (final e in (json['selectedIngredients'] as List? ?? const []).cast<Map<String, dynamic>>())
+          if (VegetarianStatus.fromJson(e['vegetarianStatus'] as String?) == VegetarianStatus.nonVegetarian)
+            e['ingredientId'] as String,
       },
     );
   }

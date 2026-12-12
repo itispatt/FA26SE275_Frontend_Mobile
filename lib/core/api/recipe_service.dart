@@ -117,7 +117,9 @@ class RecipeService {
   /// to the baker-staff authoring flow, not here. With [personalOnly] it is
   /// `PERSONAL` scoped to the signed-in user (recipes saved from AI video
   /// extraction). [excludeMyAllergens] drops rows containing an allergen the
-  /// signed-in customer declared.
+  /// signed-in customer declared. [vegetarianOnly] keeps recipes whose
+  /// ingredients are all tagged vegetarian; the backend never applies the
+  /// customer's saved diet here by itself.
   Future<RecipesResponse> search({
     String? query,
     RecipeDifficulty? difficulty,
@@ -126,6 +128,7 @@ class RecipeService {
     String? categoryId,
     bool oldestFirst = false,
     bool excludeMyAllergens = false,
+    bool vegetarianOnly = false,
     int page = 0,
     int size = 30,
   }) async {
@@ -151,6 +154,7 @@ class RecipeService {
           'sort': oldestFirst ? 'createdAt,asc' : 'createdAt,desc',
           // Only takes effect with a CUSTOMER token that has allergens declared.
           if (excludeMyAllergens) 'excludeMyAllergens': true,
+          if (vegetarianOnly) 'vegetarianOnly': true,
         },
       );
       final page0 = res.data!['data'] as Map<String, dynamic>;
@@ -501,14 +505,20 @@ class RecipeService {
   /// Real backend call to `POST /recipe-suggestions`, no AI involved. Always
   /// sends the `ingredients` form; an entry without a full amount goes as
   /// `quantity`/`unitId` null, which ranks like the old id-only form. Ids
-  /// must be unique there, so duplicates are merged first.
-  Future<RecipeSuggestionResult> suggestRecipes(List<SelectedIngredient> ingredients, {int limit = 3}) async {
+  /// must be unique there, so duplicates are merged first. A null
+  /// [vegetarianOnly] lets the backend follow the customer's saved diet.
+  Future<RecipeSuggestionResult> suggestRecipes(
+    List<SelectedIngredient> ingredients, {
+    int limit = 3,
+    bool? vegetarianOnly,
+  }) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         ApiConstants.recipeSuggestions,
         data: {
           'ingredients': SelectedIngredient.merge(const [], ingredients).map((i) => i.toRequestJson()).toList(),
           'limit': limit,
+          if (vegetarianOnly != null) 'vegetarianOnly': vegetarianOnly,
         },
       );
       return RecipeSuggestionResult.fromJson(res.data!['data'] as Map<String, dynamic>);

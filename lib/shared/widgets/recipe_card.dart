@@ -122,14 +122,24 @@ class RecipeCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                // Only a positive warning: no badge never means "safe" (guests
-                // always get false, and staff tagging may be incomplete).
-                if (recipe.hasMyAllergens) ...[
+                // Only what is certain: no badge never means "safe" (guests
+                // always get false, and staff tagging may be incomplete) nor
+                // "not vegetarian".
+                if (recipe.hasMyAllergens || recipe.vegetarianStatus == VegetarianStatus.vegetarian) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  const StatusToneBadge(
-                    label: 'Có chất bạn dị ứng',
-                    icon: Icons.warning_amber_rounded,
-                    tone: StatusTone.danger,
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      if (recipe.hasMyAllergens)
+                        const StatusToneBadge(
+                          label: 'Có chất bạn dị ứng',
+                          icon: Icons.warning_amber_rounded,
+                          tone: StatusTone.danger,
+                        ),
+                      if (recipe.vegetarianStatus == VegetarianStatus.vegetarian)
+                        const StatusToneBadge(label: 'Món chay', icon: Icons.eco_outlined, tone: StatusTone.success),
+                    ],
                   ),
                 ],
                 const SizedBox(height: AppSpacing.xs),

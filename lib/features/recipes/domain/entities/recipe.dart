@@ -169,6 +169,23 @@ class RecipeStep {
   };
 }
 
+/// Backend `VegetarianStatus`, lacto-ovo (eggs and milk allowed). For a recipe
+/// it is derived from its ingredients: [vegetarian] only when every one is
+/// tagged so, [unknown] while some are untagged — never shown as "không chay".
+enum VegetarianStatus {
+  vegetarian,
+  nonVegetarian,
+  unknown;
+
+  /// Null when the payload doesn't carry the field.
+  static VegetarianStatus? fromJson(String? value) => switch (value) {
+    null => null,
+    'VEGETARIAN' => vegetarian,
+    'NON_VEGETARIAN' => nonVegetarian,
+    _ => unknown,
+  };
+}
+
 /// Domain entity — what the presentation layer reads. [RecipeService] builds
 /// this from the data-layer `RecipeSearchModel` and merges in the live
 /// bookmark state it owns (the single source of truth for bookmarks).
@@ -201,6 +218,7 @@ class Recipe {
     this.allergens = const [],
     this.myAllergenWarnings = const [],
     this.containsMyAllergens = false,
+    this.vegetarianStatus,
   });
 
   /// Allergens of the recipe's ingredients as tagged by staff — only on the
@@ -217,6 +235,9 @@ class Recipe {
 
   /// Whether to warn the customer, from whichever field this payload has.
   bool get hasMyAllergens => containsMyAllergens || myAllergenWarnings.isNotEmpty;
+
+  /// Null when this payload didn't say.
+  final VegetarianStatus? vegetarianStatus;
 
   /// `recipeStatus == PERSONAL` — the customer's own private recipe (e.g.
   /// made by AI video extraction), not a published one. Ratings/comments
@@ -295,6 +316,7 @@ class Recipe {
       allergens: allergens,
       myAllergenWarnings: myAllergenWarnings,
       containsMyAllergens: containsMyAllergens,
+      vegetarianStatus: vegetarianStatus,
     );
   }
 }

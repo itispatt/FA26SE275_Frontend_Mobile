@@ -51,6 +51,15 @@ const Map<String, String> _messagesByCode = {
   'ORDER_INVALID_STATUS_TRANSITION': 'Trạng thái đơn hàng đã thay đổi, vui lòng tải lại.',
   'CUSTOMER_NOT_FOUND': 'Không tìm thấy thông tin khách hàng.',
 
+  // Refunds and complaints (`SupportErrorCode`)
+  'REFUND_NOT_ALLOWED': 'Đơn này không còn đủ điều kiện hoàn tiền, hoặc đã có yêu cầu đang xử lý.',
+  // One code for several causes; the app's own checks leave these two.
+  'INVALID_REQUEST_STATE': 'Đơn đã đổi trạng thái hoặc đã có yêu cầu đang xử lý, nên không gửi thêm được.',
+  'FILE_REQUIRED': 'Ảnh không hợp lệ, hãy chọn ảnh khác.',
+  'FILE_TOO_LARGE': 'Ảnh quá lớn (tối đa 5MB).',
+  'INVALID_FILE_TYPE': 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.',
+  'FILE_STORAGE_FAILED': 'Không lưu được ảnh, vui lòng thử lại.',
+
   // Payment (PayOS)
   'PAYMENT_NOT_FOUND': 'Không tìm thấy thông tin thanh toán của đơn hàng.',
   'PAYMENT_NOT_PAYOS': 'Đơn hàng này không thanh toán qua PayOS.',

@@ -20,7 +20,7 @@ import '../../data/onboarding_store.dart';
 
 /// Shown after sign-in (see `AuthSession.needsProfileCompletion`) in two
 /// steps: personal info (phone*, date of birth, gender), then baking profile
-/// (skill level*, hobbies, allergens). Required fields (*) can't be skipped; when they
+/// (skill level*, hobbies, allergens, diet). Required fields (*) can't be skipped; when they
 /// are already filled the whole screen can be dismissed with "Để sau".
 class ProfileCompletionScreen extends StatefulWidget {
   const ProfileCompletionScreen({super.key});
@@ -54,6 +54,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   SkillLevel? _skillLevel;
   final Set<String> _hobbyIds = {};
   final Set<String> _allergenIds = {};
+  DietPreference _diet = DietPreference.none;
 
   static List<Allergen> _mergeAllergens(List<Allergen> active, List<Allergen> declared) {
     final byId = {for (final a in active) a.id: a};
@@ -96,6 +97,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         _allergenIds
           ..clear()
           ..addAll(profile.allergens.map((a) => a.id));
+        _diet = profile.dietPreference;
         _requiredMissing = OnboardingStore.isMissingRequired(profile);
         _phone.text = profile.phone;
         _dateOfBirth = profile.dateOfBirth == null ? null : DateTime.tryParse(profile.dateOfBirth!);
@@ -167,6 +169,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           skillLevel: skillLevel != initial.skillLevel ? skillLevel : null,
           hobbyIds: hobbiesChanged ? _hobbyIds.toList() : null,
           allergenIds: allergensChanged ? _allergenIds.toList() : null,
+          dietPreference: _diet != initial.dietPreference ? _diet : null,
         ),
       );
       await _finish();
@@ -429,6 +432,21 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           ],
         ),
       ],
+      const SizedBox(height: AppSpacing.md),
+      Text('Chế độ ăn (không bắt buộc)', style: theme.labelLarge),
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final diet in DietPreference.values)
+            AppChip.choice(
+              label: dietPreferenceLabel(diet),
+              selected: _diet == diet,
+              onSelected: _isSaving ? null : (_) => setState(() => _diet = diet),
+            ),
+        ],
+      ),
       const SizedBox(height: AppSpacing.xl),
       if (_skillLevel == null)
         Padding(

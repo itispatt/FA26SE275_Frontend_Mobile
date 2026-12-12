@@ -71,6 +71,7 @@ void main() {
 
       expect(message, contains('PayOS'));
       expect(message, contains('không hoàn tự động'));
+      expect(message, contains('gửi yêu cầu hoàn tiền'));
       expect(message, isNot(contains('Mã giảm giá')));
     });
 

@@ -49,6 +49,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   static const _sortOldest = 'oldest';
   static const _allergyShowAll = 'showAll';
   static const _allergyHideMine = 'hideMine';
+  static const _dietShowAll = 'showAll';
+  static const _dietVegetarian = 'vegetarian';
   List<Recipe> _recipes = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -106,6 +108,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
         excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
+        vegetarianOnly: _filters['diet'] == _dietVegetarian,
         personalOnly: _isPersonalTab,
       );
       if (!mounted || seq != _requestSeq) return;
@@ -148,6 +151,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
         excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
+        vegetarianOnly: _filters['diet'] == _dietVegetarian,
         personalOnly: _isPersonalTab,
         page: _page + 1,
       );
@@ -254,6 +258,19 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           options: [
             (value: _allergyShowAll, label: 'Hiện tất cả'),
             (value: _allergyHideMine, label: 'Ẩn món tôi dị ứng'),
+          ],
+        ),
+        // Off by default even for a vegetarian profile: only recipes whose
+        // ingredients are all tagged count, which would hide most of them
+        // until staff finish tagging.
+        const FilterGroup(
+          key: 'diet',
+          title: 'Chế độ ăn',
+          columns: 2,
+          defaultValue: _dietShowAll,
+          options: [
+            (value: _dietShowAll, label: 'Hiện tất cả'),
+            (value: _dietVegetarian, label: 'Chỉ món chay'),
           ],
         ),
       ],

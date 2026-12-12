@@ -33,6 +33,7 @@ class RecipeSearchModel {
     this.allergens = const [],
     this.myAllergenWarnings = const [],
     this.containsMyAllergens = false,
+    this.vegetarianStatus,
   });
 
   /// `RecipeResponse.allergens` / `.myAllergenWarnings` (detail only, omitted
@@ -40,6 +41,9 @@ class RecipeSearchModel {
   final List<Allergen> allergens;
   final List<Allergen> myAllergenWarnings;
   final bool containsMyAllergens;
+
+  /// On both search rows and the full detail.
+  final VegetarianStatus? vegetarianStatus;
 
   /// `PUBLISHED` / `PERSONAL` / `DRAFT` ...
   final String? recipeStatus;
@@ -111,6 +115,7 @@ class RecipeSearchModel {
       allergens: allergenListFromJson(json['allergens']),
       myAllergenWarnings: allergenListFromJson(json['myAllergenWarnings']),
       containsMyAllergens: json['containsMyAllergens'] as bool? ?? false,
+      vegetarianStatus: VegetarianStatus.fromJson(json['vegetarianStatus'] as String?),
     );
   }
 
@@ -180,6 +185,7 @@ class RecipeSearchModel {
       allergens: allergens,
       myAllergenWarnings: myAllergenWarnings,
       containsMyAllergens: containsMyAllergens,
+      vegetarianStatus: vegetarianStatus,
     );
   }
 }

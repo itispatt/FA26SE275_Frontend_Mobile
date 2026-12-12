@@ -10,7 +10,9 @@ import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/status_tone_badge.dart';
+import '../../../../core/api/profile_service.dart';
 import '../../../../core/api/recipe_service.dart';
+import '../../../profile/domain/entities/customer_profile.dart' show DietPreference;
 import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
@@ -59,10 +61,36 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
   /// Allergy warnings per ingredient id, as returned by the last search.
   Map<String, List<Allergen>> _allergyWarnings = const {};
 
+  /// Null until the saved diet is known (or the customer touches the switch);
+  /// sent as null, the backend follows the saved diet by itself.
+  bool? _vegetarianOnly;
+
+  /// Whether [_results] came from a vegetarian-only search.
+  bool _resultsVegetarianOnly = false;
+
+  /// Non-vegetarian ingredients in the selection, as of the last search.
+  Set<String> _nonVegetarianIds = const {};
+
   @override
   void initState() {
     super.initState();
     _loadUnits();
+    _loadDiet();
+  }
+
+  /// Only sets where the switch starts. If it fails, the first search still
+  /// uses the saved diet and reports back which mode it applied.
+  Future<void> _loadDiet() async {
+    try {
+      final diet = await ProfileService().getDietPreference();
+      if (!mounted || _vegetarianOnly != null) return;
+      setState(() => _vegetarianOnly = diet == DietPreference.lactoOvoVegetarian);
+    } catch (_) {}
+  }
+
+  void _searchAllRecipes() {
+    setState(() => _vegetarianOnly = false);
+    _submit();
   }
 
   @override
@@ -165,15 +193,20 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
       _showAmountErrors = false;
     });
     try {
-      final suggestion = await _recipeService.suggestRecipes(ingredients);
+      final suggestion = await _recipeService.suggestRecipes(ingredients, vegetarianOnly: _vegetarianOnly);
       if (!mounted) return;
       // Set before loading the recipes, so the warnings show even if that fails.
-      setState(() => _allergyWarnings = suggestion.selectedAllergyWarnings);
+      setState(() {
+        _allergyWarnings = suggestion.selectedAllergyWarnings;
+        _nonVegetarianIds = suggestion.nonVegetarianIngredientIds;
+        _vegetarianOnly = suggestion.vegetarianOnly;
+      });
       final recipes = await Future.wait(suggestion.recipes.map((m) => _recipeService.getById(m.recipeId)));
       if (!mounted) return;
       setState(() {
         _isSearching = false;
         _sentAmounts = ingredients.any((i) => i.hasAmount);
+        _resultsVegetarianOnly = suggestion.vegetarianOnly;
         _results = [
           for (var i = 0; i < suggestion.recipes.length; i++) _RecipeMatch(recipe: recipes[i], match: suggestion.recipes[i]),
         ];
@@ -295,6 +328,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 controller: _controllerFor(ingredient),
                 units: _units,
                 allergens: _allergyWarnings[ingredient.id] ?? const [],
+                notVegetarian: (_vegetarianOnly ?? false) && _nonVegetarianIds.contains(ingredient.id),
                 enabled: !_isSearching,
                 errorText: _showAmountErrors ? _amountError(ingredient) : null,
                 onChanged: () {
@@ -303,7 +337,15 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 onUnitChanged: (unitId) => _setUnit(ingredient, unitId),
               ),
           ],
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Chỉ món chay', style: theme.titleSmall),
+            subtitle: Text('Có trứng, sữa. Chỉ tính món đã có đủ thông tin nguyên liệu.', style: muted),
+            value: _vegetarianOnly ?? false,
+            onChanged: _isSearching ? null : (value) => setState(() => _vegetarianOnly = value),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -338,7 +380,17 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           // the ones the BE sends are covered by this empty state and the
           // notes below.
           if (_results != null && _results!.isEmpty)
-            const StateMessage(icon: Icons.search_off, message: 'Chưa có công thức nào phù hợp với nguyên liệu bạn chọn.'),
+            _resultsVegetarianOnly
+                ? StateMessage(
+                    icon: Icons.search_off,
+                    message: 'Chưa có món chay nào phù hợp với nguyên liệu bạn chọn.',
+                    actionLabel: 'Tìm cả món không chay',
+                    onAction: _isSearching || _selected.isEmpty ? null : _searchAllRecipes,
+                  )
+                : const StateMessage(
+                    icon: Icons.search_off,
+                    message: 'Chưa có công thức nào phù hợp với nguyên liệu bạn chọn.',
+                  ),
           if (_results != null && _results!.isNotEmpty) ...[
             Text('Công thức phù hợp (${_results!.length})', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
@@ -376,6 +428,7 @@ class _AmountRow extends StatelessWidget {
     required this.controller,
     required this.units,
     required this.allergens,
+    required this.notVegetarian,
     required this.enabled,
     required this.errorText,
     required this.onChanged,
@@ -386,6 +439,9 @@ class _AmountRow extends StatelessWidget {
   final TextEditingController controller;
   final List<MeasurementUnitOption> units;
   final List<Allergen> allergens;
+
+  /// Vegetarian-only is on and no such recipe can use this ingredient.
+  final bool notVegetarian;
   final bool enabled;
   final String? errorText;
   final VoidCallback onChanged;
@@ -462,6 +518,14 @@ class _AmountRow extends StatelessWidget {
               label: 'Bạn dị ứng: ${allergens.map((a) => a.name).join(', ')}',
               icon: Icons.warning_amber_rounded,
               tone: StatusTone.danger,
+            ),
+          ],
+          if (notVegetarian) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const StatusToneBadge(
+              label: 'Nguyên liệu không chay',
+              icon: Icons.info_outline,
+              tone: StatusTone.warning,
             ),
           ],
           if (errorText != null)
