@@ -358,6 +358,7 @@ class RecipeSuggestionResult {
     required this.selectedIngredients,
     required this.recipes,
     required this.warnings,
+    this.selectedAllergyWarnings = const {},
   });
 
   final List<SelectedIngredient> selectedIngredients;
@@ -366,6 +367,10 @@ class RecipeSuggestionResult {
   /// re-sorted on the client.
   final List<SuggestedRecipeMatch> recipes;
   final List<String> warnings;
+
+  /// The customer's declared allergens per selected ingredient id; ingredients
+  /// without any are left out.
+  final Map<String, List<Allergen>> selectedAllergyWarnings;
 
   factory RecipeSuggestionResult.fromJson(Map<String, dynamic> json) {
     return RecipeSuggestionResult(
@@ -382,6 +387,11 @@ class RecipeSuggestionResult {
           .map((e) => SuggestedRecipeMatch.fromJson(e as Map<String, dynamic>))
           .toList(),
       warnings: (json['warnings'] as List? ?? const []).map((e) => e as String).toList(),
+      selectedAllergyWarnings: {
+        for (final e in (json['selectedIngredients'] as List? ?? const []).cast<Map<String, dynamic>>())
+          if ((e['myAllergenWarnings'] as List? ?? const []).isNotEmpty)
+            e['ingredientId'] as String: allergenListFromJson(e['myAllergenWarnings']),
+      },
     );
   }
 }

@@ -56,6 +56,9 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
   /// Whether the last search sent any amount, which changes how results read.
   bool _sentAmounts = false;
 
+  /// Allergy warnings per ingredient id, as returned by the last search.
+  Map<String, List<Allergen>> _allergyWarnings = const {};
+
   @override
   void initState() {
     super.initState();
@@ -163,6 +166,9 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
     });
     try {
       final suggestion = await _recipeService.suggestRecipes(ingredients);
+      if (!mounted) return;
+      // Set before loading the recipes, so the warnings show even if that fails.
+      setState(() => _allergyWarnings = suggestion.selectedAllergyWarnings);
       final recipes = await Future.wait(suggestion.recipes.map((m) => _recipeService.getById(m.recipeId)));
       if (!mounted) return;
       setState(() {
@@ -288,6 +294,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 ingredient: ingredient,
                 controller: _controllerFor(ingredient),
                 units: _units,
+                allergens: _allergyWarnings[ingredient.id] ?? const [],
                 enabled: !_isSearching,
                 errorText: _showAmountErrors ? _amountError(ingredient) : null,
                 onChanged: () {
@@ -368,6 +375,7 @@ class _AmountRow extends StatelessWidget {
     required this.ingredient,
     required this.controller,
     required this.units,
+    required this.allergens,
     required this.enabled,
     required this.errorText,
     required this.onChanged,
@@ -377,6 +385,7 @@ class _AmountRow extends StatelessWidget {
   final SelectedIngredient ingredient;
   final TextEditingController controller;
   final List<MeasurementUnitOption> units;
+  final List<Allergen> allergens;
   final bool enabled;
   final String? errorText;
   final VoidCallback onChanged;
@@ -447,6 +456,14 @@ class _AmountRow extends StatelessWidget {
               ),
             ],
           ),
+          if (allergens.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            StatusToneBadge(
+              label: 'Bạn dị ứng: ${allergens.map((a) => a.name).join(', ')}',
+              icon: Icons.warning_amber_rounded,
+              tone: StatusTone.danger,
+            ),
+          ],
           if (errorText != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
