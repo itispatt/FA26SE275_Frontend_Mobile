@@ -4,13 +4,12 @@
 library;
 
 /// Client-side limits, checked before uploading so the customer finds out
-/// immediately instead of after a 50MB upload. 50MB is the BE's multipart
-/// cap, which is lower than the AI module's own 100MB `maxVideoBytes`, so it
-/// is the real limit.
+/// immediately instead of after a long upload. 100MB is both the BE's
+/// multipart cap and the AI module's `maxVideoBytes`.
 class VideoUploadLimits {
   VideoUploadLimits._();
 
-  static const maxBytes = 50 * 1024 * 1024;
+  static const maxBytes = 100 * 1024 * 1024;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
@@ -18,7 +17,7 @@ class VideoUploadLimits {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
     if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
-    if (bytes > maxBytes) return 'Video tối đa 50MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    if (bytes > maxBytes) return 'Video tối đa 100MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
     return null;
   }
 }

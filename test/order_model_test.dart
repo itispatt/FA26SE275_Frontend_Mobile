@@ -26,6 +26,7 @@ Order _order({OrderStatus status = OrderStatus.delivered, DateTime? receivedConf
         OrderStatus.readyToShip: 'READY_TO_SHIP',
         OrderStatus.shipping: 'SHIPPING',
         OrderStatus.delivered: 'DELIVERED',
+        OrderStatus.returned: 'RETURNED',
         OrderStatus.cancelled: 'CANCELLED',
       }[status],
       if (receivedConfirmedAt != null) 'receivedConfirmedAt': receivedConfirmedAt.toIso8601String(),
@@ -87,6 +88,17 @@ void main() {
     });
   });
 
+  group('OrderStatus.returned', () {
+    test('RETURNED is parsed as returned, not as the PENDING fallback', () {
+      expect(OrderModel.fromJson(_orderJson(overrides: {'status': 'RETURNED'})).toEntity().status, OrderStatus.returned);
+      expect(OrderSummaryModel.fromJson(_orderJson(overrides: {'status': 'RETURNED'})).status, OrderStatus.returned);
+    });
+
+    test('a returned order can no longer be cancelled', () {
+      expect(OrderStatus.returned.isCancellable, isFalse);
+    });
+  });
+
   group('Order.canConfirmReceived', () {
     test('is true only for a DELIVERED order not yet confirmed', () {
       expect(_order(status: OrderStatus.delivered).canConfirmReceived, isTrue);
@@ -100,12 +112,13 @@ void main() {
       expect(_order(status: OrderStatus.delivered, receivedConfirmedAt: DateTime(2026, 12, 5)).canConfirmReceived, isFalse);
     });
 
-    test('is false for every status before delivery and for cancelled', () {
+    test('is false for every status before delivery, for returned and for cancelled', () {
       for (final status in [
         OrderStatus.awaitingPayment,
         OrderStatus.pending,
         OrderStatus.confirmed,
         OrderStatus.readyToShip,
+        OrderStatus.returned,
         OrderStatus.cancelled,
       ]) {
         expect(_order(status: status).canConfirmReceived, isFalse, reason: status.name);

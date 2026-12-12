@@ -79,7 +79,7 @@ class ApiConstants {
   static String recipeExtractionDiscrepancies(String recipeId) =>
       '$recipeVideoExtractions/recipes/$recipeId/discrepancies';
 
-  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 50MB.
+  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 100MB.
   static const mediaVideos = '/api/v1/media/videos';
 
   /// Real backend path — see `BE`'s `ToolController` (catalog, `?search=`).

@@ -25,6 +25,7 @@ class CustomerOrderHistoryScreen extends StatelessWidget {
     (OrderStatus.readyToShip, 'Sẵn sàng giao'),
     (OrderStatus.shipping, 'Đang giao'),
     (OrderStatus.delivered, 'Đã giao'),
+    (OrderStatus.returned, 'Đã hoàn hàng'),
     (OrderStatus.cancelled, 'Đã hủy'),
   ];
 

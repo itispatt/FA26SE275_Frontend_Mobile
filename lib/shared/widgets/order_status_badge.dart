@@ -24,6 +24,8 @@ class OrderStatusBadge extends StatelessWidget {
         return 'Đang giao';
       case OrderStatus.delivered:
         return 'Đã giao';
+      case OrderStatus.returned:
+        return 'Đã hoàn hàng';
       case OrderStatus.cancelled:
         return 'Đã hủy';
     }
@@ -43,6 +45,8 @@ class OrderStatusBadge extends StatelessWidget {
         return Icons.local_shipping_outlined;
       case OrderStatus.delivered:
         return Icons.check_circle_outline;
+      case OrderStatus.returned:
+        return Icons.assignment_return_outlined;
       case OrderStatus.cancelled:
         return Icons.cancel_outlined;
     }
@@ -56,6 +60,7 @@ class OrderStatusBadge extends StatelessWidget {
     OrderStatus.readyToShip => StatusTone.progress,
     OrderStatus.shipping => StatusTone.active,
     OrderStatus.delivered => StatusTone.success,
+    OrderStatus.returned => StatusTone.returned,
     OrderStatus.cancelled => StatusTone.danger,
   };
 }

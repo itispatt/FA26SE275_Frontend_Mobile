@@ -354,7 +354,13 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          if (order.status != OrderStatus.cancelled)
+          // A returned order left the delivery path, so the stepper has no step for it.
+          if (order.status == OrderStatus.returned)
+            Text(
+              'Đơn hàng đã được hoàn về cửa hàng.',
+              style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
+            )
+          else if (order.status != OrderStatus.cancelled)
             StepperAnimated(steps: _steps, activeIndex: _activeStep(order.status))
           else ...[
             if (order.cancelReason != null) ...[

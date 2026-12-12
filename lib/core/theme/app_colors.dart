@@ -34,15 +34,23 @@ class AppColors {
   static const Color destructive = Color(0xFFBA1A1A);
   static const Color destructiveForeground = Color(0xFFFFFFFF);
 
-  /// `--success` (light) — sage-family, AA-adjusted. Verified hex from
-  /// `FA26SE275_Frontend/src/lib/statusStyles.ts` `CHART_HEX.success`.
+  /// `--success` (light) — sage-family, AA-adjusted for text on white
+  /// (oklch(0.455 0.1050 152.0)).
   /// Use for success status/positive trend — never `Colors.green*`.
-  static const Color success = Color(0xFF3E6B42);
+  static const Color success = Color(0xFF1B6738);
 
   /// `--warning` (light) — amber family, AA-adjusted for text on white
   /// (oklch(0.470 0.1400 65.0)). Use for warning text/icons; for fills use
   /// it at 10% alpha like the web `STATUS_TONE_CLASS.warning`.
   static const Color warning = Color(0xFF8E4400);
+
+  /// `--returned` (light) — plum, AA-adjusted for text on white
+  /// (oklch(0.450 0.1300 335.0)). For goods sent back to the shop.
+  static const Color returned = Color(0xFF7F3471);
+
+  /// `--active` (light) — slate blue, AA-adjusted for text on white
+  /// (oklch(0.450 0.0900 255.0)). For something under way, e.g. being delivered.
+  static const Color active = Color(0xFF305686);
 
   // Material 3 container / surface roles. The web theme was derived from an
   // M3 palette (see the "primary-fixed", "surface-container" comments in
@@ -95,6 +103,8 @@ class AppColors {
   static const Color accentForegroundDark = Color(0xFFCAEBD0);
   static const Color destructiveDark = Color(0xFFFFB4AB);
   static const Color destructiveForegroundDark = Color(0xFF690005);
+  static const Color returnedDark = Color(0xFFE9AEDB);
+  static const Color activeDark = Color(0xFFA1C7F8);
   static const Color borderDark = Color(0xFF55433D);
   static const Color inputDark = Color(0xFF4A3F3C);
 }

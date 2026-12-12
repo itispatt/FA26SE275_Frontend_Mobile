@@ -104,6 +104,8 @@ class OrderService {
         return 'SHIPPING';
       case OrderStatus.delivered:
         return 'DELIVERED';
+      case OrderStatus.returned:
+        return 'RETURNED';
       case OrderStatus.cancelled:
         return 'CANCELLED';
     }

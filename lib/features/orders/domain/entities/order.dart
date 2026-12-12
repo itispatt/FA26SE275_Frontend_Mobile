@@ -1,4 +1,4 @@
-enum OrderStatus { awaitingPayment, pending, confirmed, readyToShip, shipping, delivered, cancelled }
+enum OrderStatus { awaitingPayment, pending, confirmed, readyToShip, shipping, delivered, returned, cancelled }
 
 enum OrderPaymentMethod { cod, payos, bankTransfer }
 

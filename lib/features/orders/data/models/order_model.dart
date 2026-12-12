@@ -15,6 +15,8 @@ OrderStatus _statusFromJson(String? value) {
       return OrderStatus.shipping;
     case 'DELIVERED':
       return OrderStatus.delivered;
+    case 'RETURNED':
+      return OrderStatus.returned;
     case 'CANCELLED':
       return OrderStatus.cancelled;
     default:

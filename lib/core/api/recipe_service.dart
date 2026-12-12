@@ -319,15 +319,15 @@ class RecipeService {
             : (sent, total) {
                 if (total > 0) onProgress(sent / total);
               },
-        // Up to 50MB over mobile data — the 15s client default is far too short.
-        options: Options(sendTimeout: const Duration(minutes: 5), receiveTimeout: const Duration(minutes: 2)),
+        // Up to 100MB over mobile data — the 15s client default is far too short.
+        options: Options(sendTimeout: const Duration(minutes: 10), receiveTimeout: const Duration(minutes: 2)),
       );
       return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
       final status = e.response?.statusCode;
       final message = switch (status) {
-        413 => 'Video quá lớn (tối đa 50MB).',
+        413 => 'Video quá lớn (tối đa 100MB).',
         415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
         null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
         _ => 'Không thể tải video lên: ${_backendMessage(e)}',

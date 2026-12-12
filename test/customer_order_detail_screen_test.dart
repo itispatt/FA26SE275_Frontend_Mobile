@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fa26se275_mobile/core/api/order_service.dart';
 import 'package:fa26se275_mobile/core/api/payment_service.dart';
 import 'package:fa26se275_mobile/features/orders/presentation/pages/customer_order_detail_screen.dart';
+import 'package:fa26se275_mobile/shared/widgets/stepper_animated.dart';
 
 import 'helpers/fake_dio.dart';
 
@@ -416,6 +417,16 @@ void main() {
       await _openHistory(tester);
       expect(find.text('Bạn đã hủy đơn hàng'), findsOneWidget);
     });
+  });
+
+  testWidgets('a returned order shows a notice instead of the delivery stepper, and no actions', (tester) async {
+    await _pump(tester, _Backend(_json(status: 'RETURNED')));
+
+    expect(find.text('Đã hoàn hàng'), findsOneWidget);
+    expect(find.text('Đơn hàng đã được hoàn về cửa hàng.'), findsOneWidget);
+    expect(find.byType(StepperAnimated), findsNothing);
+    expect(find.text('Hủy đơn hàng', skipOffstage: false), findsNothing);
+    expect(find.text('Xác nhận đã nhận hàng', skipOffstage: false), findsNothing);
   });
 
   testWidgets('a load failure shows a Vietnamese message with retry, never a raw exception', (tester) async {

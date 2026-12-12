@@ -41,6 +41,8 @@ String orderHistoryTitle(OrderHistoryEntry entry) {
           return 'Đang giao hàng';
         case OrderStatus.delivered:
           return 'Giao hàng thành công';
+        case OrderStatus.returned:
+          return 'Đơn hàng đã được hoàn về cửa hàng';
         case OrderStatus.awaitingPayment:
         case OrderStatus.cancelled:
         case null:
