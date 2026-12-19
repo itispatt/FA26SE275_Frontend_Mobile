@@ -204,7 +204,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         title: const Text('Thử lại?'),
         content: Text(
           '${price == null ? 'Lần thử này sẽ trừ điểm thưởng.' : 'Lần thử này sẽ trừ $price điểm.'} '
-          'Nếu video không phải công thức, điểm sẽ không được hoàn.',
+          'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
@@ -340,7 +340,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       _ when e.isConnectionLost => ('Chưa rõ kết quả', Icons.wifi_off),
       _ when e.isInsufficientPoints => ('Không đủ điểm thưởng', Icons.toll_outlined),
       _ when e.isFeatureDisabled => ('Tạm thời chưa khả dụng', Icons.block),
-      _ when e.code == 'NOT_A_RECIPE' => ('Không phải video công thức', Icons.videocam_off_outlined),
+      _ when e.code == 'NOT_A_RECIPE' => ('Không phải video làm bánh', Icons.videocam_off_outlined),
       _ => ('Không thể trích xuất công thức', Icons.error_outline),
     };
     final pointsLine = switch (e.points) {

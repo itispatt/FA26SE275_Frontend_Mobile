@@ -22,11 +22,15 @@ import '../../../../core/network/api_error_messages.dart';
 import '../quote_status_style.dart';
 
 class CustomerRequestQuoteScreen extends StatefulWidget {
-  const CustomerRequestQuoteScreen({super.key, this.initialEditQuote});
+  const CustomerRequestQuoteScreen({super.key, this.initialEditQuote, this.initialItem});
 
   /// A fully loaded request (detail response) to open straight in the edit
   /// form once the screen has loaded.
   final QuoteRequest? initialEditQuote;
+
+  /// The product the customer was looking at: opens a new request with it
+  /// already in, once the screen has loaded.
+  final QuoteItem? initialItem;
 
   @override
   State<CustomerRequestQuoteScreen> createState() => _CustomerRequestQuoteScreenState();
@@ -132,7 +136,11 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _isLoading = false;
       });
       final initial = widget.initialEditQuote;
-      if (initial != null && initial.status.isEditable) _openEditForm(initial);
+      if (initial != null && initial.status.isEditable) {
+        _openEditForm(initial);
+      } else if (widget.initialItem case final item?) {
+        _openNewForm(item);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -259,11 +267,12 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     }
   }
 
-  void _openNewForm() {
+  void _openNewForm([QuoteItem? item]) {
     setState(() {
       _editingQuote = null;
       _content.clear();
       _selectedItems.clear();
+      if (item != null) _selectedItems.add(item);
       _phoneError = null;
       _showForm = true;
       _formSnapshot = _formState();

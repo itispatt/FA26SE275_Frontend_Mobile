@@ -22,6 +22,8 @@ ProductUnit _unitFromJson(Map<String, dynamic> json, {required double discountPe
     weightGram: (json['weightGram'] as num?)?.toDouble(),
     conversionFactor: (json['conversionFactor'] as num?)?.toDouble() ?? 1,
     status: json['status'] as String? ?? 'ACTIVE',
+    expiryDiscountQuantity: (json['expiryDiscountQuantity'] as num?)?.floor() ?? 0,
+    expiryDiscountPrice: (json['expiryDiscountUnitPrice'] as num?)?.toDouble(),
   );
 }
 
@@ -50,6 +52,8 @@ class ProductModel {
     this.minStock = 0,
     this.sku = '',
     this.status = ProductStatus.active,
+    this.nearestExpiryDate,
+    this.wholesaleTiers = const [],
   });
 
   final String id;
@@ -67,6 +71,8 @@ class ProductModel {
   final int minStock;
   final String sku;
   final String status;
+  final DateTime? nearestExpiryDate;
+  final List<WholesaleTier> wholesaleTiers;
 
   /// Backend `ProductResponse` has no top-level `price` — it only exists per
   /// unit — so [price] is derived here as the base unit's discounted price
@@ -101,6 +107,14 @@ class ProductModel {
       minStock: (json['minStock'] as num?)?.toInt() ?? 0,
       sku: json['sku'] as String? ?? '',
       status: json['status'] as String? ?? ProductStatus.active,
+      nearestExpiryDate: DateTime.tryParse(json['nearestSaleableExpiryDate'] as String? ?? ''),
+      wholesaleTiers: [
+        for (final e in (json['wholesaleDiscountTiers'] as List? ?? const []).cast<Map<String, dynamic>>())
+          WholesaleTier(
+            minBaseQuantity: (e['minBaseQuantity'] as num).toDouble(),
+            discountPercent: (e['discountPercent'] as num).toDouble(),
+          ),
+      ],
     );
   }
 
@@ -137,6 +151,8 @@ class ProductModel {
       minStock: product.minStock,
       sku: product.sku,
       status: product.status,
+      nearestExpiryDate: product.nearestExpiryDate,
+      wholesaleTiers: product.wholesaleTiers,
     );
   }
 
@@ -157,6 +173,8 @@ class ProductModel {
       minStock: minStock,
       sku: sku,
       status: status,
+      nearestExpiryDate: nearestExpiryDate,
+      wholesaleTiers: wholesaleTiers,
     );
   }
 }

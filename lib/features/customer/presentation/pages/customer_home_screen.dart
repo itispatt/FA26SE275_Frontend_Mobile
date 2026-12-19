@@ -12,6 +12,7 @@ import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/presentation/cart_scope.dart';
 import '../../../../core/api/product_service.dart';
+import '../../../../core/api/profile_service.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../../../core/routing/auth_scope.dart';
@@ -45,8 +46,30 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   bool _initialLoadStarted = false;
 
+  /// Bumped per recommendations request, so a slow reply for the old allergens
+  /// or diet can't overwrite the one for the new.
+  int _recommendationsSeq = 0;
+
   /// `/recommendations/recipes` is CUSTOMER only (BE 401s guests).
   bool get _isCustomer => AuthScope.of(context).isAuthenticated;
+
+  @override
+  void initState() {
+    super.initState();
+    ProfileService.recommendationInputs.addListener(_onRecommendationInputsChanged);
+  }
+
+  @override
+  void dispose() {
+    ProfileService.recommendationInputs.removeListener(_onRecommendationInputsChanged);
+    super.dispose();
+  }
+
+  /// This tab stays alive behind the others, so it has to be told that the
+  /// profile changed.
+  void _onRecommendationInputsChanged() {
+    if (mounted && _initialLoadStarted && _isCustomer) _loadRecommendations(refresh: true);
+  }
 
   @override
   void didChangeDependencies() {
@@ -94,6 +117,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   /// (default `count`), shown in the BE's order, each recipe carrying the
   /// response's `recommId` for attribution.
   Future<void> _loadRecommendations({bool refresh = false}) async {
+    final seq = ++_recommendationsSeq;
     if (!refresh) {
       setState(() {
         _recommendationsLoading = true;
@@ -102,14 +126,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
     try {
       final recommendations = await _recipeService.getRecommendations();
-      if (!mounted) return;
+      if (!mounted || seq != _recommendationsSeq) return;
       setState(() {
         _recommendations = recommendations.recipes;
         _recommendationsLoading = false;
         _recommendationsError = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _recommendationsSeq) return;
       final message = displayErrorMessage(e, fallback: 'Không thể tải gợi ý công thức.');
       if (refresh && _recommendationsError == null && _recommendations.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));

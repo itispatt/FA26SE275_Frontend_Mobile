@@ -490,6 +490,24 @@ void main() {
       expect(find.text('Tài khoản nhận: ACB •••6789'), findsOneWidget);
     });
 
+    testWidgets('says why a missing-item request is open again', (tester) async {
+      final backend = _Backend(_json(status: 'DELIVERED'))
+        ..supportRequests = [
+          {
+            'id': 's-1',
+            'type': 'COMPLAINT',
+            'reason': 'MISSING_ITEM',
+            'status': 'IN_PROGRESS',
+            'cause': 'LOST',
+            'createdAt': '2026-12-12T09:00:00',
+          },
+        ];
+      await _pump(tester, backend);
+      final note = find.textContaining('Đơn giao bù trước đã bị hủy');
+      await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).first);
+      expect(note, findsOneWidget);
+    });
+
     testWidgets('a failed load offers no button, only a reload', (tester) async {
       final backend = _Backend(_json(status: 'CANCELLED', method: 'PAYOS'))
         ..refundable = true
@@ -505,13 +523,14 @@ void main() {
 
     testWidgets('a replacement order is labelled and cannot be cancelled', (tester) async {
       final json = _json()
-        ..addAll({'productsPrice': 0, 'shippingFee': 0, 'total': 0})
+        ..addAll({'type': 'REPLACEMENT', 'originalOrderId': 'o-0', 'productsPrice': 0, 'shippingFee': 0, 'total': 0})
         ..['items'] = [
           {'id': 'i', 'productId': 'p', 'productUnitId': 'u', 'productName': 'Bột mì', 'unitName': '1kg', 'quantity': 1, 'unitPrice': 0, 'lineTotal': 0},
         ];
       await _pump(tester, _Backend(json));
 
       expect(find.text('Đơn giao bù'), findsOneWidget);
+      expect(find.text('Xem đơn gốc'), findsOneWidget);
       expect(find.text('Hủy đơn hàng', skipOffstage: false), findsNothing);
     });
   });

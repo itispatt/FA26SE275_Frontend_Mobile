@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
 import '../../features/profile/domain/entities/customer_profile.dart';
@@ -15,6 +16,11 @@ class ProfileService {
   ProfileService({Dio? dio}) : _dio = dio ?? DioClient.instance.dio;
 
   final Dio _dio;
+
+  /// Bumped when the customer's allergens or diet may have changed: the backend
+  /// picks other recipes for them, so a screen showing recommendations reloads.
+  /// Static because every screen makes its own service.
+  static final ValueNotifier<int> recommendationInputs = ValueNotifier(0);
 
   /// Tail of the queue of writes to the customer's own row, see
   /// [_writeCustomerRow].
@@ -57,7 +63,12 @@ class ProfileService {
         _dio.put<void>(ApiConstants.customersMeAllergens, data: {'allergenIds': dto.allergenIds}).then((_) {}),
       );
     }
-    await Future.wait(updates);
+    try {
+      await Future.wait(updates);
+    } finally {
+      // Even on failure: one of the writes may have gone through.
+      if (dto.allergenIds != null || dto.dietPreference != null) recommendationInputs.value++;
+    }
     return get();
   }
 

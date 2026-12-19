@@ -1,3 +1,5 @@
+import 'line_pricing.dart';
+
 enum OrderStatus { awaitingPayment, pending, confirmed, readyToShip, shipping, delivered, returned, cancelled }
 
 enum OrderPaymentMethod { cod, payos, bankTransfer }
@@ -22,6 +24,7 @@ class OrderItem {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.pricing,
   });
 
   /// The order line's own id, which a "missing item" complaint refers to.
@@ -33,6 +36,9 @@ class OrderItem {
   final int quantity;
   final double unitPrice;
   final double lineTotal;
+
+  /// Where [lineTotal] comes from, when a discount is behind it.
+  final LinePricing? pricing;
 }
 
 class Order {
@@ -59,6 +65,8 @@ class Order {
     this.voucherDiscountAmount = 0,
     this.discountPercent = 0,
     this.discountAmount = 0,
+    this.isReplacement = false,
+    this.originalOrderId,
   });
 
   final String id;
@@ -98,9 +106,10 @@ class Order {
 
   bool get hasStaffDiscount => discountAmount > 0;
 
-  /// A free order the shop sends for items missing from an earlier one. The
-  /// response has no field saying so, but only these have every line at 0đ.
-  bool get isReplacement => productsPrice == 0 && items.isNotEmpty && items.every((i) => i.unitPrice == 0);
+  /// A free order the shop sends for items missing from an earlier one
+  /// (`type == REPLACEMENT`), which is [originalOrderId].
+  final bool isReplacement;
+  final String? originalOrderId;
 
   /// The backend refuses to let the customer cancel a replacement order.
   bool get canCancel => status.isCancellable && !isReplacement;

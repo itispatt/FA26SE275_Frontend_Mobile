@@ -28,6 +28,7 @@ class SupportRequest {
     required this.createdAt,
     this.bankName,
     this.accountNumber,
+    this.accountHolder,
     this.refundAmount,
     this.proofImageUrl,
     this.description,
@@ -35,6 +36,7 @@ class SupportRequest {
     this.evidenceUrls = const [],
     this.responseText,
     this.replacementOrderId,
+    this.isReplacementCancelled = false,
     this.rejectReason,
   });
 
@@ -47,6 +49,7 @@ class SupportRequest {
   // Refund
   final String? bankName;
   final String? accountNumber;
+  final String? accountHolder;
   final double? refundAmount;
 
   /// Photo of the bank transfer, once completed.
@@ -63,24 +66,34 @@ class SupportRequest {
   /// The free order sent for the missing items.
   final String? replacementOrderId;
 
+  /// The replacement order was cancelled, so the shop has the request again.
+  final bool isReplacementCancelled;
+
   final String? rejectReason;
 
   /// Still waiting on the shop.
   bool get isOpen => status == SupportRequestStatus.pending || status == SupportRequestStatus.inProgress;
 }
 
+/// How long after it was placed an order not yet handed to the carrier can be
+/// reported late. The app's own rule.
+const lateBeforeShippingAfter = Duration(hours: 48);
+
 /// Mirrors `SupportRequestServiceImpl.createComplaint`, which answers every
 /// violation with the same `INVALID_REQUEST_STATE` — so the app has to not
 /// offer what would be refused. (Whether a refund can be asked for depends on
 /// the payment, which only the backend knows: `SupportService.canRequestRefund`.)
-bool canReportLateDelivery(Order order, List<SupportRequest> requests) =>
-    const {
-      OrderStatus.pending,
-      OrderStatus.confirmed,
-      OrderStatus.readyToShip,
-      OrderStatus.shipping,
-    }.contains(order.status) &&
-    !requests.any((r) => r.reason == SupportRequestReason.lateDelivery && r.isOpen);
+bool canReportLateDelivery(Order order, List<SupportRequest> requests, {DateTime? now}) {
+  final isLate = switch (order.status) {
+    OrderStatus.shipping => true,
+    // The backend accepts it right away; offering it on an order just placed
+    // reads as if something were already wrong.
+    OrderStatus.pending || OrderStatus.confirmed || OrderStatus.readyToShip =>
+      (now ?? DateTime.now()).difference(order.createdAt) >= lateBeforeShippingAfter,
+    _ => false,
+  };
+  return isLate && !requests.any((r) => r.reason == SupportRequestReason.lateDelivery && r.isOpen);
+}
 
 /// One per order unless it was rejected; never for a replacement order.
 bool canReportMissingItem(Order order, List<SupportRequest> requests) =>

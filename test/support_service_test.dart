@@ -11,14 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fake_dio.dart';
 
-Order _order(String status, {num price = 100000}) => OrderModel.fromJson({
+Order _order(String status, {String type = 'NORMAL'}) => OrderModel.fromJson({
   'id': 'o-1',
+  'createdAt': '2026-12-10T09:00:00',
   'status': status,
   'paymentMethod': 'COD',
-  'productsPrice': price,
-  'total': price,
+  'type': type,
+  'productsPrice': 100000,
+  'total': 100000,
   'items': [
-    {'id': 'line-1', 'quantity': 2, 'unitPrice': price, 'lineTotal': price},
+    {'id': 'line-1', 'quantity': 2, 'unitPrice': 100000, 'lineTotal': 200000},
   ],
 }).toEntity();
 
@@ -32,12 +34,18 @@ SupportRequest _request(String reason, String status) => supportRequestFromJson(
 
 void main() {
   group('canReportLateDelivery', () {
-    test('follows the statuses the BE accepts', () {
-      for (final status in ['PENDING', 'CONFIRMED', 'READY_TO_SHIP', 'SHIPPING']) {
-        expect(canReportLateDelivery(_order(status), const []), isTrue, reason: status);
+    test('is offered while delivering, or 48h after ordering if not shipped yet', () {
+      final justBefore = DateTime(2026, 12, 12, 8, 59);
+      final after = DateTime(2026, 12, 12, 9);
+      bool can(String status, DateTime now) => canReportLateDelivery(_order(status), const [], now: now);
+
+      expect(can('SHIPPING', justBefore), isTrue);
+      for (final status in ['PENDING', 'CONFIRMED', 'READY_TO_SHIP']) {
+        expect(can(status, justBefore), isFalse, reason: status);
+        expect(can(status, after), isTrue, reason: status);
       }
       for (final status in ['AWAITING_PAYMENT', 'DELIVERED', 'RETURNED', 'CANCELLED']) {
-        expect(canReportLateDelivery(_order(status), const []), isFalse, reason: status);
+        expect(can(status, after), isFalse, reason: status);
       }
     });
 
@@ -55,7 +63,7 @@ void main() {
     test('needs a delivered order that is not itself a replacement', () {
       expect(canReportMissingItem(_order('DELIVERED'), const []), isTrue);
       expect(canReportMissingItem(_order('SHIPPING'), const []), isFalse);
-      expect(canReportMissingItem(_order('DELIVERED', price: 0), const []), isFalse);
+      expect(canReportMissingItem(_order('DELIVERED', type: 'REPLACEMENT'), const []), isFalse);
     });
 
     test('can be sent again only after a rejection', () {
@@ -67,6 +75,20 @@ void main() {
       // Another kind of complaint doesn't count.
       expect(canReportMissingItem(_order('DELIVERED'), [_request('LATE_DELIVERY', 'COMPLETED')]), isTrue);
     });
+  });
+
+  test('a cancelled replacement order is recognised by the cause it leaves behind', () {
+    bool cancelled(String status, {String? cause, String? orderId}) => supportRequestFromJson({
+      'reason': 'MISSING_ITEM',
+      'status': status,
+      'cause': cause,
+      'replacementOrderId': orderId,
+    }).isReplacementCancelled;
+
+    expect(cancelled('IN_PROGRESS', cause: 'LOST'), isTrue);
+    expect(cancelled('IN_PROGRESS'), isFalse);
+    expect(cancelled('COMPLETED', cause: 'LOST', orderId: 'o-2'), isFalse);
+    expect(cancelled('REJECTED', cause: 'LOST'), isFalse);
   });
 
   group('SupportService', () {

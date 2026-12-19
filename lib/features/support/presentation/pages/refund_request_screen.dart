@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,14 +14,19 @@ import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../orders/domain/entities/order.dart';
 import '../../data/vn_banks.dart';
+import '../../domain/entities/support_request.dart';
 
 /// Bank details for `POST /orders/{id}/refund-requests`. Pops `true` when the
 /// order's requests changed (sent, or no longer allowed) and must be reloaded.
 class RefundRequestScreen extends StatefulWidget {
-  const RefundRequestScreen({super.key, required this.order, required this.service});
+  const RefundRequestScreen({super.key, required this.order, required this.service, this.rejected});
 
   final Order order;
   final SupportService service;
+
+  /// The refund request the shop turned down, if any: its bank details are
+  /// filled in so only what was wrong has to be typed again.
+  final SupportRequest? rejected;
 
   @override
   State<RefundRequestScreen> createState() => _RefundRequestScreenState();
@@ -40,6 +46,25 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
 
   static const _other = 'Ngân hàng khác';
 
+  /// What the form opened with.
+  late final List<String?> _initial;
+
+  List<String?> get _values => [_bank, _otherBank.text, _accountNumber.text, _accountHolder.text];
+
+  @override
+  void initState() {
+    super.initState();
+    final rejected = widget.rejected;
+    final bank = rejected?.bankName ?? '';
+    if (bank.isNotEmpty) {
+      _bank = vnBanks.contains(bank) ? bank : _other;
+      if (_bank == _other) _otherBank.text = bank;
+    }
+    _accountNumber.text = rejected?.accountNumber ?? '';
+    _accountHolder.text = rejected?.accountHolder ?? '';
+    _initial = _values;
+  }
+
   @override
   void dispose() {
     _otherBank.dispose();
@@ -58,8 +83,7 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
   String? get _holderError =>
       _submitted && _accountHolder.text.trim().isEmpty ? 'Vui lòng nhập tên chủ tài khoản.' : null;
 
-  bool get _isDirty =>
-      _bank != null || _otherBank.text.isNotEmpty || _accountNumber.text.isNotEmpty || _accountHolder.text.isNotEmpty;
+  bool get _isDirty => !listEquals(_values, _initial);
 
   Future<void> _pickBank() async {
     final picked = await showModalBottomSheet<String>(
@@ -162,6 +186,17 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
                 ],
               ),
             ),
+            if (widget.rejected?.rejectReason case final reason? when reason.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Lần trước bị từ chối: $reason',
+                style: theme.bodyMedium?.copyWith(color: AppColors.destructive),
+              ),
+              Text(
+                'Thông tin cũ đã được điền sẵn, hãy kiểm tra và sửa lại trước khi gửi.',
+                style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             AppFieldLabel('Ngân hàng *', hasError: _bankError != null),
             InkWell(

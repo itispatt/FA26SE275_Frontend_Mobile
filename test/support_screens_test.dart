@@ -148,6 +148,39 @@ void main() {
       expect(results, [true]);
     });
 
+    testWidgets('after a rejection, the old details are filled in and leaving untouched asks nothing', (tester) async {
+      final service = _FakeService();
+      final screen = RefundRequestScreen(
+        order: _order,
+        service: service,
+        rejected: SupportRequest(
+          id: 's-1',
+          isRefund: true,
+          reason: SupportRequestReason.cancelledPaid,
+          status: SupportRequestStatus.rejected,
+          createdAt: DateTime(2026, 12, 12),
+          bankName: 'Ngân hàng lạ',
+          accountNumber: '0123456789',
+          accountHolder: 'NGUYEN VAN A',
+          rejectReason: 'Sai số tài khoản',
+        ),
+      );
+      final results = await _open(tester, screen);
+      expect(find.text('Lần trước bị từ chối: Sai số tài khoản'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(results, [null]);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      // 0 is the name of a bank that isn't in the list.
+      await tester.enterText(find.byType(TextField).at(1), '9876543210');
+      await _tapVisible(tester, find.text('Gửi yêu cầu'));
+      await tester.tap(find.widgetWithText(TextButton, 'Gửi yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(service.sent, {'bank': 'Ngân hàng lạ', 'number': '9876543210', 'holder': 'NGUYEN VAN A'});
+    });
+
     testWidgets('leaving with something typed asks first', (tester) async {
       final results = await _open(tester, RefundRequestScreen(order: _order, service: _FakeService()));
       await tester.enterText(find.byType(TextField).at(0), '123');

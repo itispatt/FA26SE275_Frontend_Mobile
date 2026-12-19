@@ -13,6 +13,7 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 import '../../features/recipes/data/models/recipe_recommendation_response.dart';
+import '../../features/recipes/data/recipe_source_stats.dart';
 import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 import '../../features/recipes/data/models/recipe_video_extraction_models.dart';
 
@@ -237,6 +238,7 @@ class RecipeService {
   Future<void> deleteRecipe(String id) async {
     try {
       await _dio.delete<void>('${ApiConstants.recipes}/$id/permanent');
+      await RecipeSourceStatsStore().remove(id);
       final wasBookmarked = _bookmarkIdByRecipe.remove(id) != null;
       if (_bookmarksLoaded && wasBookmarked) _publishBookmarkTotal(_bookmarkTotal - 1);
     } on DioException catch (e) {
@@ -411,6 +413,8 @@ class RecipeService {
     }
     await _ensureCategoriesLoaded();
     final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
+    // The only response that has them; the recipe page reads them back.
+    await RecipeSourceStatsStore().save(model.id, result['sourceStats']);
     return (
       recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''),
       reused: reused,

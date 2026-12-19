@@ -18,3 +18,8 @@ class Allergen {
   @override
   int get hashCode => id.hashCode;
 }
+
+/// What a picker offers: the [active] allergens in the backend's order (sorted
+/// for Vietnamese, which Dart's `compareTo` isn't), then those of [declared]
+/// no longer in use, so saving doesn't silently drop them.
+List<Allergen> mergeAllergens(List<Allergen> active, List<Allergen> declared) => {...active, ...declared}.toList();

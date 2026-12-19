@@ -355,6 +355,8 @@ class _CartItemRow extends StatelessWidget {
         ? 'Hết hàng'
         : 'Ngừng bán';
     final listPrice = item.unit?.listPrice;
+    final discounted = item.expiryDiscountedQuantity;
+    final regular = item.quantity - discounted;
     // Opaque, so the swipe-to-delete red doesn't show through the row.
     return ColoredBox(
       color: AppColors.background,
@@ -418,7 +420,7 @@ class _CartItemRow extends StatelessWidget {
                               color: item.purchasable ? null : AppColors.mutedForeground,
                             ),
                           ),
-                          if (listPrice != null && listPrice > item.unitPrice)
+                          if (listPrice != null && listPrice * item.quantity > item.subtotal)
                             Text(
                               formatVnd(listPrice * item.quantity),
                               style: muted?.copyWith(decoration: TextDecoration.lineThrough),
@@ -431,7 +433,14 @@ class _CartItemRow extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(details, style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
-                  if (item.quantity > 1) Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
+                  if (discounted > 0) ...[
+                    Text(
+                      '$discounted × ${formatVnd(item.unit!.expiryDiscountPrice!)} · Giảm giá cận hạn',
+                      style: muted?.copyWith(color: AppColors.warning),
+                    ),
+                    if (regular > 0) Text('$regular × ${formatVnd(item.unitPrice)}', style: muted),
+                  ] else if (item.quantity > 1)
+                    Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
                   if (problem != null) ...[
                     const SizedBox(height: AppSpacing.xs),
                     Wrap(

@@ -27,7 +27,15 @@ class CartItem {
   final int? availableQuantity;
 
   double get unitPrice => unit?.price ?? product.price;
-  double get subtotal => unitPrice * quantity;
+
+  /// How many of this line are cheaper because they expire soon.
+  int get expiryDiscountedQuantity => unit?.discountedQuantity(quantity) ?? 0;
+
+  /// Not always `unitPrice * quantity`: see [ProductUnit.totalFor]. Equals the
+  /// server's `subtotal` once the quantity is synced. Computed here because the
+  /// quantity changes before the server answers, and a buy-now line never
+  /// reaches the server cart.
+  double get subtotal => unit?.totalFor(quantity) ?? product.price * quantity;
 
   CartItem copyWith({int? quantity}) => CartItem(
     product: product,
@@ -45,6 +53,13 @@ class Cart {
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.subtotal);
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
+}
+
+/// What checkout pops with when it closes by itself; null when the customer
+/// left or the order was placed.
+enum CheckoutResult {
+  /// The order was refused because prices or stock changed.
+  pricesChanged,
 }
 
 /// What checkout should order: either a subset the customer ticked on the

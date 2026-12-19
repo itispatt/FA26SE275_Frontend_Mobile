@@ -600,7 +600,7 @@ class _MatchSummary extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
-                  'Làm được khoảng ${formatQuantity(possibleServings)} phần ăn',
+                  'Làm được khoảng ${formatQuantity(possibleServings, decimals: 2)} phần ăn',
                   style: theme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),

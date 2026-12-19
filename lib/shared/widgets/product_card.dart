@@ -284,6 +284,21 @@ class ProductCard extends StatelessWidget {
                         left: 6,
                         child: _Badge(text: '-${product.discountPercent.round()}%', color: AppColors.destructive),
                       ),
+                    if (!isOutOfStock && unit != null && unit.hasExpiryDiscount)
+                      Positioned(
+                        left: 6,
+                        right: 6,
+                        bottom: 6,
+                        // Shrinks rather than overflows at large text sizes.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: _Badge(
+                            text: 'Cận hạn ${formatVnd(unit.expiryDiscountPrice!)}',
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ),
                     if (isOutOfStock)
                       Positioned(
                         top: 6,

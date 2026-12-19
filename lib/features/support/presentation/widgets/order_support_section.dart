@@ -17,9 +17,8 @@ import '../support_texts.dart';
 /// the requests already sent with their outcome. Takes no space when there is
 /// neither.
 ///
-/// The backend sends no notification about these requests, so they are only
-/// read again when [refreshToken] changes (screen opened, pulled to refresh,
-/// order status changed) or after sending one.
+/// The requests are read again when [refreshToken] changes (screen opened,
+/// pulled to refresh, a notification about the order) or after sending one.
 class OrderSupportSection extends StatefulWidget {
   const OrderSupportSection({
     super.key,
@@ -125,7 +124,16 @@ class _OrderSupportSectionState extends State<OrderSupportSection> with Automati
           AppButton(
             label: 'Yêu cầu hoàn tiền',
             size: AppButtonSize.lg,
-            onPressed: () => _open(RefundRequestScreen(order: order, service: widget.service)),
+            onPressed: () => _open(
+              RefundRequestScreen(
+                order: order,
+                service: widget.service,
+                // Newest first; a refund can only be asked for again after a rejection.
+                rejected: requests
+                    .where((r) => r.isRefund && r.status == SupportRequestStatus.rejected)
+                    .firstOrNull,
+              ),
+            ),
           ),
         ]);
       }
@@ -240,6 +248,10 @@ class _SupportRequestCard extends StatelessWidget {
           if (bank.isNotEmpty) Text('Tài khoản nhận: $bank', style: theme.bodyMedium),
           for (final item in request.items) Text('Thiếu: ${_itemLabel(item)}', style: theme.bodyMedium),
           if (description != null && description.isNotEmpty) Text(description, style: theme.bodyMedium),
+          if (request.isReplacementCancelled) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('Đơn giao bù trước đã bị hủy. Cửa hàng đang xử lý lại yêu cầu của bạn.', style: muted),
+          ],
           if (request.evidenceUrls.isNotEmpty)
             link(
               'Xem ảnh đã gửi (${request.evidenceUrls.length})',
