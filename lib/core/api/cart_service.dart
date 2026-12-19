@@ -57,6 +57,8 @@ class CartService {
       listPrice: (json['originalUnitPrice'] as num?)?.toDouble(),
       isDefault: true,
       weightGram: (json['weightGram'] as num?)?.toDouble(),
+      expiryDiscountQuantity: (json['expiryDiscountQuantity'] as num?)?.floor() ?? 0,
+      expiryDiscountPrice: (json['expiryDiscountUnitPrice'] as num?)?.toDouble(),
     );
     final product = Product(
       id: json['productId'] as String,

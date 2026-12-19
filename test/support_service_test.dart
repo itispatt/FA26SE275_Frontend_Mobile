@@ -11,14 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fake_dio.dart';
 
-Order _order(String status, {num price = 100000}) => OrderModel.fromJson({
+Order _order(String status, {String type = 'NORMAL'}) => OrderModel.fromJson({
   'id': 'o-1',
   'status': status,
   'paymentMethod': 'COD',
-  'productsPrice': price,
-  'total': price,
+  'type': type,
+  'productsPrice': 100000,
+  'total': 100000,
   'items': [
-    {'id': 'line-1', 'quantity': 2, 'unitPrice': price, 'lineTotal': price},
+    {'id': 'line-1', 'quantity': 2, 'unitPrice': 100000, 'lineTotal': 200000},
   ],
 }).toEntity();
 
@@ -32,11 +33,17 @@ SupportRequest _request(String reason, String status) => supportRequestFromJson(
 
 void main() {
   group('canReportLateDelivery', () {
-    test('follows the statuses the BE accepts', () {
-      for (final status in ['PENDING', 'CONFIRMED', 'READY_TO_SHIP', 'SHIPPING']) {
-        expect(canReportLateDelivery(_order(status), const []), isTrue, reason: status);
-      }
-      for (final status in ['AWAITING_PAYMENT', 'DELIVERED', 'RETURNED', 'CANCELLED']) {
+    test('is offered only while the order is being delivered', () {
+      expect(canReportLateDelivery(_order('SHIPPING'), const []), isTrue);
+      for (final status in [
+        'AWAITING_PAYMENT',
+        'PENDING',
+        'CONFIRMED',
+        'READY_TO_SHIP',
+        'DELIVERED',
+        'RETURNED',
+        'CANCELLED',
+      ]) {
         expect(canReportLateDelivery(_order(status), const []), isFalse, reason: status);
       }
     });
@@ -55,7 +62,7 @@ void main() {
     test('needs a delivered order that is not itself a replacement', () {
       expect(canReportMissingItem(_order('DELIVERED'), const []), isTrue);
       expect(canReportMissingItem(_order('SHIPPING'), const []), isFalse);
-      expect(canReportMissingItem(_order('DELIVERED', price: 0), const []), isFalse);
+      expect(canReportMissingItem(_order('DELIVERED', type: 'REPLACEMENT'), const []), isFalse);
     });
 
     test('can be sent again only after a rejection', () {

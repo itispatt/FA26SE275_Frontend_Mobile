@@ -155,7 +155,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
   Widget build(BuildContext context) {
     final product = widget.product;
     final theme = Theme.of(context).textTheme;
-    final total = _unitPrice * _quantity;
+    final total = _selectedUnit?.totalFor(_quantity) ?? _unitPrice * _quantity;
     final hasDiscount = product.discountPercent > 0;
     // `_unitPrice` is already the discounted price the customer pays; the
     // strikethrough is the backend's undiscounted `sellingPrice`.

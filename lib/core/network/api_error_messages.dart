@@ -59,6 +59,7 @@ const Map<String, String> _messagesByCode = {
   'FILE_TOO_LARGE': 'Ảnh quá lớn (tối đa 5MB).',
   'INVALID_FILE_TYPE': 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.',
   'FILE_STORAGE_FAILED': 'Không lưu được ảnh, vui lòng thử lại.',
+  'INVALID_FILE_URL': 'Ảnh bằng chứng không hợp lệ, hãy xóa và tải lại ảnh.',
 
   // Payment (PayOS)
   'PAYMENT_NOT_FOUND': 'Không tìm thấy thông tin thanh toán của đơn hàng.',

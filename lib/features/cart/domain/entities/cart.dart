@@ -27,7 +27,15 @@ class CartItem {
   final int? availableQuantity;
 
   double get unitPrice => unit?.price ?? product.price;
-  double get subtotal => unitPrice * quantity;
+
+  /// How many of this line are cheaper because they expire soon.
+  int get expiryDiscountedQuantity => unit?.discountedQuantity(quantity) ?? 0;
+
+  /// Not always `unitPrice * quantity`: see [ProductUnit.totalFor]. Equals the
+  /// server's `subtotal` once the quantity is synced. Computed here because the
+  /// quantity changes before the server answers, and a buy-now line never
+  /// reaches the server cart.
+  double get subtotal => unit?.totalFor(quantity) ?? product.price * quantity;
 
   CartItem copyWith({int? quantity}) => CartItem(
     product: product,

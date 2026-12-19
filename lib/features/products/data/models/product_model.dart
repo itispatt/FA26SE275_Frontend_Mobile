@@ -22,6 +22,8 @@ ProductUnit _unitFromJson(Map<String, dynamic> json, {required double discountPe
     weightGram: (json['weightGram'] as num?)?.toDouble(),
     conversionFactor: (json['conversionFactor'] as num?)?.toDouble() ?? 1,
     status: json['status'] as String? ?? 'ACTIVE',
+    expiryDiscountQuantity: (json['expiryDiscountQuantity'] as num?)?.floor() ?? 0,
+    expiryDiscountPrice: (json['expiryDiscountUnitPrice'] as num?)?.toDouble(),
   );
 }
 

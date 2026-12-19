@@ -113,7 +113,9 @@ void main() {
   test('quantity formatting and parsing', () {
     expect(formatQuantity(500.0), '500');
     expect(formatQuantity(0.25), '0.25');
-    expect(formatQuantity(1.333), '1.33');
+    expect(formatQuantity(1.3333), '1.333');
+    expect(formatQuantity(0.004), '0.004');
+    expect(formatQuantity(1.3333, decimals: 2), '1.33');
     expect(formatQuantity(1.5), '1.5');
     expect(formatAmount(300, 'g'), '300 g');
     expect(parseQuantity(' 0,5 '), 0.5);

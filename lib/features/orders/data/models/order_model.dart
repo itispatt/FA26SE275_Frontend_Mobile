@@ -105,6 +105,8 @@ class OrderModel {
     this.voucherDiscountAmount = 0,
     this.discountPercent = 0,
     this.discountAmount = 0,
+    this.isReplacement = false,
+    this.originalOrderId,
   });
 
   final String id;
@@ -129,6 +131,8 @@ class OrderModel {
   final double voucherDiscountAmount;
   final double discountPercent;
   final double discountAmount;
+  final bool isReplacement;
+  final String? originalOrderId;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     return OrderModel(
@@ -154,6 +158,8 @@ class OrderModel {
       voucherDiscountAmount: (json['voucherDiscountAmount'] as num?)?.toDouble() ?? 0,
       discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
       discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+      isReplacement: json['type'] == 'REPLACEMENT',
+      originalOrderId: json['originalOrderId'] as String?,
     );
   }
 
@@ -181,6 +187,8 @@ class OrderModel {
       voucherDiscountAmount: voucherDiscountAmount,
       discountPercent: discountPercent,
       discountAmount: discountAmount,
+      isReplacement: isReplacement,
+      originalOrderId: originalOrderId,
     );
   }
 }
@@ -206,8 +214,8 @@ class OrderSummaryModel {
   final OrderPaymentMethod paymentMethod;
   final String receiverName;
 
-  /// See `Order.isReplacement`; a row has no lines, but any other order has at
-  /// least a shipping fee to pay.
+  /// See `Order.isReplacement`; a row has no `type`, but any other order has
+  /// at least a shipping fee to pay.
   bool get isReplacement => total == 0 && paymentMethod == OrderPaymentMethod.cod;
 
   factory OrderSummaryModel.fromJson(Map<String, dynamic> json) {

@@ -393,7 +393,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           ],
           if (order.isReplacement) ...[
             const SizedBox(height: AppSpacing.md),
-            _buildReplacementNotice(theme),
+            _buildReplacementNotice(order, theme),
           ],
           // A dead order is mostly opened to get the money back, so right here;
           // otherwise after the totals.
@@ -516,12 +516,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     order: order,
     service: _supportService,
     refreshToken: _supportToken,
-    onOpenOrder: (orderId) => Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => CustomerOrderDetailScreen(orderId: orderId))),
+    onOpenOrder: _openOrder,
   );
 
-  Widget _buildReplacementNotice(TextTheme theme) {
+  void _openOrder(String orderId) => Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute(builder: (_) => CustomerOrderDetailScreen(orderId: orderId)));
+
+  Widget _buildReplacementNotice(Order order, TextTheme theme) {
     return AppCard(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,6 +539,12 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
                   'Cửa hàng gửi bù phần hàng bị thiếu, bạn không phải trả tiền và không cần làm gì thêm.',
                   style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                 ),
+                if (order.originalOrderId case final originalId?)
+                  TextButton(
+                    onPressed: () => _openOrder(originalId),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Xem đơn gốc'),
+                  ),
               ],
             ),
           ),

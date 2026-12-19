@@ -74,12 +74,9 @@ class SupportRequest {
 /// offer what would be refused. (Whether a refund can be asked for depends on
 /// the payment, which only the backend knows: `SupportService.canRequestRefund`.)
 bool canReportLateDelivery(Order order, List<SupportRequest> requests) =>
-    const {
-      OrderStatus.pending,
-      OrderStatus.confirmed,
-      OrderStatus.readyToShip,
-      OrderStatus.shipping,
-    }.contains(order.status) &&
+    // The backend also accepts it before shipping; offering it on an order just
+    // placed reads as if something were already wrong.
+    order.status == OrderStatus.shipping &&
     !requests.any((r) => r.reason == SupportRequestReason.lateDelivery && r.isOpen);
 
 /// One per order unless it was rejected; never for a replacement order.

@@ -505,13 +505,14 @@ void main() {
 
     testWidgets('a replacement order is labelled and cannot be cancelled', (tester) async {
       final json = _json()
-        ..addAll({'productsPrice': 0, 'shippingFee': 0, 'total': 0})
+        ..addAll({'type': 'REPLACEMENT', 'originalOrderId': 'o-0', 'productsPrice': 0, 'shippingFee': 0, 'total': 0})
         ..['items'] = [
           {'id': 'i', 'productId': 'p', 'productUnitId': 'u', 'productName': 'Bột mì', 'unitName': '1kg', 'quantity': 1, 'unitPrice': 0, 'lineTotal': 0},
         ];
       await _pump(tester, _Backend(json));
 
       expect(find.text('Đơn giao bù'), findsOneWidget);
+      expect(find.text('Xem đơn gốc'), findsOneWidget);
       expect(find.text('Hủy đơn hàng', skipOffstage: false), findsNothing);
     });
   });

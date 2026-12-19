@@ -36,6 +36,8 @@ class ProductUnit {
     this.weightGram,
     this.conversionFactor = 1,
     this.status = 'ACTIVE',
+    this.expiryDiscountQuantity = 0,
+    this.expiryDiscountPrice,
   });
 
   final String id;
@@ -69,7 +71,25 @@ class ProductUnit {
   /// removed from the product as `INACTIVE`, so they must be filtered out.
   final String status;
 
+  /// How many of this unit are sold at [expiryDiscountPrice] because they
+  /// expire soon; the rest cost [price]. On a cart line the backend caps it at
+  /// the line's quantity.
+  final int expiryDiscountQuantity;
+
+  /// `null` when no unit is discounted for its expiry date.
+  final double? expiryDiscountPrice;
+
   bool get isActive => status == 'ACTIVE';
+
+  /// Out of [quantity], how many get [expiryDiscountPrice].
+  int discountedQuantity(int quantity) =>
+      expiryDiscountPrice == null ? 0 : (expiryDiscountQuantity < quantity ? expiryDiscountQuantity : quantity);
+
+  /// Price of [quantity] of this unit, as the backend's `lineTotal` counts it.
+  double totalFor(int quantity) {
+    final discounted = discountedQuantity(quantity);
+    return (expiryDiscountPrice ?? 0) * discounted + price * (quantity - discounted);
+  }
 
   /// Weight of one of this unit, e.g. `150g`, `1kg`, `3,6kg` — `null` when the
   /// backend sent none. [weightGram] is grams *per unit*, so it must never be
@@ -102,6 +122,8 @@ class ProductUnit {
       weightGram: (json['weightGram'] as num?)?.toDouble(),
       conversionFactor: (json['conversionFactor'] as num?)?.toDouble() ?? 1,
       status: json['status'] as String? ?? 'ACTIVE',
+      expiryDiscountQuantity: (json['expiryDiscountQuantity'] as num?)?.floor() ?? 0,
+      expiryDiscountPrice: (json['expiryDiscountPrice'] as num?)?.toDouble(),
     );
   }
 
@@ -115,6 +137,8 @@ class ProductUnit {
     'weightGram': weightGram,
     'conversionFactor': conversionFactor,
     'status': status,
+    'expiryDiscountQuantity': expiryDiscountQuantity,
+    'expiryDiscountPrice': expiryDiscountPrice,
   };
 }
 
