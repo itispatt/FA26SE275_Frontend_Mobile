@@ -7,12 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// nothing about being right: a video can state a wrong amount.
 class RecipeSourceStats {
   const RecipeSourceStats({
-    required this.key,
     required this.stated,
     required this.estimated,
     required this.derived,
     required this.missing,
-    this.sections = const [],
   });
 
   /// Null for a missing or empty tree: the backend sends null percentages for
@@ -23,17 +21,12 @@ class RecipeSourceStats {
     final stated = percent('stated');
     if (stated == null) return null;
     return RecipeSourceStats(
-      key: json['key'] as String? ?? '',
       stated: stated,
       estimated: percent('estimated') ?? 0,
       derived: percent('derived') ?? 0,
       missing: percent('missing') ?? 0,
-      sections: [for (final child in json['children'] as List? ?? const []) ?fromJson(child)],
     );
   }
-
-  /// `recipe` at the root; `recipeInfo`, `ingredients`, `tools`, `steps` below.
-  final String key;
 
   /// Said, written or shown in the video.
   final double stated;
@@ -44,7 +37,6 @@ class RecipeSourceStats {
   /// Worked out by the system from other values.
   final double derived;
   final double missing;
-  final List<RecipeSourceStats> sections;
 }
 
 /// Keeps the stats on this device: the backend only returns them with the

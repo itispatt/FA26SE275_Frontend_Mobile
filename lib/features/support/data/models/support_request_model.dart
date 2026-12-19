@@ -4,14 +4,17 @@ import '../../domain/entities/support_request.dart';
 /// and not read here.
 SupportRequest supportRequestFromJson(Map<String, dynamic> json) {
   final createdAt = json['createdAt'] as String?;
+  final status = _statusFromJson(json['status'] as String?);
+  final replacementOrderId = json['replacementOrderId'] as String?;
   return SupportRequest(
     id: json['id'] as String? ?? '',
     isRefund: json['type'] == 'REFUND',
     reason: _reasonFromJson(json['reason'] as String?),
-    status: _statusFromJson(json['status'] as String?),
+    status: status,
     createdAt: (createdAt == null ? null : DateTime.tryParse(createdAt)) ?? DateTime.now(),
     bankName: json['bankName'] as String?,
     accountNumber: json['accountNumber'] as String?,
+    accountHolder: json['accountHolder'] as String?,
     refundAmount: (json['refundAmount'] as num?)?.toDouble(),
     proofImageUrl: json['proofImageUrl'] as String?,
     description: json['description'] as String?,
@@ -24,7 +27,10 @@ SupportRequest supportRequestFromJson(Map<String, dynamic> json) {
     ],
     evidenceUrls: (json['evidenceUrls'] as List? ?? const []).cast<String>(),
     responseText: json['responseText'] as String?,
-    replacementOrderId: json['replacementOrderId'] as String?,
+    replacementOrderId: replacementOrderId,
+    // `cause` is set with the first replacement order and outlives it.
+    isReplacementCancelled:
+        status == SupportRequestStatus.inProgress && json['cause'] != null && replacementOrderId == null,
     rejectReason: json['rejectReason'] as String?,
   );
 }

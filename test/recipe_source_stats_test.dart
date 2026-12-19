@@ -20,8 +20,8 @@ final _stats = _node('recipe', 72.5, estimated: 27.5, children: [
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('drops parts with nothing to count, and a tree that is missing', () {
-    expect(RecipeSourceStats.fromJson(_stats)!.sections.map((s) => s.key), ['recipeInfo', 'ingredients']);
+  test('a missing or empty tree counts as none', () {
+    expect(RecipeSourceStats.fromJson(_stats)!.stated, 72.5);
     expect(RecipeSourceStats.fromJson(null), isNull);
     expect(RecipeSourceStats.fromJson(_node('recipe', null)), isNull);
   });
@@ -43,7 +43,7 @@ void main() {
     expect(await RecipeSourceStatsStore().read('r1'), isNull);
   });
 
-  testWidgets('shows only sources that occur, sections on demand', (tester) async {
+  testWidgets('shows only sources that occur', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -54,12 +54,5 @@ void main() {
     expect(find.text('72,5%'), findsOneWidget);
     expect(find.text('AI ước lượng'), findsOneWidget);
     expect(find.text('Không có thông tin'), findsNothing);
-    expect(find.text('Nguyên liệu'), findsNothing);
-
-    await tester.tap(find.text('Xem theo từng phần'));
-    await tester.pumpAndSettle();
-    expect(find.text('Nguyên liệu'), findsOneWidget);
-    expect(find.text('60%'), findsOneWidget);
-    expect(find.text('Dụng cụ'), findsNothing);
   });
 }

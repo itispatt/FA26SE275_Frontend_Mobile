@@ -13,13 +13,6 @@ class RecipeSourceCard extends StatelessWidget {
 
   final RecipeSourceStats stats;
 
-  static const _sectionLabels = {
-    'recipeInfo': 'Thông tin chung',
-    'ingredients': 'Nguyên liệu',
-    'tools': 'Dụng cụ',
-    'steps': 'Các bước',
-  };
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
@@ -29,7 +22,6 @@ class RecipeSourceCard extends StatelessWidget {
       (label: 'Hệ thống tự tính', percent: stats.derived, color: AppColors.active),
       (label: 'Không có thông tin', percent: stats.missing, color: AppColors.sidebarBorder),
     ].where((s) => s.percent > 0).toList();
-    final sections = stats.sections.where((s) => _sectionLabels.containsKey(s.key)).toList();
 
     Widget row(String label, String value, {Color? color}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -74,20 +66,6 @@ class RecipeSourceCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           for (final s in sources) row(s.label, '${formatVnNumber(s.percent)}%', color: s.color),
-          if (sections.isNotEmpty)
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
-                title: Text('Xem theo từng phần', style: theme.labelLarge),
-                subtitle: Text(
-                  'Tỷ lệ có trong video',
-                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-                ),
-                children: [for (final s in sections) row(_sectionLabels[s.key]!, '${formatVnNumber(s.stated)}%')],
-              ),
-            ),
         ],
       ),
     );

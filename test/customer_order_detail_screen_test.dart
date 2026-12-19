@@ -490,6 +490,24 @@ void main() {
       expect(find.text('Tài khoản nhận: ACB •••6789'), findsOneWidget);
     });
 
+    testWidgets('says why a missing-item request is open again', (tester) async {
+      final backend = _Backend(_json(status: 'DELIVERED'))
+        ..supportRequests = [
+          {
+            'id': 's-1',
+            'type': 'COMPLAINT',
+            'reason': 'MISSING_ITEM',
+            'status': 'IN_PROGRESS',
+            'cause': 'LOST',
+            'createdAt': '2026-12-12T09:00:00',
+          },
+        ];
+      await _pump(tester, backend);
+      final note = find.textContaining('Đơn giao bù trước đã bị hủy');
+      await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).first);
+      expect(note, findsOneWidget);
+    });
+
     testWidgets('a failed load offers no button, only a reload', (tester) async {
       final backend = _Backend(_json(status: 'CANCELLED', method: 'PAYOS'))
         ..refundable = true
