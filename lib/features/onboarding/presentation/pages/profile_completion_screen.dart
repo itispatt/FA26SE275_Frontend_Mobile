@@ -56,14 +56,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   final Set<String> _allergenIds = {};
   DietPreference _diet = DietPreference.none;
 
-  static List<Allergen> _mergeAllergens(List<Allergen> active, List<Allergen> declared) {
-    final byId = {for (final a in active) a.id: a};
-    for (final a in declared) {
-      byId.putIfAbsent(a.id, () => a);
-    }
-    return byId.values.toList()..sort((a, b) => a.name.compareTo(b.name));
-  }
-
   @override
   void initState() {
     super.initState();
@@ -93,7 +85,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
       setState(() {
         _initial = profile;
         _allHobbies = results[1] as List<Hobby>;
-        _allergenOptions = _mergeAllergens(results[2] as List<Allergen>, profile.allergens);
+        _allergenOptions = mergeAllergens(results[2] as List<Allergen>, profile.allergens);
         _allergenIds
           ..clear()
           ..addAll(profile.allergens.map((a) => a.id));
@@ -186,7 +178,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         final active = await _profileService.getAllAllergens().catchError((_) => const <Allergen>[]);
         if (!mounted) return;
         setState(() {
-          _allergenOptions = _mergeAllergens(active, initial.allergens);
+          _allergenOptions = mergeAllergens(active, initial.allergens);
           _allergenIds.removeWhere((id) => !_allergenOptions.any((a) => a.id == id));
         });
       }

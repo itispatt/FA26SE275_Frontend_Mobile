@@ -19,6 +19,14 @@ const Map<String, String> _messagesByCode = {
   'RECIPE_NOT_PUBLISHED': 'Công thức này không còn tồn tại hoặc đã bị ẩn.',
   'RECIPE_ACCESS_DENIED': 'Bạn không có quyền thao tác trên công thức này.',
 
+  // Ratings and bookmarks (`RecipeRatingErrorCode`, `RecipeBookmarkErrorCode`)
+  'RATING_ALREADY_EXISTS': 'Bạn đã đánh giá công thức này rồi.',
+  'RATING_NOT_FOUND': 'Không tìm thấy đánh giá của bạn, hãy tải lại trang.',
+  'INVALID_RATING_SCORE': 'Hãy chọn từ 1 đến 5 sao.',
+  'RATING_SCORE_REQUIRED': 'Hãy chọn từ 1 đến 5 sao.',
+  'BOOKMARK_ALREADY_EXISTS': 'Công thức này đã có trong mục đã lưu.',
+  'BOOKMARK_NOT_FOUND': 'Công thức này không còn trong mục đã lưu.',
+
   // Voucher (`VoucherErrorCode`) — the seven a customer can hit at
   // `/vouchers/validate`, `/orders/preview-points` and `POST /orders`.
   'VOUCHER_NOT_FOUND': 'Mã giảm giá không tồn tại.',

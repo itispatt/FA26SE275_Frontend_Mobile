@@ -57,8 +57,10 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
       });
     } catch (e) {
       if (!mounted) return;
+      final message = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
+      if (_product != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       setState(() {
-        _error = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
+        _error = message;
         _isLoading = false;
       });
     }
@@ -67,7 +69,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   @override
   Widget build(BuildContext context) {
     final product = _product;
-    if (product != null) return _ProductDetailContent(product: product);
+    if (product != null) return _ProductDetailContent(product: product, onReload: _load);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
@@ -93,9 +95,12 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
 }
 
 class _ProductDetailContent extends StatefulWidget {
-  const _ProductDetailContent({required this.product});
+  const _ProductDetailContent({required this.product, required this.onReload});
 
   final Product product;
+
+  /// Fetches the product again and rebuilds this with it.
+  final Future<void> Function() onReload;
 
   @override
   State<_ProductDetailContent> createState() => _ProductDetailContentState();
@@ -111,6 +116,19 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
     // Only sellable units are ever offered; `defaultUnit` prefers one that
     // can actually be bought at the current stock.
     _selectedUnit = widget.product.defaultUnit;
+  }
+
+  /// A reloaded product has new unit objects: keep the same unit and quantity
+  /// as far as they still exist.
+  @override
+  void didUpdateWidget(_ProductDetailContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final product = widget.product;
+    if (identical(product, oldWidget.product)) return;
+    _selectedUnit =
+        product.units.where((u) => u.id == _selectedUnit?.id && u.isActive && u.isSale).firstOrNull ?? product.defaultUnit;
+    final max = _maxQuantity;
+    if (max >= 1 && _quantity > max) _quantity = max;
   }
 
   double get _unitPrice => _selectedUnit?.price ?? widget.product.price;
@@ -138,17 +156,18 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
-  void _buyNow() {
+  Future<void> _buyNow() async {
     final product = widget.product;
     // Buy-now bypasses the shared cart entirely — it must not merge with
     // (or be affected by) whatever the user already has in their cart.
-    context.push(
+    final result = await context.push<CheckoutResult>(
       RoutePaths.customerCheckout,
       extra: CheckoutRequest(
         items: [CartItem(product: product, quantity: _quantity, unit: _selectedUnit)],
         isBuyNow: true,
       ),
     );
+    if (mounted && result == CheckoutResult.pricesChanged) await widget.onReload();
   }
 
   @override

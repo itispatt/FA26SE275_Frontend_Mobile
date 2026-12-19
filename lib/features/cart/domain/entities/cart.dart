@@ -55,6 +55,13 @@ class Cart {
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
 }
 
+/// What checkout pops with when it closes by itself; null when the customer
+/// left or the order was placed.
+enum CheckoutResult {
+  /// The order was refused because prices or stock changed.
+  pricesChanged,
+}
+
 /// What checkout should order: either a subset the customer ticked on the
 /// cart screen ([isBuyNow] false — those lines get removed from the shared
 /// cart once the order succeeds, leaving anything left unchecked), or a

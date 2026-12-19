@@ -467,6 +467,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       message =
           '$message Mã giảm giá đã được bỏ và đơn hàng chưa được tạo. Bạn có thể chọn mã khác hoặc đặt lại không dùng mã.';
       unawaited(_pricing?.removeVoucher());
+    } else if (backendErrorCode(error) == 'CONFLICT') {
+      // Stock (usually the near-expiry part) moved since these lines were
+      // priced. Every amount here is now stale, so go back to the screen that
+      // can show the new ones: the cart, or the product for a buy-now.
+      message = 'Hàng giảm giá hoặc tồn kho vừa thay đổi nên đơn chưa được tạo. Hãy kiểm tra lại giá rồi đặt lại.';
+      if (!_isBuyNow) unawaited(CartScope.of(context).refresh());
+      if (context.canPop()) context.pop(CheckoutResult.pricesChanged);
     } else if (backendErrorCode(error) == 'SHIPPING_RATE_NOT_FOUND') {
       // The quoted rate is gone — quote again so the customer re-picks.
       setState(_resetRates);

@@ -180,7 +180,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Video này không phải hướng dẫn làm món ăn. Hãy chọn video khác.',
+          message: 'Video này không phải hướng dẫn làm bánh. Hãy chọn video khác.',
           points: PointsOutcome.kept,
           needsReupload: true,
         );

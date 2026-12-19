@@ -601,7 +601,7 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
         title: const Text('Xác nhận dùng điểm'),
         content: Text(
           '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
-          'Nếu video không phải hướng dẫn làm món, điểm sẽ không được hoàn. '
+          'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn. '
           'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.\n\n'
           '$aiRecipeNotice',
         ),
@@ -834,11 +834,14 @@ class _ExtractionNotes extends StatelessWidget {
   const _ExtractionNotes();
 
   static const _items = [
-    (Icons.movie_filter_outlined, 'Chỉ nhận video hướng dẫn làm món.'),
+    (
+      Icons.movie_filter_outlined,
+      'Chỉ nhận video hướng dẫn làm bánh. Món mặn, đồ uống, bánh xèo, bánh canh, bánh cuốn không được hỗ trợ.',
+    ),
     (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
     (
       Icons.toll_outlined,
-      'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải công thức.',
+      'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải hướng dẫn làm bánh.',
     ),
     (Icons.fact_check_outlined, 'Công thức do AI trích xuất có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
   ];
