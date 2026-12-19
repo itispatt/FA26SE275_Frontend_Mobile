@@ -54,7 +54,7 @@ class ExtractionJob {
   /// points were charged again.
   final bool reused;
 
-  /// `{recipe, discrepancies}`, only when [isSucceeded].
+  /// `{recipe, discrepancies, sourceStats}`, only when [isSucceeded].
   final Map<String, dynamic>? result;
 
   bool get isSucceeded => status == 'SUCCEEDED';

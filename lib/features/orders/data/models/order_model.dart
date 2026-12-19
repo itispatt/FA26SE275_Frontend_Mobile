@@ -1,3 +1,4 @@
+import '../../domain/entities/line_pricing.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_history.dart';
 
@@ -45,6 +46,7 @@ class OrderItemModel {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.pricing,
   });
 
   final String id;
@@ -55,6 +57,7 @@ class OrderItemModel {
   final int quantity;
   final double unitPrice;
   final double lineTotal;
+  final LinePricing? pricing;
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
     return OrderItemModel(
@@ -66,6 +69,7 @@ class OrderItemModel {
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
       unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
       lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? 0,
+      pricing: LinePricing.fromJson(json),
     );
   }
 
@@ -78,6 +82,7 @@ class OrderItemModel {
     quantity: quantity,
     unitPrice: unitPrice,
     lineTotal: lineTotal,
+    pricing: pricing,
   );
 }
 

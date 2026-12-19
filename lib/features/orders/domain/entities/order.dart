@@ -1,3 +1,5 @@
+import 'line_pricing.dart';
+
 enum OrderStatus { awaitingPayment, pending, confirmed, readyToShip, shipping, delivered, returned, cancelled }
 
 enum OrderPaymentMethod { cod, payos, bankTransfer }
@@ -22,6 +24,7 @@ class OrderItem {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.pricing,
   });
 
   /// The order line's own id, which a "missing item" complaint refers to.
@@ -33,6 +36,9 @@ class OrderItem {
   final int quantity;
   final double unitPrice;
   final double lineTotal;
+
+  /// Where [lineTotal] comes from, when a discount is behind it.
+  final LinePricing? pricing;
 }
 
 class Order {

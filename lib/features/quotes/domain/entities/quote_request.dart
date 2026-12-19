@@ -1,3 +1,5 @@
+import '../../../orders/domain/entities/line_pricing.dart';
+
 /// Mirrors the backend's `RequestQuoteStatus` enum (see BE's
 /// `CustomerRequestQuoteController` / `RequestQuoteStatus`).
 enum QuoteStatus { pending, inProgress, ordered, rejected, cancelled }
@@ -46,6 +48,40 @@ class QuoteItem {
   final String unitName;
 }
 
+/// What a request costs: an estimate while it is open
+/// (`RequestQuotePricingPreview`), the order's real amounts once staff created
+/// one (`RequestQuoteOrderPricing`).
+class QuotePricing {
+  const QuotePricing({
+    required this.isFinal,
+    required this.lines,
+    this.subtotalBeforeDiscount,
+    this.discountAmount = 0,
+    this.productsTotal,
+    this.shippingFee = 0,
+    this.orderDiscountAmount = 0,
+    this.voucherDiscountAmount = 0,
+    this.total,
+  });
+
+  final bool isFinal;
+
+  /// By `productUnitId`; a line the backend can't price any more is missing.
+  final Map<String, LinePricing> lines;
+
+  // Estimate only. The totals are null when a product is no longer sold.
+  final double? subtotalBeforeDiscount;
+  final double discountAmount;
+
+  final double? productsTotal;
+
+  // Final only.
+  final double shippingFee;
+  final double orderDiscountAmount;
+  final double voucherDiscountAmount;
+  final double? total;
+}
+
 /// Mirrors the backend's `RequestQuoteResponse` (detail) /
 /// `RequestQuoteSummaryResponse` (list row — [items] is empty, use
 /// [itemCount] instead).
@@ -65,6 +101,7 @@ class QuoteRequest {
     this.orderId,
     this.orderCode,
     this.items = const [],
+    this.pricing,
   });
 
   final String id;
@@ -90,4 +127,8 @@ class QuoteRequest {
   final DateTime createdAt;
   final int itemCount;
   final List<QuoteItem> items;
+
+  /// Detail response only; null for a rejected or cancelled request, and for
+  /// one marked ORDERED without a linked order.
+  final QuotePricing? pricing;
 }

@@ -26,9 +26,11 @@ import '../../../../core/api/product_service.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import '../../data/recipe_source_stats.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 import '../widgets/extraction_warning.dart';
+import '../widgets/recipe_source_card.dart';
 import '../../../../core/network/api_error_messages.dart';
 
 /// Route `extra` for [RoutePaths.customerRecipeDetail] when the caller already
@@ -116,6 +118,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// Video-extraction discrepancies (owner only), grouped for display.
   RecipeExtractionWarnings _warnings = RecipeExtractionWarnings.empty;
 
+  /// Only for a recipe extracted from a video on this device.
+  RecipeSourceStats? _sourceStats;
+
   /// False only while opened by id and the first `GET /recipes/{id}` hasn't
   /// returned yet — [_recipe] is unset until then.
   bool _ready = false;
@@ -126,6 +131,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     super.initState();
     final known = widget.initialDiscrepancies;
     if (known != null) _warnings = RecipeExtractionWarnings(known);
+    RecipeSourceStatsStore().read(widget.id).then((stats) {
+      if (mounted && stats != null) setState(() => _sourceStats = stats);
+    });
     final initial = widget.recipe;
     if (initial == null) {
       _loadDetail();
@@ -537,6 +545,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 detailLoading: _detailLoading,
                 warnings: _warnings,
                 fromVideoExtraction: widget.fromVideoExtraction,
+                sourceStats: _sourceStats,
               ),
               _InstructionsTab(recipe: recipe, detailLoading: _detailLoading, warnings: _warnings),
               if (showReviews)
@@ -596,6 +605,7 @@ class _IngredientsTab extends StatelessWidget {
     required this.detailLoading,
     required this.warnings,
     required this.fromVideoExtraction,
+    required this.sourceStats,
   });
 
   final Recipe recipe;
@@ -604,6 +614,7 @@ class _IngredientsTab extends StatelessWidget {
   final bool detailLoading;
   final RecipeExtractionWarnings warnings;
   final bool fromVideoExtraction;
+  final RecipeSourceStats? sourceStats;
 
   @override
   Widget build(BuildContext context) {
@@ -630,6 +641,10 @@ class _IngredientsTab extends StatelessWidget {
         if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, fromVideoExtraction)) ...[
           const SizedBox(height: AppSpacing.md),
           ExtractionSummaryBanner(warnings: warnings),
+        ],
+        if (sourceStats case final stats? when !detailLoading) ...[
+          const SizedBox(height: AppSpacing.md),
+          RecipeSourceCard(stats: stats),
         ],
         const SizedBox(height: AppSpacing.base),
         _RecipeStats(recipe: recipe, warnings: warnings),

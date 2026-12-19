@@ -81,6 +81,8 @@ class ProductUnit {
 
   bool get isActive => status == 'ACTIVE';
 
+  bool get hasExpiryDiscount => expiryDiscountQuantity > 0 && expiryDiscountPrice != null;
+
   /// Out of [quantity], how many get [expiryDiscountPrice].
   int discountedQuantity(int quantity) =>
       expiryDiscountPrice == null ? 0 : (expiryDiscountQuantity < quantity ? expiryDiscountQuantity : quantity);
@@ -142,6 +144,15 @@ class ProductUnit {
   };
 }
 
+/// Discount for ordering at least [minBaseQuantity] base units through a
+/// wholesale request. Never applies to the cart.
+class WholesaleTier {
+  const WholesaleTier({required this.minBaseQuantity, required this.discountPercent});
+
+  final double minBaseQuantity;
+  final double discountPercent;
+}
+
 class Product {
   const Product({
     required this.id,
@@ -159,6 +170,8 @@ class Product {
     this.minStock = 0,
     this.sku = '',
     this.status = ProductStatus.active,
+    this.nearestExpiryDate,
+    this.wholesaleTiers = const [],
   });
 
   final String id;
@@ -183,6 +196,17 @@ class Product {
 
   /// Computed backend status — see [ProductStatus].
   final String status;
+
+  /// Soonest expiry date among the stock on sale; only sent for products with
+  /// an expiry discount.
+  final DateTime? nearestExpiryDate;
+
+  /// Smallest quantity first. Only `GET /products/{id}` sends them: always
+  /// empty on a product from the list.
+  final List<WholesaleTier> wholesaleTiers;
+
+  /// Unit the tiers and [stock] are counted in.
+  String get baseUnitName => units.where((u) => u.isDefault).firstOrNull?.name ?? '';
 
   bool get inStock => stock > 0;
 
