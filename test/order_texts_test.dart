@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fa26se275_mobile/features/orders/domain/entities/order.dart';
+import 'package:fa26se275_mobile/features/orders/domain/entities/order_history.dart';
 import 'package:fa26se275_mobile/features/orders/presentation/order_texts.dart';
 
 Order _order({
@@ -70,6 +71,7 @@ void main() {
 
       expect(message, contains('PayOS'));
       expect(message, contains('không hoàn tự động'));
+      expect(message, contains('gửi yêu cầu hoàn tiền'));
       expect(message, isNot(contains('Mã giảm giá')));
     });
 
@@ -78,6 +80,20 @@ void main() {
 
       expect(message, contains('SALE10'));
       expect(message, contains('PayOS'));
+    });
+  });
+
+  group('orderHistoryTitle', () {
+    test('a change to RETURNED says the order went back to the shop', () {
+      final entry = OrderHistoryEntry(
+        action: OrderHistoryAction.statusChanged,
+        actor: OrderActor.system,
+        fromStatus: OrderStatus.shipping,
+        toStatus: OrderStatus.returned,
+        createdAt: DateTime(2026, 12, 12),
+      );
+
+      expect(orderHistoryTitle(entry), 'Đơn hàng đã được hoàn về cửa hàng');
     });
   });
 

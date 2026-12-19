@@ -1,4 +1,7 @@
+import '../../../profile/domain/entities/allergen.dart';
 import 'comment.dart';
+
+export '../../../profile/domain/entities/allergen.dart';
 
 enum RecipeDifficulty { easy, medium, hard }
 
@@ -166,6 +169,23 @@ class RecipeStep {
   };
 }
 
+/// Backend `VegetarianStatus`, lacto-ovo (eggs and milk allowed). For a recipe
+/// it is derived from its ingredients: [vegetarian] only when every one is
+/// tagged so, [unknown] while some are untagged — never shown as "không chay".
+enum VegetarianStatus {
+  vegetarian,
+  nonVegetarian,
+  unknown;
+
+  /// Null when the payload doesn't carry the field.
+  static VegetarianStatus? fromJson(String? value) => switch (value) {
+    null => null,
+    'VEGETARIAN' => vegetarian,
+    'NON_VEGETARIAN' => nonVegetarian,
+    _ => unknown,
+  };
+}
+
 /// Domain entity — what the presentation layer reads. [RecipeService] builds
 /// this from the data-layer `RecipeSearchModel` and merges in the live
 /// bookmark state it owns (the single source of truth for bookmarks).
@@ -195,7 +215,29 @@ class Recipe {
     this.recommId,
     this.isPersonal = false,
     this.uncatalogedTools = const {},
+    this.allergens = const [],
+    this.myAllergenWarnings = const [],
+    this.containsMyAllergens = false,
+    this.vegetarianStatus,
   });
+
+  /// Allergens of the recipe's ingredients as tagged by staff — only on the
+  /// full detail (`GET /recipes/{id}`). Empty does NOT mean allergen-free:
+  /// the tagging may be incomplete.
+  final List<Allergen> allergens;
+
+  /// The part of [allergens] the signed-in customer declared (detail only).
+  final List<Allergen> myAllergenWarnings;
+
+  /// Search rows' flag for the same thing. Always false without a CUSTOMER
+  /// token (guests), so it never means "safe".
+  final bool containsMyAllergens;
+
+  /// Whether to warn the customer, from whichever field this payload has.
+  bool get hasMyAllergens => containsMyAllergens || myAllergenWarnings.isNotEmpty;
+
+  /// Null when this payload didn't say.
+  final VegetarianStatus? vegetarianStatus;
 
   /// `recipeStatus == PERSONAL` — the customer's own private recipe (e.g.
   /// made by AI video extraction), not a published one. Ratings/comments
@@ -271,6 +313,10 @@ class Recipe {
       recommId: recommId ?? this.recommId,
       isPersonal: isPersonal,
       uncatalogedTools: uncatalogedTools,
+      allergens: allergens,
+      myAllergenWarnings: myAllergenWarnings,
+      containsMyAllergens: containsMyAllergens,
+      vegetarianStatus: vegetarianStatus,
     );
   }
 }

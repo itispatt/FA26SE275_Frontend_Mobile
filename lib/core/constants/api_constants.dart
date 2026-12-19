@@ -46,6 +46,11 @@ class ApiConstants {
 
   static const customersMe = '/api/v1/customers/me';
   static const customersMeHobbies = '/api/v1/customers/me/hobbies';
+  static const customersMeAllergens = '/api/v1/customers/me/allergens';
+  static const customersMeDiet = '/api/v1/customers/me/diet';
+
+  /// Active allergens only (`AllergenController`), any signed-in role.
+  static const allergens = '/api/v1/allergens';
   static const customersMeAddresses = '/api/v1/customers/me/addresses';
 
   /// Real backend paths — see `BE`'s `CustomerLoyaltyController`.
@@ -75,7 +80,7 @@ class ApiConstants {
   static String recipeExtractionDiscrepancies(String recipeId) =>
       '$recipeVideoExtractions/recipes/$recipeId/discrepancies';
 
-  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 50MB.
+  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 100MB.
   static const mediaVideos = '/api/v1/media/videos';
 
   /// Real backend path — see `BE`'s `ToolController` (catalog, `?search=`).
@@ -92,6 +97,9 @@ class ApiConstants {
 
   /// Real backend paths — see `BE`'s `RecipeSuggestionController`.
   static const recipeSuggestions = '/api/v1/recipe-suggestions';
+
+  /// Measurement-unit catalog (`MeasurementUnitController`); paged, PUBLISHED by default.
+  static const units = '/api/v1/units';
   static const recipeSuggestionIngredients = '/api/v1/recipe-suggestions/ingredients';
   static const recipeSuggestionImageRecognize = '/api/v1/recipe-suggestions/images/recognize';
 
@@ -107,6 +115,13 @@ class ApiConstants {
 
   static const orders = '/api/v1/orders';
   static const ordersMe = '/api/v1/orders/me';
+
+  /// Refunds and complaints — `CustomerSupportRequestController`.
+  static String orderSupportRequests(String orderId) => '$orders/$orderId/support-requests';
+  static String orderRefundEligibility(String orderId) => '$orders/$orderId/refund-eligibility';
+  static String orderRefundRequests(String orderId) => '$orders/$orderId/refund-requests';
+  static String orderComplaints(String orderId) => '$orders/$orderId/complaints';
+  static const supportEvidences = '/api/v1/support-requests/evidences';
 
   static const carts = '/api/v1/carts';
   static const shippingCities = '/api/v1/shipping/cities';

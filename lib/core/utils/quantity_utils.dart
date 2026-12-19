@@ -1,0 +1,21 @@
+/// Ingredient amount for display: at most 2 decimals, trailing zeros dropped
+/// (500.0 → "500", 0.25 → "0.25", 1.333 → "1.33"). Same dot separator as the
+/// recipe detail's ingredient quantities.
+String formatQuantity(num value) {
+  final fixed = value.toStringAsFixed(2);
+  return fixed.contains('.') ? fixed.replaceFirst(RegExp(r'\.?0+$'), '') : fixed;
+}
+
+/// "500 g", or just "500" without a unit.
+String formatAmount(num value, String? unitName) {
+  final quantity = formatQuantity(value);
+  return unitName == null || unitName.isEmpty ? quantity : '$quantity $unitName';
+}
+
+/// Parses what a customer typed as an amount, accepting "," as the decimal
+/// separator. Null when blank or not a number.
+double? parseQuantity(String text) {
+  final trimmed = text.trim().replaceAll(',', '.');
+  if (trimmed.isEmpty) return null;
+  return double.tryParse(trimmed);
+}

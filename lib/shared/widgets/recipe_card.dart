@@ -8,6 +8,7 @@ import 'app_card.dart';
 import 'difficulty_style.dart';
 import 'skeleton.dart';
 import 'rating_bar.dart';
+import 'status_tone_badge.dart';
 import 'user_avatar.dart';
 import 'video_frame_thumbnail.dart';
 
@@ -121,6 +122,26 @@ class RecipeCard extends StatelessWidget {
                       ),
                   ],
                 ),
+                // Only what is certain: no badge never means "safe" (guests
+                // always get false, and staff tagging may be incomplete) nor
+                // "not vegetarian".
+                if (recipe.hasMyAllergens || recipe.vegetarianStatus == VegetarianStatus.vegetarian) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      if (recipe.hasMyAllergens)
+                        const StatusToneBadge(
+                          label: 'Có chất bạn dị ứng',
+                          icon: Icons.warning_amber_rounded,
+                          tone: StatusTone.danger,
+                        ),
+                      if (recipe.vegetarianStatus == VegetarianStatus.vegetarian)
+                        const StatusToneBadge(label: 'Món chay', icon: Icons.eco_outlined, tone: StatusTone.success),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xs),
                 Text(recipe.description, style: theme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: AppSpacing.sm),

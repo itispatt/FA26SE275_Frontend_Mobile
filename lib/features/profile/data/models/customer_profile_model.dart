@@ -25,6 +25,16 @@ Gender? genderFromJson(String? value) {
 
 String genderToJson(Gender gender) => gender.name.toUpperCase();
 
+/// Anything but the vegetarian value (null from an older BE, or a diet this
+/// build doesn't know) reads as no restriction.
+DietPreference dietPreferenceFromJson(String? value) =>
+    value == 'LACTO_OVO_VEGETARIAN' ? DietPreference.lactoOvoVegetarian : DietPreference.none;
+
+String dietPreferenceToJson(DietPreference diet) => switch (diet) {
+  DietPreference.none => 'NONE',
+  DietPreference.lactoOvoVegetarian => 'LACTO_OVO_VEGETARIAN',
+};
+
 /// Data-layer model for a single hobby: owns `fromJson`/`toJson` and maps to
 /// the domain [Hobby] via [toEntity].
 class HobbyModel {

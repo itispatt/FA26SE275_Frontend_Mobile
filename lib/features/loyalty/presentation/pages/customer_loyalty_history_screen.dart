@@ -174,7 +174,7 @@ class _BalanceCard extends StatelessWidget {
           const Divider(height: AppSpacing.lg),
           _PriceRow(label: 'Nhận diện ảnh nguyên liệu', price: balance.ingredientImagePrice),
           const SizedBox(height: AppSpacing.xs),
-          _PriceRow(label: 'Tạo video công thức', price: balance.recipeVideoPrice),
+          _PriceRow(label: 'Trích xuất công thức từ video', price: balance.recipeVideoPrice),
         ],
       ),
     );

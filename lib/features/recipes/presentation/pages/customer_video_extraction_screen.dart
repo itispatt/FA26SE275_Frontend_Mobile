@@ -12,7 +12,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 
-/// What the customer picked in the "Tạo từ video" sheet (already validated
+/// What the customer picked in the "Trích xuất từ video" sheet (already validated
 /// against [VideoUploadLimits] and confirmed against the points price).
 class VideoExtractionRequest {
   const VideoExtractionRequest({required this.path, required this.fileName, required this.price});
@@ -149,8 +149,8 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         SnackBar(
           content: Text(
             price == null || done.reused
-                ? 'Đã tạo công thức cá nhân từ video'
-                : 'Đã tạo công thức cá nhân, đã dùng $price điểm',
+                ? 'Đã trích xuất công thức cá nhân từ video'
+                : 'Đã trích xuất công thức cá nhân, đã dùng $price điểm',
           ),
         ),
       );
@@ -261,7 +261,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Tạo công thức từ video'),
+          title: const Text('Trích xuất công thức từ video'),
           automaticallyImplyLeading: false,
           leading: IconButton(
             icon: Icon(failed ? Icons.arrow_back : Icons.close),
@@ -341,13 +341,13 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       _ when e.isInsufficientPoints => ('Không đủ điểm thưởng', Icons.toll_outlined),
       _ when e.isFeatureDisabled => ('Tạm thời chưa khả dụng', Icons.block),
       _ when e.code == 'NOT_A_RECIPE' => ('Không phải video công thức', Icons.videocam_off_outlined),
-      _ => ('Không thể tạo công thức', Icons.error_outline),
+      _ => ('Không thể trích xuất công thức', Icons.error_outline),
     };
     final pointsLine = switch (e.points) {
       PointsOutcome.notCharged => 'Bạn chưa bị trừ điểm.',
       PointsOutcome.refunded => 'Điểm đã được hoàn lại.',
       PointsOutcome.kept => 'Điểm đã trừ cho lần này sẽ không được hoàn.',
-      PointsOutcome.unknown => 'Công thức có thể đã được tạo và điểm có thể đã bị trừ.',
+      PointsOutcome.unknown => 'Công thức có thể đã được trích xuất và điểm có thể đã bị trừ.',
     };
     final pointsColor = e.points == PointsOutcome.kept || e.points == PointsOutcome.unknown
         ? AppColors.destructive

@@ -15,6 +15,8 @@ OrderStatus _statusFromJson(String? value) {
       return OrderStatus.shipping;
     case 'DELIVERED':
       return OrderStatus.delivered;
+    case 'RETURNED':
+      return OrderStatus.returned;
     case 'CANCELLED':
       return OrderStatus.cancelled;
     default:
@@ -35,6 +37,7 @@ OrderPaymentMethod _paymentMethodFromJson(String? value) {
 
 class OrderItemModel {
   const OrderItemModel({
+    required this.id,
     required this.productId,
     required this.productUnitId,
     required this.productName,
@@ -44,6 +47,7 @@ class OrderItemModel {
     required this.lineTotal,
   });
 
+  final String id;
   final String productId;
   final String productUnitId;
   final String productName;
@@ -54,6 +58,7 @@ class OrderItemModel {
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
     return OrderItemModel(
+      id: json['id'] as String? ?? '',
       productId: json['productId'] as String? ?? '',
       productUnitId: json['productUnitId'] as String? ?? '',
       productName: json['productName'] as String? ?? '',
@@ -65,6 +70,7 @@ class OrderItemModel {
   }
 
   OrderItem toEntity() => OrderItem(
+    id: id,
     productId: productId,
     productUnitId: productUnitId,
     productName: productName,
@@ -199,6 +205,10 @@ class OrderSummaryModel {
   final DateTime createdAt;
   final OrderPaymentMethod paymentMethod;
   final String receiverName;
+
+  /// See `Order.isReplacement`; a row has no lines, but any other order has at
+  /// least a shipping fee to pay.
+  bool get isReplacement => total == 0 && paymentMethod == OrderPaymentMethod.cod;
 
   factory OrderSummaryModel.fromJson(Map<String, dynamic> json) {
     return OrderSummaryModel(
