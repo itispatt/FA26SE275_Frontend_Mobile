@@ -696,7 +696,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.request_quote_outlined),
-                      title: const Text('Yêu cầu báo giá'),
+                      title: const Text('Yêu cầu đặt sỉ'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push(RoutePaths.customerRequestQuote),
                     ),

@@ -161,7 +161,7 @@ class _WholesaleTiers extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         // The cart never gives these prices.
         Text(
-          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ.',
+          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ. Bạn xem được giá dự kiến ngay sau khi gửi.',
           style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
         ),
         const SizedBox(height: AppSpacing.sm),

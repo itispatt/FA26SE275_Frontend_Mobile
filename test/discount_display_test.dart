@@ -96,7 +96,7 @@ void main() {
 
   testWidgets('a request whose total is unknown leaves the price to staff', (tester) async {
     await pumpQuote(tester, _quote(preview: {'items': [_flourLine], 'productsTotal': null}));
-    expect(find.textContaining('Nhân viên sẽ báo giá cho bạn'), findsOneWidget);
+    expect(find.textContaining('nên chưa có tổng tiền'), findsOneWidget);
     expect(find.text('Tiền hàng dự kiến'), findsNothing);
   });
 

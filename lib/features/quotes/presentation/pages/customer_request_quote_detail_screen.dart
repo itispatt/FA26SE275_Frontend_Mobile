@@ -201,7 +201,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
             Text(
               status == QuoteStatus.pending
                   ? 'Yêu cầu đang chờ nhân viên tiếp nhận. Bạn vẫn có thể sửa hoặc hủy yêu cầu.'
-                  : 'Nhân viên sẽ liên hệ qua số ${quote.contactPhone} để báo giá và tạo đơn cho bạn.',
+                  : 'Nhân viên sẽ liên hệ qua số ${quote.contactPhone} để xác nhận và tạo đơn cho bạn.',
               style: muted,
             ),
           ],
@@ -282,7 +282,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     final productsTotal = pricing.productsTotal;
     if (productsTotal == null) {
-      return Text('Có sản phẩm chưa tính được giá. Nhân viên sẽ báo giá cho bạn.', style: muted);
+      return Text('Có sản phẩm hiện không đặt được nên chưa có tổng tiền. Nhân viên sẽ liên hệ với bạn.', style: muted);
     }
 
     Widget row(String label, double amount, {bool isDiscount = false, bool isTotal = false}) => Padding(

@@ -58,9 +58,9 @@ class QuoteService {
       final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
       return QuotesResponse(data: data, hasNextPage: currentPage + 1 < totalPages, totalCount: totalElements);
     } on DioException catch (e) {
-      throw Exception('Không thể tải yêu cầu báo giá: ${_backendMessage(e)}');
+      throw Exception('Không thể tải yêu cầu đặt sỉ: ${_backendMessage(e)}');
     } catch (e) {
-      throw Exception('Không thể tải yêu cầu báo giá: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
     }
   }
 
@@ -70,9 +70,9 @@ class QuoteService {
       final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id');
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể tải yêu cầu báo giá: ${_backendMessage(e)}');
+      throw Exception('Không thể tải yêu cầu đặt sỉ: ${_backendMessage(e)}');
     } catch (e) {
-      throw Exception('Không thể tải yêu cầu báo giá: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
     }
   }
 
@@ -82,9 +82,9 @@ class QuoteService {
       final res = await _dio.post<Map<String, dynamic>>(ApiConstants.requestQuotes, data: dto.toJson());
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể tạo yêu cầu báo giá: ${_backendMessage(e)}');
+      throw Exception('Không thể tạo yêu cầu đặt sỉ: ${_backendMessage(e)}');
     } catch (e) {
-      throw Exception('Không thể tạo yêu cầu báo giá: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception('Không thể tạo yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
     }
   }
 
@@ -95,9 +95,9 @@ class QuoteService {
       final res = await _dio.put<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id', data: dto.toJson());
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể cập nhật yêu cầu báo giá: ${_backendMessage(e)}');
+      throw Exception('Không thể cập nhật yêu cầu đặt sỉ: ${_backendMessage(e)}');
     } catch (e) {
-      throw Exception('Không thể cập nhật yêu cầu báo giá: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception('Không thể cập nhật yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
     }
   }
 
@@ -108,9 +108,9 @@ class QuoteService {
       final res = await _dio.patch<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id/cancel');
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể hủy yêu cầu báo giá: ${_backendMessage(e)}');
+      throw Exception('Không thể hủy yêu cầu đặt sỉ: ${_backendMessage(e)}');
     } catch (e) {
-      throw Exception('Không thể hủy yêu cầu báo giá: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception('Không thể hủy yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
     }
   }
 

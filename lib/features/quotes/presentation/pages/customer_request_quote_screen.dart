@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -592,7 +594,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       final result = editing != null ? await _quoteService.update(editing.id, dto) : await _quoteService.create(dto);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(editing != null ? 'Đã cập nhật yêu cầu báo giá' : 'Đã gửi yêu cầu báo giá')),
+        SnackBar(content: Text(editing != null ? 'Đã cập nhật yêu cầu đặt sỉ' : 'Đã gửi yêu cầu đặt sỉ')),
       );
       setState(() {
         if (editing != null) {
@@ -606,12 +608,15 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _selectedItems.clear();
         _editingQuote = null;
       });
+      // The estimated price only exists once the request is saved, and only
+      // the detail screen shows it.
+      unawaited(_openDetail(result));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi yêu cầu báo giá.'))));
+      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi yêu cầu đặt sỉ.'))));
     }
   }
 
@@ -619,7 +624,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hủy yêu cầu báo giá'),
+        title: const Text('Hủy yêu cầu đặt sỉ'),
         content: const Text('Bạn có chắc muốn hủy yêu cầu này?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
@@ -699,7 +704,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
             Text('Chưa có yêu cầu đặt sỉ nào', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Gửi yêu cầu để nhận báo giá cho đơn số lượng lớn.',
+              'Gửi yêu cầu để xem ngay giá dự kiến cho đơn số lượng lớn.',
               textAlign: TextAlign.center,
               style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
             ),
@@ -930,7 +935,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
             AppInput(
               controller: _content,
               label: 'Mô tả yêu cầu (không bắt buộc)',
-              hintText: 'Ví dụ: Tôi cần báo giá số lượng lớn cho...',
+              hintText: 'Ví dụ: Tôi cần giao trước ngày 20, gọi sau 17h...',
               maxLines: 4,
               maxLength: _maxContentLength,
             ),
@@ -940,7 +945,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _sectionCard(
           context,
           icon: Icons.inventory_2_outlined,
-          title: 'Sản phẩm cần báo giá',
+          title: 'Sản phẩm đặt sỉ',
           children: [
             if (_selectedItems.isEmpty)
               InkWell(
