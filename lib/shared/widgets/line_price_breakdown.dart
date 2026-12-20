@@ -49,7 +49,7 @@ class LinePriceBreakdown extends StatelessWidget {
           ),
         if (pricing.hasExpiryDiscount)
           Text(
-            '${pricing.expiryDiscountQuantity} × ${formatVnd(pricing.expiryDiscountUnitPrice!)} · Giảm giá cận hạn',
+            '${pricing.expiryDiscountQuantity} × ${formatVnd(pricing.expiryDiscountUnitPrice!)} · Giá ưu đãi',
             style: warning,
           ),
         if (pricing.insufficientStock) Text('Cửa hàng sẽ xác nhận lại số lượng', style: warning),

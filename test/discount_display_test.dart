@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Giá dự kiến'), findsOneWidget);
     expect(find.text('Bậc sỉ từ 10 kg: giảm 15%'), findsOneWidget);
     expect(find.textContaining('10 × 85.000'), findsOneWidget);
-    expect(find.textContaining('· Giảm giá cận hạn'), findsOneWidget);
+    expect(find.textContaining('· Giá ưu đãi'), findsOneWidget);
     expect(find.text('Cửa hàng sẽ xác nhận lại số lượng'), findsOneWidget);
     expect(find.textContaining('1.570.000'), findsOneWidget);
   });
@@ -152,7 +152,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Còn 2 Gói giá 60.000'), findsOneWidget);
-    expect(find.text('Hạn gần nhất: 28/12/2026'), findsOneWidget);
+    expect(find.text('Giá ưu đãi'), findsOneWidget);
+    expect(find.textContaining(RegExp('cận hạn', caseSensitive: false)), findsNothing);
+    // The expiry date sits at the end of the page, away from the price note.
+    expect(find.text('Hạn sử dụng gần nhất', skipOffstage: false), findsOneWidget);
+    expect(find.text('28/12/2026', skipOffstage: false), findsOneWidget);
     expect(find.text('giảm 20,5%'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Tăng số lượng'));
@@ -192,7 +196,7 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('Cận hạn 60.000'), findsOneWidget);
+      expect(find.textContaining('Ưu đãi 60.000'), findsOneWidget);
     });
   }
 

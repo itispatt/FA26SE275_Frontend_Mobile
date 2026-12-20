@@ -99,18 +99,17 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   }
 }
 
-/// How many of the selected unit are cheaper because they expire soon.
+/// How many of the selected unit are sold at the lower price. The reason (they
+/// expire soon) is deliberately not stated here; the expiry date itself is
+/// shown neutrally at the end of the page.
 class _ExpiryDiscountNote extends StatelessWidget {
-  const _ExpiryDiscountNote({required this.unit, this.nearestExpiryDate});
+  const _ExpiryDiscountNote({required this.unit});
 
   final ProductUnit unit;
-  final DateTime? nearestExpiryDate;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final date = nearestExpiryDate;
-    String two(int v) => v.toString().padLeft(2, '0');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -121,16 +120,11 @@ class _ExpiryDiscountNote extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Giảm giá cận hạn', style: theme.titleSmall?.copyWith(color: AppColors.warning)),
+          Text('Giá ưu đãi', style: theme.titleSmall?.copyWith(color: AppColors.warning)),
           Text(
             'Còn ${unit.expiryDiscountQuantity} ${unit.name} giá ${formatVnd(unit.expiryDiscountPrice!)}',
             style: theme.bodyMedium,
           ),
-          if (date != null)
-            Text(
-              'Hạn gần nhất: ${two(date.day)}/${two(date.month)}/${date.year}',
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-            ),
         ],
       ),
     );
@@ -422,7 +416,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
 
           if (_canBuy && _selectedUnit != null && _selectedUnit!.hasExpiryDiscount) ...[
             const SizedBox(height: AppSpacing.md),
-            _ExpiryDiscountNote(unit: _selectedUnit!, nearestExpiryDate: product.nearestExpiryDate),
+            _ExpiryDiscountNote(unit: _selectedUnit!),
           ],
 
           if (product.sellableUnits.isNotEmpty) ...[
@@ -498,6 +492,15 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             Text('Hướng dẫn bảo quản', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(product.storageGuide!, style: theme.bodyMedium),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (product.nearestExpiryDate case final date?) ...[
+            Text('Hạn sử dụng gần nhất', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+              style: theme.bodyMedium,
+            ),
           ],
         ],
       ),

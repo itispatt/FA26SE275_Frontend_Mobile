@@ -435,7 +435,7 @@ class _CartItemRow extends StatelessWidget {
                   ],
                   if (discounted > 0) ...[
                     Text(
-                      '$discounted × ${formatVnd(item.unit!.expiryDiscountPrice!)} · Giảm giá cận hạn',
+                      '$discounted × ${formatVnd(item.unit!.expiryDiscountPrice!)} · Giá ưu đãi',
                       style: muted?.copyWith(color: AppColors.warning),
                     ),
                     if (regular > 0) Text('$regular × ${formatVnd(item.unitPrice)}', style: muted),
