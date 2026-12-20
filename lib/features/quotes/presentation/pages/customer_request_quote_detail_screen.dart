@@ -285,15 +285,16 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
       return Text('Có sản phẩm hiện không đặt được nên chưa có tổng tiền. Nhân viên sẽ liên hệ với bạn.', style: muted);
     }
 
+    final bold = theme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
     Widget row(String label, double amount, {bool isDiscount = false, bool isTotal = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: isTotal ? theme.titleSmall : theme.bodyMedium)),
+          Expanded(child: Text(label, style: isTotal ? bold : theme.bodyMedium)),
           Text(
             '${isDiscount ? '-' : ''}${formatVnd(amount)}',
             style: isTotal
-                ? theme.titleSmall?.copyWith(color: AppColors.primary)
+                ? bold?.copyWith(color: AppColors.primary)
                 : theme.bodyMedium?.copyWith(color: isDiscount ? AppColors.success : null),
           ),
         ],
@@ -332,30 +333,33 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
     // The backend returns null names when the unit/product was deleted since.
     final name = item.productName.isEmpty ? 'Sản phẩm không còn tồn tại' : item.productName;
     final sub = [
-      if (item.unitName.isNotEmpty) item.unitName,
+      // With a price, the unit is next to each quantity instead.
+      if (pricing == null && item.unitName.isNotEmpty) item.unitName,
       if (item.sku.isNotEmpty) 'SKU ${item.sku}',
     ].join(' · ');
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: theme.titleSmall),
-              if (sub.isNotEmpty) Text(sub, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-              if (pricing != null) LinePriceBreakdown(pricing: pricing),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text('x${item.quantity}', style: theme.titleSmall),
-            if (pricing != null) Text(formatVnd(pricing.lineTotal), style: theme.bodyMedium),
-          ],
-        ),
+        Text(name, style: theme.titleSmall),
+        if (sub.isNotEmpty) Text(sub, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+      ],
+    );
+    if (pricing == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: header),
+          const SizedBox(width: AppSpacing.md),
+          Text('x${item.quantity}', style: theme.titleSmall),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: AppSpacing.xs),
+        LinePriceBreakdown(pricing: pricing, unitName: item.unitName),
       ],
     );
   }

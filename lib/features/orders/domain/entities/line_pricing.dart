@@ -1,6 +1,7 @@
 /// How the price of one line was worked out, on an order (`OrderItemResponse`)
 /// or a wholesale request (`RequestQuoteLinePrice`). All amounts come from the
-/// backend and are only shown, never recomputed.
+/// backend; only the split of [lineTotal] between its two prices, and the
+/// percentage behind the lower one, are derived from them.
 class LinePricing {
   const LinePricing({
     required this.quantity,
@@ -40,7 +41,8 @@ class LinePricing {
   final double unitPrice;
   final double lineTotal;
 
-  /// Before any discount; only on wholesale lines.
+  /// Before any discount. `null` on orders the customer placed themselves: the
+  /// backend only keeps it for wholesale requests and the orders made from them.
   final double? originalUnitPrice;
 
   /// The larger of the product's own discount and the wholesale tier's: they
@@ -67,6 +69,17 @@ class LinePricing {
       wholesaleDiscountPercent != null &&
       (appliedDiscountPercent == null || appliedDiscountPercent == wholesaleDiscountPercent);
 
-  /// Whether the line total needs explaining at all.
-  bool get hasDiscount => hasExpiryDiscount || usesWholesaleTier || (appliedDiscountPercent ?? 0) > 0;
+  /// Amount of the units sold at [expiryDiscountUnitPrice].
+  double get expiryDiscountTotal => hasExpiryDiscount ? expiryDiscountUnitPrice! * expiryDiscountQuantity : 0;
+
+  /// The rest of [lineTotal], so both parts always add up to it.
+  double get regularTotal => lineTotal - expiryDiscountTotal;
+
+  /// How far [expiryDiscountUnitPrice] is below the original price, to one
+  /// decimal; `null` when the original price is unknown.
+  double? get expiryDiscountPercent {
+    final original = originalUnitPrice;
+    if (!hasExpiryDiscount || original == null || original <= expiryDiscountUnitPrice!) return null;
+    return ((1 - expiryDiscountUnitPrice! / original) * 1000).round() / 10;
+  }
 }
