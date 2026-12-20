@@ -1,5 +1,5 @@
-/// How the price of one line was worked out, on an order (`OrderItemResponse`)
-/// or a wholesale request (`RequestQuoteLinePrice`). All amounts come from the
+/// How the price of one line was worked out, on an order (`OrderItemResponse`),
+/// a wholesale request (`RequestQuoteLinePrice`) or the cart. All amounts come from the
 /// backend; only the split of [lineTotal] between its two prices, and the
 /// percentage behind the lower one, are derived from them.
 class LinePricing {

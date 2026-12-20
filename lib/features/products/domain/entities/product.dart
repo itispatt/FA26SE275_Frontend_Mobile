@@ -144,6 +144,14 @@ class ProductUnit {
   };
 }
 
+/// Same arithmetic as the backend's `ProductPricing.discountedUnitPrice` (round
+/// half-up to a whole đồng). The epsilon only guards against double error
+/// landing a true `.5` just below the boundary.
+double discountedUnitPrice(double sellingPrice, double discountPercent) {
+  if (discountPercent <= 0) return sellingPrice;
+  return (sellingPrice * (100 - discountPercent) / 100 + 1e-9).roundToDouble();
+}
+
 /// Discount for ordering at least [minBaseQuantity] base units through a
 /// wholesale request. Never applies to the cart.
 class WholesaleTier {
@@ -171,6 +179,7 @@ class Product {
     this.sku = '',
     this.status = ProductStatus.active,
     this.nearestExpiryDate,
+    this.expiryDiscountBaseQuantity = 0,
     this.wholesaleTiers = const [],
   });
 
@@ -200,6 +209,9 @@ class Product {
   /// Soonest expiry date among the stock on sale; only sent for products with
   /// an expiry discount.
   final DateTime? nearestExpiryDate;
+
+  /// Base units on sale at the expiry discount, shared by all [units].
+  final double expiryDiscountBaseQuantity;
 
   /// Smallest quantity first. Only `GET /products/{id}` sends them: always
   /// empty on a product from the list.

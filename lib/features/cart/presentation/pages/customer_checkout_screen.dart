@@ -8,6 +8,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -737,18 +738,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final item in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text('${item.product.name} x${item.quantity}'),
-                          ),
-                          Text(formatVnd(item.subtotal)),
-                        ],
-                      ),
-                    ),
+                  for (final (index, item) in items.indexed) ...[
+                    if (index > 0) const Divider(),
+                    Text(item.product.name, style: theme.titleSmall),
+                    LinePriceBreakdown(pricing: item.pricing, unitName: item.unit?.name ?? ''),
+                  ],
                   const Divider(),
                   Row(
                     children: [

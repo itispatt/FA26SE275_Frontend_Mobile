@@ -7,6 +7,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -161,7 +162,7 @@ class _WholesaleTiers extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         // The cart never gives these prices.
         Text(
-          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ. Bạn xem được giá dự kiến ngay sau khi gửi.',
+          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ. Bạn xem được giá dự kiến ngay khi chọn số lượng.',
           style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -465,12 +466,9 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
           ],
           if (_canBuy && discounted > 0) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              [
-                '$discounted × ${formatVnd(_selectedUnit!.expiryDiscountPrice!)}',
-                if (_quantity > discounted) '${_quantity - discounted} × ${formatVnd(_unitPrice)}',
-              ].join(' + '),
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+            LinePriceBreakdown(
+              pricing: CartItem(product: product, quantity: _quantity, unit: _selectedUnit).pricing,
+              unitName: _selectedUnit!.name,
             ),
           ],
           if (product.wholesaleTiers.isNotEmpty && !product.isDiscontinued && _selectedUnit != null) ...[

@@ -15,7 +15,7 @@ ProductUnit _unitFromJson(Map<String, dynamic> json, {required double discountPe
   return ProductUnit(
     id: json['unitId'] as String? ?? '',
     name: json['unitName'] as String? ?? '',
-    price: _applyDiscount(sellingPrice, discountPercent),
+    price: discountedUnitPrice(sellingPrice, discountPercent),
     listPrice: sellingPrice,
     isDefault: json['base'] as bool? ?? false,
     isSale: json['sale'] as bool? ?? true,
@@ -25,14 +25,6 @@ ProductUnit _unitFromJson(Map<String, dynamic> json, {required double discountPe
     expiryDiscountQuantity: (json['expiryDiscountQuantity'] as num?)?.floor() ?? 0,
     expiryDiscountPrice: (json['expiryDiscountUnitPrice'] as num?)?.toDouble(),
   );
-}
-
-/// Same arithmetic as the backend's `resolveUnitPrice` (round half-up to 0
-/// decimals). The epsilon only guards against double error landing a true
-/// `.5` just below the boundary.
-double _applyDiscount(double sellingPrice, double discountPercent) {
-  if (discountPercent <= 0) return sellingPrice;
-  return (sellingPrice * (100 - discountPercent) / 100 + 1e-9).roundToDouble();
 }
 
 class ProductModel {
@@ -53,6 +45,7 @@ class ProductModel {
     this.sku = '',
     this.status = ProductStatus.active,
     this.nearestExpiryDate,
+    this.expiryDiscountBaseQuantity = 0,
     this.wholesaleTiers = const [],
   });
 
@@ -72,6 +65,7 @@ class ProductModel {
   final String sku;
   final String status;
   final DateTime? nearestExpiryDate;
+  final double expiryDiscountBaseQuantity;
   final List<WholesaleTier> wholesaleTiers;
 
   /// Backend `ProductResponse` has no top-level `price` — it only exists per
@@ -108,6 +102,7 @@ class ProductModel {
       sku: json['sku'] as String? ?? '',
       status: json['status'] as String? ?? ProductStatus.active,
       nearestExpiryDate: DateTime.tryParse(json['nearestSaleableExpiryDate'] as String? ?? ''),
+      expiryDiscountBaseQuantity: (json['expiryDiscountQuantity'] as num?)?.toDouble() ?? 0,
       wholesaleTiers: [
         for (final e in (json['wholesaleDiscountTiers'] as List? ?? const []).cast<Map<String, dynamic>>())
           WholesaleTier(
@@ -152,6 +147,7 @@ class ProductModel {
       sku: product.sku,
       status: product.status,
       nearestExpiryDate: product.nearestExpiryDate,
+      expiryDiscountBaseQuantity: product.expiryDiscountBaseQuantity,
       wholesaleTiers: product.wholesaleTiers,
     );
   }
@@ -174,6 +170,7 @@ class ProductModel {
       sku: sku,
       status: status,
       nearestExpiryDate: nearestExpiryDate,
+      expiryDiscountBaseQuantity: expiryDiscountBaseQuantity,
       wholesaleTiers: wholesaleTiers,
     );
   }
