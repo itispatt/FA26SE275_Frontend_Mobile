@@ -172,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Còn 2 Gói giá 60.000'), findsOneWidget);
-    expect(find.text('Giá ưu đãi'), findsOneWidget);
+    expect(find.text('Giá ưu đãi'), findsNWidgets(2)); // The note and the breakdown.
     expect(find.textContaining(RegExp('cận hạn', caseSensitive: false)), findsNothing);
     // The expiry date sits at the end of the page, away from the price note.
     expect(find.text('Hạn sử dụng gần nhất', skipOffstage: false), findsOneWidget);
@@ -183,8 +183,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Tăng số lượng'));
     await tester.pump();
-    expect(find.textContaining('210.000'), findsOneWidget);
-    expect(find.textContaining('+ 1 × 90.000'), findsOneWidget);
+    expect(find.textContaining('210.000'), findsNWidgets(2)); // The breakdown and the bottom bar.
+    expect(find.textContaining('1 Gói × 90.000'), findsOneWidget);
+    expect(find.textContaining('2 Gói × 60.000'), findsOneWidget);
 
     await tester.tap(find.text('Gửi yêu cầu đặt sỉ'));
     await tester.pumpAndSettle();

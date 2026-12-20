@@ -776,12 +776,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                   ),
                   Row(
                     children: [
-                      const Text('Tổng cộng'),
+                      Text('Tổng cộng', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                       const Spacer(),
                       Text(
                         formatVnd(total),
                         style: theme.titleMedium?.copyWith(
                           color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
