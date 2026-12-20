@@ -362,12 +362,6 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                             hintText: 'Tìm sản phẩm...',
                             prefixIcon: const Icon(Icons.search, size: 20),
                             isDense: true,
-                            filled: true,
-                            fillColor: AppColors.input,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.lg),
-                              borderSide: BorderSide.none,
-                            ),
                           ),
                         ),
                         if (_categories.isNotEmpty) ...[
@@ -880,72 +874,63 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     final theme = Theme.of(context).textTheme;
     final item = _selectedItems[index];
     final name = item.productName.isEmpty ? item.productUnitId : item.productName;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Quantity stepper sits under the name (not beside it) so the name keeps
-          // the full width and every control can have a 48dp touch target.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _ProductThumb(name: name, imageUrl: _imageFor(item)),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    if (item.unitName.isNotEmpty)
-                      Text(item.unitName, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _QtyButton(
-                            icon: Icons.remove,
-                            tooltip: 'Giảm số lượng',
-                            onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
-                          ),
-                          _QtyField(
-                            key: ValueKey(item.productUnitId),
-                            quantity: item.quantity,
-                            onChanged: (q) => setState(() => _setQuantity(index, q)),
-                          ),
-                          _QtyButton(
-                            icon: Icons.add,
-                            tooltip: 'Tăng số lượng',
-                            onPressed: () => setState(() => _changeQuantity(index, 1)),
-                          ),
-                        ],
-                      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Quantity stepper sits under the name (not beside it) so the name keeps
+        // the full width and every control can have a 48dp touch target.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ProductThumb(name: name, imageUrl: _imageFor(item)),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (item.unitName.isNotEmpty)
+                    Text(item.unitName, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: AppColors.border),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _QtyButton(
+                          icon: Icons.remove,
+                          tooltip: 'Giảm số lượng',
+                          onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
+                        ),
+                        _QtyField(
+                          key: ValueKey(item.productUnitId),
+                          quantity: item.quantity,
+                          onChanged: (q) => setState(() => _setQuantity(index, q)),
+                        ),
+                        _QtyButton(
+                          icon: Icons.add,
+                          tooltip: 'Tăng số lượng',
+                          onPressed: () => setState(() => _changeQuantity(index, 1)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Xóa',
-                icon: const Icon(Icons.delete_outline, color: AppColors.destructive, size: 20),
-                onPressed: () => setState(() => _selectedItems.removeAt(index)),
-              ),
-            ],
-          ),
-          const Divider(height: AppSpacing.base, color: AppColors.border),
-          _buildItemPrice(context, item, pricing),
-        ],
-      ),
+            ),
+            IconButton(
+              tooltip: 'Xóa',
+              icon: const Icon(Icons.delete_outline, color: AppColors.destructive, size: 20),
+              onPressed: () => setState(() => _selectedItems.removeAt(index)),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _buildItemPrice(context, item, pricing),
+      ],
     );
   }
 
@@ -1004,16 +989,25 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               errorText: _phoneError,
               keyboardType: TextInputType.phone,
               maxLength: _maxPhoneLength,
+              showCounter: false,
               onChanged: (_) {
                 if (_phoneError != null) setState(() => _phoneError = null);
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            AppInput(controller: _contactName, label: 'Tên liên hệ (không bắt buộc)', hintText: 'Nguyễn Văn A', maxLength: _maxContactNameLength),
+            AppInput(
+              controller: _contactName,
+              label: 'Tên liên hệ',
+              isOptional: true,
+              hintText: 'Nguyễn Văn A',
+              maxLength: _maxContactNameLength,
+              showCounter: false,
+            ),
             const SizedBox(height: AppSpacing.md),
             AppInput(
               controller: _content,
-              label: 'Mô tả yêu cầu (không bắt buộc)',
+              label: 'Mô tả yêu cầu',
+              isOptional: true,
               hintText: 'Ví dụ: Tôi cần giao trước ngày 20, gọi sau 17h...',
               maxLines: 4,
               maxLength: _maxContentLength,
@@ -1053,14 +1047,16 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               )
             else ...[
               for (var i = 0; i < _selectedItems.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpacing.sm),
+                if (i > 0) const Divider(height: AppSpacing.xl, color: AppColors.border),
                 _buildItemRow(context, i, pricing),
               ],
               const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
-                onPressed: _pickProduct,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Thêm sản phẩm'),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: _pickProduct,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Thêm sản phẩm'),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
@@ -1238,6 +1234,8 @@ class _QtyFieldState extends State<_QtyField> {
         style: Theme.of(context).textTheme.titleSmall,
         decoration: const InputDecoration(
           isDense: true,
+          // The theme's grey fill would show as a block inside the stepper.
+          filled: false,
           counterText: '',
           border: InputBorder.none,
           enabledBorder: InputBorder.none,

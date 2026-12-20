@@ -63,6 +63,11 @@ void main() {
     expect(find.textContaining('-150.000'), findsOneWidget);
     expect(find.textContaining('Đặt từ'), findsNothing);
 
+    expect(
+      tester.getCenter(find.text('Thêm sản phẩm')).dx,
+      moreOrLessEquals(200, epsilon: 20), // The label sits right of its icon.
+    );
+
     // Contact details come first.
     expect(
       tester.getTopLeft(find.text('Thông tin liên hệ')).dy,

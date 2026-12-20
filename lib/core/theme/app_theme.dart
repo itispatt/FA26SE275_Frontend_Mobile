@@ -87,7 +87,10 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.input,
+        // White with an outline, like the web's inputs; grey only when disabled.
+        fillColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled) ? AppColors.input : AppColors.card,
+        ),
         hintStyle: textTheme.bodyMedium?.copyWith(color: AppColors.mutedForeground.withValues(alpha: 0.5)),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
@@ -95,9 +98,13 @@ class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: const BorderSide(color: AppColors.inputBorder),
         ),
         enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColors.inputBorder),
+        ),
+        disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: const BorderSide(color: AppColors.border),
         ),
@@ -108,6 +115,10 @@ class AppTheme {
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: const BorderSide(color: AppColors.destructive),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColors.destructive, width: 2),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(

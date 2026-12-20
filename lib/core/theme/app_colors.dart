@@ -70,6 +70,10 @@ class AppColors {
 
   static const Color border = Color(0xFFE8E2D9); // Natural Grain
   static const Color input = Color(0xFFF4EFEB);
+
+  /// Outline of a text field. Darker than [border]: the field is white on
+  /// white, so the outline is all that marks it.
+  static const Color inputBorder = Color(0xFFDBC1BA);
   static const Color ring = primary;
 
   // Chart palette (used for AI/analytics visualizations)

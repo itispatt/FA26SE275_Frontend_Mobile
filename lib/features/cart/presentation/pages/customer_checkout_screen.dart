@@ -684,7 +684,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             const SizedBox(height: AppSpacing.sm),
             AppInput(
               controller: _note,
-              label: 'Ghi chú đơn hàng (không bắt buộc)',
+              label: 'Ghi chú đơn hàng',
+              isOptional: true,
               hintText: 'Ví dụ: Giao giờ hành chính',
               maxLines: 2,
             ),

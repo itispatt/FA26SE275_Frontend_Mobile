@@ -6,6 +6,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/quantity_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/ingredient_picker.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -311,7 +312,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           IngredientPicker(selected: _selected, onChanged: _setSelected),
           if (_selected.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('Số lượng bạn có (không bắt buộc)', style: theme.titleSmall),
+            Text.rich(const TextSpan(text: 'Số lượng bạn có', children: [optionalLabelSuffix]), style: theme.titleSmall),
             Text('Nhập để biết món nào đủ nguyên liệu và còn thiếu bao nhiêu.', style: muted),
             if (_unitsError != null)
               Row(

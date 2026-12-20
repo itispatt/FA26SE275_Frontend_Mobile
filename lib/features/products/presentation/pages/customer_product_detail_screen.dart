@@ -115,13 +115,13 @@ class _ExpiryDiscountNote extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.1),
+        color: AppColors.success.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Giá ưu đãi', style: theme.titleSmall?.copyWith(color: AppColors.warning)),
+          Text('Giá ưu đãi', style: theme.titleSmall?.copyWith(color: AppColors.success)),
           Text(
             'Còn ${unit.expiryDiscountQuantity} ${unit.name} giá ${formatVnd(unit.expiryDiscountPrice!)}',
             style: theme.bodyMedium,

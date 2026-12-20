@@ -396,7 +396,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
       // Hidden while the catalog is empty (right after deploy, before an admin fills it).
       if (_allergenOptions.isNotEmpty) ...[
         const SizedBox(height: AppSpacing.md),
-        Text('Dị ứng (không bắt buộc)', style: theme.labelLarge),
+        Text.rich(const TextSpan(text: 'Dị ứng', children: [optionalLabelSuffix]), style: theme.labelLarge),
         const SizedBox(height: AppSpacing.xs),
         Text(
           'Món đề xuất cho bạn sẽ bỏ qua các món chứa chất bạn chọn.',
@@ -425,7 +425,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         ),
       ],
       const SizedBox(height: AppSpacing.md),
-      Text('Chế độ ăn (không bắt buộc)', style: theme.labelLarge),
+      Text.rich(const TextSpan(text: 'Chế độ ăn', children: [optionalLabelSuffix]), style: theme.labelLarge),
       const SizedBox(height: AppSpacing.sm),
       Wrap(
         spacing: AppSpacing.xs,
