@@ -73,7 +73,7 @@ class AppColors {
 
   /// Outline of a text field. Darker than [border]: the field is white on
   /// white, so the outline is all that marks it.
-  static const Color inputBorder = Color(0xFFDBC1BA);
+  static const Color inputBorder = Color(0xFFC9A79D);
   static const Color ring = primary;
 
   // Chart palette (used for AI/analytics visualizations)
