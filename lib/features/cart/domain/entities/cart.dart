@@ -1,3 +1,4 @@
+import '../../../orders/domain/entities/line_pricing.dart';
 import '../../../products/domain/entities/product.dart';
 
 /// Client-side cart entities. For a signed-in customer the lines come from
@@ -36,6 +37,17 @@ class CartItem {
   /// quantity changes before the server answers, and a buy-now line never
   /// reaches the server cart.
   double get subtotal => unit?.totalFor(quantity) ?? product.price * quantity;
+
+  /// [subtotal] split by price, for display.
+  LinePricing get pricing => LinePricing(
+    quantity: quantity,
+    unitPrice: unitPrice,
+    lineTotal: subtotal,
+    originalUnitPrice: unit?.listPrice,
+    appliedDiscountPercent: product.discountPercent,
+    expiryDiscountQuantity: expiryDiscountedQuantity,
+    expiryDiscountUnitPrice: unit?.expiryDiscountPrice,
+  );
 
   CartItem copyWith({int? quantity}) => CartItem(
     product: product,

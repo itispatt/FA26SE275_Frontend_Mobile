@@ -8,6 +8,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -683,7 +684,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             const SizedBox(height: AppSpacing.sm),
             AppInput(
               controller: _note,
-              label: 'Ghi chú đơn hàng (không bắt buộc)',
+              label: 'Ghi chú đơn hàng',
+              isOptional: true,
               hintText: 'Ví dụ: Giao giờ hành chính',
               maxLines: 2,
             ),
@@ -737,18 +739,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final item in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text('${item.product.name} x${item.quantity}'),
-                          ),
-                          Text(formatVnd(item.subtotal)),
-                        ],
-                      ),
-                    ),
+                  for (final (index, item) in items.indexed) ...[
+                    if (index > 0) const Divider(),
+                    Text(item.product.name, style: theme.titleSmall),
+                    LinePriceBreakdown(pricing: item.pricing, unitName: item.unit?.name ?? ''),
+                  ],
                   const Divider(),
                   Row(
                     children: [
@@ -782,12 +777,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                   ),
                   Row(
                     children: [
-                      const Text('Tổng cộng'),
+                      Text('Tổng cộng', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                       const Spacer(),
                       Text(
                         formatVnd(total),
                         style: theme.titleMedium?.copyWith(
                           color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],

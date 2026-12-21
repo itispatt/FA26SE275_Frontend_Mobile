@@ -441,18 +441,21 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text('${item.productName} (${item.unitName}) x${item.quantity}')),
-                      Text(formatVnd(item.lineTotal)),
-                    ],
-                  ),
-                  if (item.pricing case final pricing? when pricing.hasDiscount) LinePriceBreakdown(pricing: pricing),
-                ],
-              ),
+              child: switch (item.pricing) {
+                final pricing? => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(item.productName, style: theme.titleSmall),
+                    LinePriceBreakdown(pricing: pricing, unitName: item.unitName),
+                  ],
+                ),
+                null => Row(
+                  children: [
+                    Expanded(child: Text('${item.productName} (${item.unitName}) x${item.quantity}')),
+                    Text(formatVnd(item.lineTotal)),
+                  ],
+                ),
+              },
             ),
           const Divider(),
           Row(
@@ -490,9 +493,12 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
           const SizedBox(height: AppSpacing.xs),
           Row(
             children: [
-              Text('Tổng cộng', style: theme.titleMedium),
+              Text('Tổng cộng', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const Spacer(),
-              Text(formatVnd(order.total), style: theme.titleMedium?.copyWith(color: AppColors.primary)),
+              Text(
+                formatVnd(order.total),
+                style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+              ),
             ],
           ),
           if (!supportOnTop) _buildSupport(order),

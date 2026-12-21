@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -9,15 +11,18 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/currency_utils.dart';
+import '../../../../core/utils/quantity_utils.dart';
 import '../../../../core/utils/text_utils.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../../core/api/quote_service.dart';
 import '../../data/models/create_quote_request_dto.dart';
 import '../../domain/entities/quote_request.dart';
+import '../../domain/quote_price_estimator.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../quote_status_style.dart';
 
@@ -68,6 +73,11 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   /// least one requestable product, so a chip never leads to an empty list.
   List<ProductCategoryOption> _categories = [];
   List<QuoteRequest> _quotes = [];
+
+  /// Details (with wholesale tiers) of the requested products, by id, for the
+  /// estimated price. Refetched each time the form opens.
+  final Map<String, Product> _pricedProducts = {};
+  final Set<String> _priceLoading = {};
 
   /// Status chip selected above the list; `null` = "Tất cả". Sent to the
   /// backend as `GET /request-quotes/me?status=`.
@@ -276,7 +286,9 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       _phoneError = null;
       _showForm = true;
       _formSnapshot = _formState();
+      _pricedProducts.clear();
     });
+    _loadPrices();
   }
 
   void _openEditForm(QuoteRequest quote) {
@@ -291,7 +303,30 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       _phoneError = null;
       _showForm = true;
       _formSnapshot = _formState();
+      _pricedProducts.clear();
     });
+    _loadPrices();
+  }
+
+  /// Fetches the details of every requested product that has none yet. One
+  /// that fails stays without a price, with a retry on its row.
+  void _loadPrices() {
+    for (final id in {for (final item in _selectedItems) item.productId}) {
+      if (id.isEmpty || _pricedProducts.containsKey(id) || _priceLoading.contains(id)) continue;
+      unawaited(_loadPrice(id));
+    }
+  }
+
+  Future<void> _loadPrice(String productId) async {
+    setState(() => _priceLoading.add(productId));
+    try {
+      final product = await _productService.getById(productId);
+      if (mounted) setState(() => _pricedProducts[productId] = product);
+    } catch (_) {
+      // The request can still be sent: the backend prices it then.
+    } finally {
+      if (mounted) setState(() => _priceLoading.remove(productId));
+    }
   }
 
   Future<void> _pickProduct() async {
@@ -327,12 +362,6 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                             hintText: 'Tìm sản phẩm...',
                             prefixIcon: const Icon(Icons.search, size: 20),
                             isDense: true,
-                            filled: true,
-                            fillColor: AppColors.input,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.lg),
-                              borderSide: BorderSide.none,
-                            ),
                           ),
                         ),
                         if (_categories.isNotEmpty) ...[
@@ -424,6 +453,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _changeQuantity(index, 1);
       }
     });
+    _loadPrices();
   }
 
   /// Lets the customer choose which unit to request (e.g. "Gói 1kg" vs
@@ -468,8 +498,8 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                         ListTile(
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
                           title: Text(unit.label),
-                          // Retail price for reference only; the wholesale
-                          // price is agreed with staff outside the app.
+                          // Retail price; the wholesale one depends on the
+                          // quantity, so the form shows it.
                           subtitle: Text.rich(
                             TextSpan(
                               text: 'Giá lẻ ${formatVnd(unit.price)}',
@@ -592,7 +622,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       final result = editing != null ? await _quoteService.update(editing.id, dto) : await _quoteService.create(dto);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(editing != null ? 'Đã cập nhật yêu cầu báo giá' : 'Đã gửi yêu cầu báo giá')),
+        SnackBar(content: Text(editing != null ? 'Đã cập nhật yêu cầu đặt sỉ' : 'Đã gửi yêu cầu đặt sỉ')),
       );
       setState(() {
         if (editing != null) {
@@ -606,12 +636,15 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _selectedItems.clear();
         _editingQuote = null;
       });
+      // The form's price was only the app's estimate; the detail screen shows
+      // the backend's.
+      unawaited(_openDetail(result));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi yêu cầu báo giá.'))));
+      ).showSnackBar(SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không thể gửi yêu cầu đặt sỉ.'))));
     }
   }
 
@@ -619,7 +652,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hủy yêu cầu báo giá'),
+        title: const Text('Hủy yêu cầu đặt sỉ'),
         content: const Text('Bạn có chắc muốn hủy yêu cầu này?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
@@ -699,7 +732,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
             Text('Chưa có yêu cầu đặt sỉ nào', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Gửi yêu cầu để nhận báo giá cho đơn số lượng lớn.',
+              'Chọn sản phẩm và số lượng để xem ngay giá sỉ dự kiến.',
               textAlign: TextAlign.center,
               style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
             ),
@@ -837,74 +870,110 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
     );
   }
 
-  Widget _buildItemRow(BuildContext context, int index) {
+  Widget _buildItemRow(BuildContext context, int index, QuotePricing pricing) {
     final theme = Theme.of(context).textTheme;
     final item = _selectedItems[index];
     final name = item.productName.isEmpty ? item.productUnitId : item.productName;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
-      ),
-      // Quantity stepper sits under the name (not beside it) so the name keeps
-      // the full width and every control can have a 48dp touch target.
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _ProductThumb(name: name, imageUrl: _imageFor(item)),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (item.unitName.isNotEmpty)
-                  Text(item.unitName, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-                const SizedBox(height: AppSpacing.xs),
-                Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                    border: Border.all(color: AppColors.border),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Quantity stepper sits under the name (not beside it) so the name keeps
+        // the full width and every control can have a 48dp touch target.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ProductThumb(name: name, imageUrl: _imageFor(item)),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: theme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (item.unitName.isNotEmpty)
+                    Text(item.unitName, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _QtyButton(
+                          icon: Icons.remove,
+                          tooltip: 'Giảm số lượng',
+                          onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
+                        ),
+                        _QtyField(
+                          key: ValueKey(item.productUnitId),
+                          quantity: item.quantity,
+                          onChanged: (q) => setState(() => _setQuantity(index, q)),
+                        ),
+                        _QtyButton(
+                          icon: Icons.add,
+                          tooltip: 'Tăng số lượng',
+                          onPressed: () => setState(() => _changeQuantity(index, 1)),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _QtyButton(
-                        icon: Icons.remove,
-                        tooltip: 'Giảm số lượng',
-                        onPressed: item.quantity <= 1 ? null : () => setState(() => _changeQuantity(index, -1)),
-                      ),
-                      _QtyField(
-                        key: ValueKey(item.productUnitId),
-                        quantity: item.quantity,
-                        onChanged: (q) => setState(() => _setQuantity(index, q)),
-                      ),
-                      _QtyButton(
-                        icon: Icons.add,
-                        tooltip: 'Tăng số lượng',
-                        onPressed: () => setState(() => _changeQuantity(index, 1)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Xóa',
-            icon: const Icon(Icons.delete_outline, color: AppColors.destructive, size: 20),
-            onPressed: () => setState(() => _selectedItems.removeAt(index)),
+            IconButton(
+              tooltip: 'Xóa',
+              icon: const Icon(Icons.delete_outline, color: AppColors.destructive, size: 20),
+              onPressed: () => setState(() => _selectedItems.removeAt(index)),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _buildItemPrice(context, item, pricing),
+      ],
+    );
+  }
+
+  Widget _buildItemPrice(BuildContext context, QuoteItem item, QuotePricing pricing) {
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final product = _pricedProducts[item.productId];
+    final line = pricing.lines[item.productUnitId];
+    if (product == null) {
+      if (_priceLoading.contains(item.productId)) return Text('Đang tính giá…', style: muted);
+      // No product id: the product was deleted since the request was sent.
+      if (item.productId.isNotEmpty) {
+        return Row(
+          children: [
+            Expanded(child: Text('Chưa tính được giá', style: muted)),
+            TextButton(onPressed: _loadPrices, child: const Text('Thử lại')),
+          ],
+        );
+      }
+    }
+    if (product == null || line == null) return Text('Sản phẩm hiện không đặt được', style: muted);
+    final next = nextWholesaleTier(
+      product,
+      requestedBaseQuantities(_selectedItems, _pricedProducts)[product.id] ?? 0,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LinePriceBreakdown(pricing: line, unitName: item.unitName),
+        if (next != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Đặt từ ${formatVnNumber(next.minBaseQuantity)} ${product.baseUnitName} '
+            'để được giảm ${formatVnNumber(next.discountPercent)}%',
+            style: muted?.copyWith(color: AppColors.primary),
           ),
         ],
-      ),
+      ],
     );
   }
 
   Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final pricing = estimateQuotePricing(_selectedItems, _pricedProducts);
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
@@ -920,17 +989,26 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               errorText: _phoneError,
               keyboardType: TextInputType.phone,
               maxLength: _maxPhoneLength,
+              showCounter: false,
               onChanged: (_) {
                 if (_phoneError != null) setState(() => _phoneError = null);
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            AppInput(controller: _contactName, label: 'Tên liên hệ (không bắt buộc)', hintText: 'Nguyễn Văn A', maxLength: _maxContactNameLength),
+            AppInput(
+              controller: _contactName,
+              label: 'Tên liên hệ',
+              isOptional: true,
+              hintText: 'Nguyễn Văn A',
+              maxLength: _maxContactNameLength,
+              showCounter: false,
+            ),
             const SizedBox(height: AppSpacing.md),
             AppInput(
               controller: _content,
-              label: 'Mô tả yêu cầu (không bắt buộc)',
-              hintText: 'Ví dụ: Tôi cần báo giá số lượng lớn cho...',
+              label: 'Mô tả yêu cầu',
+              isOptional: true,
+              hintText: 'Ví dụ: Tôi cần giao trước ngày 20, gọi sau 17h...',
               maxLines: 4,
               maxLength: _maxContentLength,
             ),
@@ -940,7 +1018,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
         _sectionCard(
           context,
           icon: Icons.inventory_2_outlined,
-          title: 'Sản phẩm cần báo giá',
+          title: 'Sản phẩm đặt sỉ',
           children: [
             if (_selectedItems.isEmpty)
               InkWell(
@@ -969,14 +1047,21 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               )
             else ...[
               for (var i = 0; i < _selectedItems.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpacing.sm),
-                _buildItemRow(context, i),
+                if (i > 0) const Divider(height: AppSpacing.xl, color: AppColors.border),
+                _buildItemRow(context, i, pricing),
               ],
               const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
-                onPressed: _pickProduct,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Thêm sản phẩm'),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: _pickProduct,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Thêm sản phẩm'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Giá có thể thay đổi đến khi nhân viên tạo đơn. Chưa gồm phí vận chuyển.',
+                style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
               ),
             ],
           ],
@@ -987,7 +1072,10 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
 
   Widget _buildFormActions(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     final count = _selectedItems.length;
+    final pricing = estimateQuotePricing(_selectedItems, _pricedProducts);
+    final total = count == 0 ? null : pricing.productsTotal;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.card,
@@ -999,16 +1087,37 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.inventory_2_outlined, size: 16, color: AppColors.mutedForeground),
-                  const SizedBox(width: 6),
-                  Text(
-                    count == 0 ? 'Chưa chọn sản phẩm' : 'Đã chọn $count sản phẩm',
-                    style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+              if (total != null) ...[
+                Row(
+                  children: [
+                    Expanded(child: Text('Tiền hàng dự kiến ($count sản phẩm)', style: theme.bodyMedium)),
+                    const SizedBox(width: AppSpacing.md),
+                    Text(
+                      formatVnd(total),
+                      style: theme.titleMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                if (pricing.discountAmount > 0)
+                  Row(
+                    children: [
+                      Expanded(child: Text('Đã giảm', style: muted)),
+                      const SizedBox(width: AppSpacing.md),
+                      Text('-${formatVnd(pricing.discountAmount)}', style: muted?.copyWith(color: AppColors.success)),
+                    ],
                   ),
-                ],
-              ),
+              ] else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    count == 0
+                        ? 'Chưa chọn sản phẩm'
+                        : _priceLoading.isNotEmpty
+                        ? 'Đã chọn $count sản phẩm · Đang tính giá…'
+                        : 'Đã chọn $count sản phẩm · Chưa có tổng tiền',
+                    style: muted,
+                  ),
+                ),
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
@@ -1125,6 +1234,8 @@ class _QtyFieldState extends State<_QtyField> {
         style: Theme.of(context).textTheme.titleSmall,
         decoration: const InputDecoration(
           isDense: true,
+          // The theme's grey fill would show as a block inside the stepper.
+          filled: false,
           counterText: '',
           border: InputBorder.none,
           enabledBorder: InputBorder.none,

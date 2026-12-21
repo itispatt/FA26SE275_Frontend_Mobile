@@ -294,8 +294,8 @@ class ProductCard extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: _Badge(
-                            text: 'Cận hạn ${formatVnd(unit.expiryDiscountPrice!)}',
-                            color: AppColors.warning,
+                            text: 'Ưu đãi ${formatVnd(unit.expiryDiscountPrice!)}',
+                            color: AppColors.success,
                           ),
                         ),
                       ),

@@ -7,6 +7,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -99,38 +100,32 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   }
 }
 
-/// How many of the selected unit are cheaper because they expire soon.
+/// How many of the selected unit are sold at the lower price. The reason (they
+/// expire soon) is deliberately not stated here; the expiry date itself is
+/// shown neutrally at the end of the page.
 class _ExpiryDiscountNote extends StatelessWidget {
-  const _ExpiryDiscountNote({required this.unit, this.nearestExpiryDate});
+  const _ExpiryDiscountNote({required this.unit});
 
   final ProductUnit unit;
-  final DateTime? nearestExpiryDate;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final date = nearestExpiryDate;
-    String two(int v) => v.toString().padLeft(2, '0');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.1),
+        color: AppColors.success.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Giảm giá cận hạn', style: theme.titleSmall?.copyWith(color: AppColors.warning)),
+          Text('Giá ưu đãi', style: theme.titleSmall?.copyWith(color: AppColors.success)),
           Text(
             'Còn ${unit.expiryDiscountQuantity} ${unit.name} giá ${formatVnd(unit.expiryDiscountPrice!)}',
             style: theme.bodyMedium,
           ),
-          if (date != null)
-            Text(
-              'Hạn gần nhất: ${two(date.day)}/${two(date.month)}/${date.year}',
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
-            ),
         ],
       ),
     );
@@ -167,7 +162,7 @@ class _WholesaleTiers extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         // The cart never gives these prices.
         Text(
-          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ.',
+          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ. Bạn xem được giá dự kiến ngay khi chọn số lượng.',
           style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -422,7 +417,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
 
           if (_canBuy && _selectedUnit != null && _selectedUnit!.hasExpiryDiscount) ...[
             const SizedBox(height: AppSpacing.md),
-            _ExpiryDiscountNote(unit: _selectedUnit!, nearestExpiryDate: product.nearestExpiryDate),
+            _ExpiryDiscountNote(unit: _selectedUnit!),
           ],
 
           if (product.sellableUnits.isNotEmpty) ...[
@@ -471,12 +466,9 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
           ],
           if (_canBuy && discounted > 0) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              [
-                '$discounted × ${formatVnd(_selectedUnit!.expiryDiscountPrice!)}',
-                if (_quantity > discounted) '${_quantity - discounted} × ${formatVnd(_unitPrice)}',
-              ].join(' + '),
-              style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+            LinePriceBreakdown(
+              pricing: CartItem(product: product, quantity: _quantity, unit: _selectedUnit).pricing,
+              unitName: _selectedUnit!.name,
             ),
           ],
           if (product.wholesaleTiers.isNotEmpty && !product.isDiscontinued && _selectedUnit != null) ...[
@@ -498,6 +490,15 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             Text('Hướng dẫn bảo quản', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(product.storageGuide!, style: theme.bodyMedium),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (product.nearestExpiryDate case final date?) ...[
+            Text('Hạn sử dụng gần nhất', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+              style: theme.bodyMedium,
+            ),
           ],
         ],
       ),

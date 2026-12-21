@@ -1281,7 +1281,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          const AppFieldLabel('Chia sẻ cảm nhận (không bắt buộc)'),
+          const AppFieldLabel('Chia sẻ cảm nhận', isOptional: true),
           // Grows from 3 to 6 lines, then scrolls inside the field.
           TextField(
             controller: widget.commentController,
