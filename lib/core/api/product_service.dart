@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
+import '../network/api_error_messages.dart';
 import '../network/dio_client.dart';
 import '../../features/products/domain/entities/product.dart';
 import '../../features/products/data/models/product_model.dart';
@@ -25,14 +26,6 @@ class ProductService {
   /// Single-flight cache for [getCategories] — set to null on failure so a
   /// later call can retry instead of being stuck re-throwing forever.
   Future<List<ProductCategoryOption>>? _categoriesFuture;
-
-  String _detail(Object e) {
-    if (e is DioException) {
-      final data = e.response?.data;
-      if (data is Map && data['message'] is String) return data['message'] as String;
-    }
-    return e.toString();
-  }
 
   /// Largest `size` the backend accepts — `ProductServiceImpl.list` throws
   /// `400 Bad Request` ("Page must be non-negative and page size cannot
@@ -87,7 +80,7 @@ class ProductService {
       }
       return ProductsResponse(data: results, hasNextPage: false, totalCount: results.length);
     } catch (e) {
-      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
+      throw Exception(displayErrorMessage(e, fallback: 'Không thể tải sản phẩm, vui lòng thử lại.'));
     }
   }
 
@@ -107,7 +100,7 @@ class ProductService {
           .map((e) => ProductModel.fromJson(e, categoryName: categoryNames[e['categoryId']]).toEntity())
           .toList();
     } catch (e) {
-      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
+      throw Exception(displayErrorMessage(e, fallback: 'Không thể tải sản phẩm, vui lòng thử lại.'));
     }
   }
 
@@ -126,7 +119,7 @@ class ProductService {
           .name;
       return ProductModel.fromJson(data, categoryName: categoryName.isEmpty ? null : categoryName).toEntity();
     } catch (e) {
-      throw Exception('Không thể tải sản phẩm: ${_detail(e)}');
+      throw Exception(displayErrorMessage(e, fallback: 'Không thể tải sản phẩm, vui lòng thử lại.'));
     }
   }
 
@@ -148,7 +141,7 @@ class ProductService {
           .toList();
     } catch (e) {
       _categoriesFuture = null;
-      throw Exception('Không thể tải danh mục sản phẩm: ${_detail(e)}');
+      throw Exception(displayErrorMessage(e, fallback: 'Không thể tải danh mục sản phẩm, vui lòng thử lại.'));
     }
   }
 }

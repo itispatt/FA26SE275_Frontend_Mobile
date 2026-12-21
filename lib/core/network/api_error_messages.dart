@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
 import 'api_error.dart';
 
 /// Vietnamese message per backend `ApiResponse.code` for the order /
@@ -7,6 +10,12 @@ import 'api_error.dart';
 const Map<String, String> _messagesByCode = {
   // Account (`CustomerErrorCode`)
   'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
+
+  'UNAUTHENTICATED': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  'USER_NOT_FOUND': 'Không tìm thấy tài khoản. Vui lòng đăng nhập lại.',
+  'ADDRESS_NOT_FOUND': 'Không tìm thấy địa chỉ, có thể đã bị xóa.',
+  'ADDRESS_LIMIT_REACHED': 'Bạn đã lưu tối đa 5 địa chỉ. Hãy xóa bớt trước khi thêm.',
+  'NOTIFICATION_NOT_FOUND': 'Không tìm thấy thông báo.',
 
   // Allergens (`AllergenErrorCode`)
   'INVALID_ALLERGEN_SELECTION': 'Có chất gây dị ứng đã chọn không còn khả dụng. Vui lòng tải lại và chọn lại.',
@@ -26,6 +35,21 @@ const Map<String, String> _messagesByCode = {
   'RATING_SCORE_REQUIRED': 'Hãy chọn từ 1 đến 5 sao.',
   'BOOKMARK_ALREADY_EXISTS': 'Công thức này đã có trong mục đã lưu.',
   'BOOKMARK_NOT_FOUND': 'Công thức này không còn trong mục đã lưu.',
+
+  // Comments (`RecipeCommentErrorCode`)
+  'COMMENT_NOT_FOUND': 'Không tìm thấy bình luận.',
+  'PARENT_COMMENT_NOT_FOUND': 'Bình luận gốc không còn tồn tại.',
+  'COMMENT_ACCESS_DENIED': 'Bạn chỉ có thể sửa hoặc xóa bình luận của mình.',
+  'COMMENT_ALREADY_DELETED': 'Bình luận này đã bị xóa.',
+
+  // Ingredient search
+  'INVALID_SEARCH': 'Từ khóa không hợp lệ. Hãy nhập chữ hoặc số, tối đa 150 ký tự.',
+
+  // Wholesale requests (`RequestQuoteErrorCode`)
+  'REQUEST_QUOTE_NOT_FOUND': 'Không tìm thấy yêu cầu đặt sỉ.',
+  'REQUEST_QUOTE_CANNOT_EDIT': 'Yêu cầu đã được nhận xử lý hoặc đã kết thúc nên không sửa được.',
+  'REQUEST_QUOTE_CANNOT_CANCEL': 'Yêu cầu đã tạo đơn, bị từ chối hoặc đã hủy nên không hủy được.',
+  'DUPLICATE_ITEM': 'Có sản phẩm bị lặp trong yêu cầu.',
 
   // Voucher (`VoucherErrorCode`) — the seven a customer can hit at
   // `/vouchers/validate`, `/orders/preview-points` and `POST /orders`.
@@ -74,7 +98,67 @@ const Map<String, String> _messagesByCode = {
   'PAYMENT_NOT_PAYOS': 'Đơn hàng này không thanh toán qua PayOS.',
   'PAYMENT_NOT_PENDING': 'Đơn hàng này không còn ở trạng thái chờ thanh toán.',
   'PAYOS_CREATE_LINK_FAILED': 'Không tạo được liên kết thanh toán, vui lòng thử lại.',
+  'SYSTEM_RECEIPT_CATEGORY_MISSING': 'Hệ thống đang gặp sự cố cấu hình. Vui lòng liên hệ cửa hàng.',
 };
+
+/// Product and Warehouse use these codes for many different cases, so only
+/// the backend's `message` tells them apart (see [_messagesByBackendText]).
+const Set<String> _sharedCodes = {'CONFLICT', 'NOT_FOUND', 'INVALID_REQUEST'};
+
+/// Vietnamese text for errors with a [_sharedCodes] code or no code at all,
+/// keyed on the backend's exact message, so an entry stops working if the
+/// backend rewords it. Temporary: move a case to [_messagesByCode] once it
+/// has its own code. Only cases a customer can reach; the web app's
+/// `apiErrorPhrases.ts` has the staff ones (`FE/ERROR_CLASSIFICATION.csv`).
+const Map<String, String> _messagesByBackendText = {
+  // Product
+  'Active unit was not found for this product': 'Đơn vị của sản phẩm không còn được sử dụng. Hãy chọn đơn vị khác.',
+  'Product has no active base unit': 'Có sản phẩm hiện chưa bán được. Vui lòng chọn sản phẩm khác.',
+  'Product or category was not found': 'Không tìm thấy sản phẩm, có thể đã ngừng bán.',
+  'Brand filter cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
+  'Product name search cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
+  'Product search cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
+  'Product or combo component is discontinued or incomplete': 'Có sản phẩm trong đơn đã ngừng bán.',
+
+  // Stock
+  'Converted stock quantity exceeds the database precision limit': 'Số lượng quá lớn. Hãy giảm số lượng.',
+  'Order reservation is no longer active': 'Đơn không còn được giữ hàng nên không thể tạo lại liên kết thanh toán.',
+  'Số lượng hàng giảm giá sắp hết hạn đã thay đổi. Vui lòng kiểm tra giỏ hàng và đặt lại đơn.':
+      'Số lượng hàng giảm giá sắp hết hạn đã thay đổi. Vui lòng kiểm tra giỏ hàng và đặt lại đơn.',
+  'A stock-out lot is missing; inventory cannot be restored safely':
+      'Chưa hủy được đơn do lỗi dữ liệu kho. Vui lòng liên hệ cửa hàng.',
+
+  // Framework errors, no code
+  'Authentication is required or the access token is invalid or expired':
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  'Access denied': 'Bạn không có quyền thực hiện thao tác này.',
+  'Media was modified by another request. Please retry.': 'Dữ liệu vừa được thay đổi. Hãy tải lại và thử lại.',
+  'Uploaded file or request exceeds the allowed size': 'Tệp tải lên quá lớn.',
+
+  // Refund form `@Valid` messages, already Vietnamese
+  'Vui lòng chọn ngân hàng': 'Vui lòng chọn ngân hàng.',
+  'Vui lòng nhập số tài khoản': 'Vui lòng nhập số tài khoản.',
+  'Số tài khoản gồm 6-20 chữ số': 'Số tài khoản gồm 6-20 chữ số.',
+  'Vui lòng nhập tên chủ tài khoản': 'Vui lòng nhập tên chủ tài khoản.',
+};
+
+/// Same as [_messagesByBackendText], for messages that end with an id.
+const Map<String, String> _messagesByBackendPrefix = {
+  'Inventory adjustment would make stock negative for product: ':
+      'Kho hàng đang có lỗi dữ liệu. Vui lòng liên hệ cửa hàng.',
+  'Product is discontinued: ': 'Có sản phẩm trong đơn đã ngừng bán.',
+  'Lot is locked by an active stocktake: ': 'Kho đang kiểm kê sản phẩm của đơn này. Vui lòng thử lại sau.',
+};
+
+String? _translateBackendText(String? text) {
+  if (text == null) return null;
+  final exact = _messagesByBackendText[text];
+  if (exact != null) return exact;
+  for (final entry in _messagesByBackendPrefix.entries) {
+    if (text.startsWith(entry.key)) return entry.value;
+  }
+  return null;
+}
 
 /// Voucher error codes — lets callers drop the selected voucher (and keep the
 /// rest of the form) when a voucher is what made `POST /orders` fail.
@@ -90,20 +174,37 @@ const Set<String> voucherErrorCodes = {
 
 bool isVoucherError(Object error) => voucherErrorCodes.contains(backendErrorCode(error));
 
-/// The Vietnamese message for [error]'s backend `code`, or null when the code
-/// is missing or unmapped — for services that otherwise prefix their own
-/// "Không thể …: " context onto the backend's message.
-String? knownApiErrorMessage(Object error) => _messagesByCode[backendErrorCode(error)];
-
-/// Message a customer can act on. Order of preference: a known `code`, then
-/// the backend's own `message` (DTO-validation failures only carry that),
-/// then [fallback]. Never `error.toString()` — a raw `DioException` dump
-/// ("DioException [bad response]: …") means nothing to a customer.
-String apiErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui lòng thử lại.'}) {
-  final byCode = _messagesByCode[backendErrorCode(error)];
-  if (byCode != null) return byCode;
-  return backendErrorMessage(error, fallback: fallback) ?? fallback;
+/// The Vietnamese message for [error], from its `code`, or from the backend's
+/// text when the code is shared or missing. Null when there is none yet.
+String? knownApiErrorMessage(Object error) {
+  final code = backendErrorCode(error);
+  if (code != null && !_sharedCodes.contains(code)) return _messagesByCode[code];
+  return _translateBackendText(backendErrorMessage(error));
 }
+
+/// Logs an error response that has no Vietnamese text yet, so it can be added.
+void logUnmappedApiError(Object error) {
+  if (error is! DioException || error.response == null) return;
+  debugPrint(
+    '[apiError] unmapped ${error.requestOptions.method} ${error.requestOptions.path} '
+    'status=${error.response?.statusCode} code=${backendErrorCode(error)} message=${backendErrorMessage(error)}',
+  );
+}
+
+/// Message a customer can act on: a known one, else [fallback] (and the error
+/// is logged). Never the backend's own `message`, which is mostly English,
+/// nor `error.toString()`.
+String apiErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui lòng thử lại.'}) {
+  final known = knownApiErrorMessage(error);
+  if (known != null) return known;
+  logUnmappedApiError(error);
+  return fallback;
+}
+
+/// [apiErrorMessage] for a service that names the failed [action]
+/// ("Không thể tải đơn hàng") instead of taking a whole fallback sentence.
+String apiFailureMessage(String action, Object error) =>
+    apiErrorMessage(error, fallback: '$action, vui lòng thử lại.');
 
 /// Message to show for any error a screen catches. The `core/api` services
 /// rethrow failures as `Exception('Không thể … : <detail>')` — that text is
@@ -113,9 +214,7 @@ String apiErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui
 /// detail that is itself a Dio dump) falls back to [fallback], so a stack
 /// trace or `DioException [...]` string never reaches the customer.
 String displayErrorMessage(Object error, {String fallback = 'Có lỗi xảy ra, vui lòng thử lại.'}) {
-  if (backendErrorCode(error) != null || backendErrorMessage(error) != null) {
-    return apiErrorMessage(error, fallback: fallback);
-  }
+  if (error is DioException) return apiErrorMessage(error, fallback: fallback);
   const prefix = 'Exception: ';
   final text = error.toString();
   if (error is Exception && text.startsWith(prefix)) {

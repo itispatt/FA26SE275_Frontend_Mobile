@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
+import '../network/api_error_messages.dart';
 import '../network/dio_client.dart';
 import '../../features/quotes/domain/entities/quote_request.dart';
 import '../../features/quotes/data/models/create_quote_request_dto.dart';
@@ -21,12 +22,6 @@ class QuoteService {
   QuoteService() : _dio = DioClient.instance.dio;
 
   final Dio _dio;
-
-  String _backendMessage(DioException e) {
-    final data = e.response?.data;
-    if (data is Map && data['message'] is String) return data['message'] as String;
-    return e.message ?? e.toString();
-  }
 
   /// Real backend call to `GET /api/v1/users/me`, used only to prefill the
   /// request form's `contactPhone`/`contactName` — the customer can still
@@ -58,9 +53,9 @@ class QuoteService {
       final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
       return QuotesResponse(data: data, hasNextPage: currentPage + 1 < totalPages, totalCount: totalElements);
     } on DioException catch (e) {
-      throw Exception('Không thể tải yêu cầu đặt sỉ: ${_backendMessage(e)}');
-    } catch (e) {
-      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception(apiFailureMessage('Không thể tải yêu cầu đặt sỉ', e));
+    } catch (_) {
+      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ');
     }
   }
 
@@ -70,9 +65,9 @@ class QuoteService {
       final res = await _dio.get<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id');
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể tải yêu cầu đặt sỉ: ${_backendMessage(e)}');
-    } catch (e) {
-      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception(apiFailureMessage('Không thể tải yêu cầu đặt sỉ', e));
+    } catch (_) {
+      throw Exception('Không thể tải yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ');
     }
   }
 
@@ -82,9 +77,9 @@ class QuoteService {
       final res = await _dio.post<Map<String, dynamic>>(ApiConstants.requestQuotes, data: dto.toJson());
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể tạo yêu cầu đặt sỉ: ${_backendMessage(e)}');
-    } catch (e) {
-      throw Exception('Không thể tạo yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception(apiFailureMessage('Không thể tạo yêu cầu đặt sỉ', e));
+    } catch (_) {
+      throw Exception('Không thể tạo yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ');
     }
   }
 
@@ -95,9 +90,9 @@ class QuoteService {
       final res = await _dio.put<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id', data: dto.toJson());
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể cập nhật yêu cầu đặt sỉ: ${_backendMessage(e)}');
-    } catch (e) {
-      throw Exception('Không thể cập nhật yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception(apiFailureMessage('Không thể cập nhật yêu cầu đặt sỉ', e));
+    } catch (_) {
+      throw Exception('Không thể cập nhật yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ');
     }
   }
 
@@ -108,9 +103,9 @@ class QuoteService {
       final res = await _dio.patch<Map<String, dynamic>>('${ApiConstants.requestQuotes}/$id/cancel');
       return QuoteRequestModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể hủy yêu cầu đặt sỉ: ${_backendMessage(e)}');
-    } catch (e) {
-      throw Exception('Không thể hủy yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ ($e)');
+      throw Exception(apiFailureMessage('Không thể hủy yêu cầu đặt sỉ', e));
+    } catch (_) {
+      throw Exception('Không thể hủy yêu cầu đặt sỉ: phản hồi từ máy chủ không hợp lệ');
     }
   }
 

@@ -192,7 +192,7 @@ class RecipeService {
           .toEntity(isBookmarked: _bookmarkIdByRecipe.containsKey(id))
           .copyWith(rating: stats.rating, category: _categoryNameById[model.categoryId] ?? '');
     } on DioException catch (e) {
-      throw Exception(_failure('Không thể tải công thức', e));
+      throw Exception(apiFailureMessage('Không thể tải công thức', e));
     }
   }
 
@@ -212,13 +212,13 @@ class RecipeService {
       final content = res.data!['data'] as List? ?? const [];
       return content.map((e) => IngredientCandidate.fromJson(e as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
-      throw Exception('Không thể tìm nguyên liệu: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể tìm nguyên liệu', e));
     }
   }
 
   /// Real backend call to `POST /recipe-suggestions/images/recognize`
   /// (multipart, field `file`). Costs loyalty points and one of 5
-  /// daily-quota slots — see [_backendMessage] callers for how 402/429 etc.
+  /// daily-quota slots — see [_recognitionErrorMessage] for how 402/429 etc.
   /// surface to the user.
   Future<IngredientImageRecognitionResult> recognizeIngredientImage(File image) async {
     try {
@@ -242,7 +242,7 @@ class RecipeService {
       final wasBookmarked = _bookmarkIdByRecipe.remove(id) != null;
       if (_bookmarksLoaded && wasBookmarked) _publishBookmarkTotal(_bookmarkTotal - 1);
     } on DioException catch (e) {
-      throw Exception('Không thể xoá công thức: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể xoá công thức', e));
     }
   }
 
@@ -336,7 +336,11 @@ class RecipeService {
         413 => 'Video quá lớn (tối đa 100MB).',
         415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
         null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
-        _ => 'Không thể tải video lên: ${_backendMessage(e)}',
+        _ => switch (_backendCode(e)) {
+          'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 100MB).',
+          'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
+          _ => apiFailureMessage('Không thể tải video lên', e),
+        },
       };
       throw VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
     }
@@ -399,7 +403,7 @@ class RecipeService {
       }
     }
     if (job.isFailed) {
-      throw _extractionError(null, code: job.errorCode, backendMessage: job.errorMessage);
+      throw _extractionError(null, code: job.errorCode, jobMessage: job.errorMessage);
     }
     final result = job.result;
     if (result == null) {
@@ -438,7 +442,7 @@ class RecipeService {
     }
   }
 
-  VideoExtractionException _extractionError(DioException? e, {String? code, String? backendMessage}) {
+  VideoExtractionException _extractionError(DioException? e, {String? code, String? jobMessage}) {
     if (e != null && e.response == null) {
       // No answer to the POST: no job id yet, but resubmitting the same
       // `mediaId` is idempotent on the BE.
@@ -459,8 +463,11 @@ class RecipeService {
       statusCode: e?.response?.statusCode,
       code: errorCode,
       retryAfter: retryAfter,
-      backendMessage: backendMessage ?? (e == null ? null : _backendMessageOrNull(e)),
     );
+    if (error.isUnmapped) {
+      if (e != null) logUnmappedApiError(e);
+      if (jobMessage != null) debugPrint('[apiError] unmapped extraction job code=$errorCode message=$jobMessage');
+    }
     if (error.isFeatureDisabled) videoExtractionUnavailable = true;
     return error;
   }
@@ -468,11 +475,6 @@ class RecipeService {
   String? _backendCode(DioException e) {
     final data = e.response?.data;
     return data is Map && data['code'] is String ? data['code'] as String : null;
-  }
-
-  String? _backendMessageOrNull(DioException e) {
-    final data = e.response?.data;
-    return data is Map && data['message'] is String ? data['message'] as String : null;
   }
 
   /// Vietnamese message per the status codes `RecipeSuggestionController`'s
@@ -502,7 +504,7 @@ class RecipeService {
       case 503:
         return 'Dịch vụ nhận diện ảnh tạm thời không khả dụng, vui lòng thử lại sau hoặc nhập tay.';
       default:
-        return 'Không thể nhận diện ảnh: ${_backendMessage(e)}';
+        return apiFailureMessage('Không thể nhận diện ảnh', e);
     }
   }
 
@@ -531,7 +533,7 @@ class RecipeService {
         'INVALID_INGREDIENT_AMOUNT' =>
           'Số lượng hoặc đơn vị không hợp lệ: số lượng phải lớn hơn 0, tối đa 100000 và đi kèm đơn vị.',
         _ when e.response?.statusCode == 400 => 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.',
-        _ => 'Không thể gợi ý công thức: ${_backendMessage(e)}',
+        _ => apiFailureMessage('Không thể gợi ý công thức', e),
       };
       throw RecipeSuggestionApiException(e.response?.statusCode, message);
     }
@@ -555,7 +557,7 @@ class RecipeService {
       _units = units;
       return units;
     } on DioException catch (e) {
-      throw Exception('Không tải được danh sách đơn vị: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không tải được danh sách đơn vị', e));
     }
   }
 
@@ -588,7 +590,7 @@ class RecipeService {
         recipes: items,
       );
     } on DioException catch (e) {
-      throw Exception('Không thể tải gợi ý công thức: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể tải gợi ý công thức', e));
     }
   }
 
@@ -606,7 +608,7 @@ class RecipeService {
     } on DioException catch (e) {
       // 404: the comment was deleted after the notification was sent.
       if (e.response?.statusCode == 404) throw Exception(_notificationTargetGone);
-      throw Exception('Không thể mở nội dung thông báo: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể mở nội dung thông báo', e));
     }
   }
 
@@ -622,7 +624,7 @@ class RecipeService {
     } on DioException catch (e) {
       // 404: the rating was deleted after the notification was sent.
       if (e.response?.statusCode == 404) throw Exception(_notificationTargetGone);
-      throw Exception('Không thể mở nội dung thông báo: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể mở nội dung thông báo', e));
     }
   }
 
@@ -669,25 +671,11 @@ class RecipeService {
       // The BE counts only bookmarks of PUBLISHED recipes, same as `content`.
       _publishBookmarkTotal((page['totalElements'] as num?)?.toInt() ?? _bookmarkIdByRecipe.length);
     } on DioException catch (e) {
-      if (force) throw Exception(_backendMessage(e));
+      if (force) throw Exception(apiFailureMessage('Không thể tải công thức đã lưu', e));
       // Not signed in yet, or a transient failure — leave bookmarks unknown
       // rather than failing the recipe list/detail call that triggered this.
     }
   }
-
-  /// The backend's `ApiResponse.message` when present (e.g. "Bookmark
-  /// already exists"), falling back to Dio's own message — far more useful
-  /// in a SnackBar than a generic "Http status error [400]".
-  String _backendMessage(DioException e) {
-    final data = e.response?.data;
-    if (data is Map && data['message'] is String) return data['message'] as String;
-    return e.message ?? e.toString();
-  }
-
-  /// `[action]: <backend message>`, except a code with its own Vietnamese
-  /// message (e.g. `RECIPE_NOT_PUBLISHED` once a recipe is hidden), which
-  /// replaces the backend's English text whole.
-  String _failure(String action, DioException e) => knownApiErrorMessage(e) ?? '$action: ${_backendMessage(e)}';
 
   /// Real backend call: creates via `POST /api/v1/recipe-bookmarks` or
   /// removes via `DELETE /api/v1/recipe-bookmarks/{id}`. Always force-syncs
@@ -724,7 +712,7 @@ class RecipeService {
         rethrow;
       }
     } on DioException catch (e) {
-      throw Exception(_failure('Không thể cập nhật trạng thái lưu', e));
+      throw Exception(apiFailureMessage('Không thể cập nhật trạng thái lưu', e));
     }
   }
 
@@ -836,7 +824,7 @@ class RecipeService {
         await _dio.post<void>(ApiConstants.recipeRatings, data: data);
       }
     } on DioException catch (e) {
-      throw Exception(_failure('Không thể gửi đánh giá', e));
+      throw Exception(apiFailureMessage('Không thể gửi đánh giá', e));
     }
   }
 
@@ -885,7 +873,7 @@ class RecipeService {
       topLevel.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return topLevel;
     } on DioException catch (e) {
-      throw Exception(_failure('Không thể tải bình luận', e));
+      throw Exception(apiFailureMessage('Không thể tải bình luận', e));
     } catch (e) {
       throw Exception('Không thể tải bình luận: $e');
     }
@@ -910,7 +898,7 @@ class RecipeService {
         data: {'recipeId': recipeId, 'content': content, if (parentId != null) 'parentId': parentId},
       );
     } on DioException catch (e) {
-      throw Exception(_failure('Không thể đăng bình luận', e));
+      throw Exception(apiFailureMessage('Không thể đăng bình luận', e));
     }
   }
 
@@ -924,7 +912,7 @@ class RecipeService {
         data: {'content': content},
       );
     } on DioException catch (e) {
-      throw Exception('Không thể cập nhật bình luận: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể cập nhật bình luận', e));
     }
   }
 
@@ -935,7 +923,7 @@ class RecipeService {
     try {
       await _dio.delete<void>('${ApiConstants.recipeComments}/$commentId');
     } on DioException catch (e) {
-      throw Exception('Không thể xóa bình luận: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể xóa bình luận', e));
     }
   }
 }

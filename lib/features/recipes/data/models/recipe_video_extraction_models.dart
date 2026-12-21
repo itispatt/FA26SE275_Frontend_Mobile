@@ -90,6 +90,7 @@ class VideoExtractionException implements Exception {
     this.canRetry = false,
     this.needsReupload = false,
     this.isConnectionLost = false,
+    this.isUnmapped = false,
   });
 
   final String message;
@@ -107,6 +108,9 @@ class VideoExtractionException implements Exception {
   /// the UI must point at "Của tôi" before offering another (paid) attempt.
   final bool isConnectionLost;
 
+  /// No case below matched, so [message] is generic and the error is logged.
+  final bool isUnmapped;
+
   bool get isInsufficientPoints => code == 'INSUFFICIENT_POINTS';
   bool get isFeatureDisabled => code == 'EXTRACTION_NOT_CONFIGURED';
 
@@ -114,7 +118,6 @@ class VideoExtractionException implements Exception {
   factory VideoExtractionException.fromExtraction({
     int? statusCode,
     String? code,
-    String? backendMessage,
     Duration? retryAfter,
   }) {
     switch (code) {
@@ -268,7 +271,8 @@ class VideoExtractionException implements Exception {
       case 400:
         return VideoExtractionException(
           statusCode: statusCode,
-          message: backendMessage ?? 'Yêu cầu không hợp lệ.',
+          message: 'Yêu cầu không hợp lệ.',
+          isUnmapped: true,
           needsReupload: true,
         );
       // A gateway/proxy cutting the connection (504/524 without a BE `code`)
@@ -286,7 +290,8 @@ class VideoExtractionException implements Exception {
     return VideoExtractionException(
       statusCode: statusCode,
       code: code,
-      message: 'Đã xảy ra lỗi khi trích xuất công thức${backendMessage != null ? ': $backendMessage' : '.'}',
+      message: 'Đã xảy ra lỗi khi trích xuất công thức.',
+      isUnmapped: true,
       points: PointsOutcome.refunded,
       canRetry: true,
     );

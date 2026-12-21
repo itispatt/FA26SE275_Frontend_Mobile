@@ -72,9 +72,41 @@ void main() {
       }
     });
 
-    test('falls back to the backend message when the code is unknown or absent', () {
-      expect(apiErrorMessage(_dioError({'code': 'SOMETHING_NEW', 'message': 'Tên không hợp lệ'})), 'Tên không hợp lệ');
-      expect(apiErrorMessage(_dioError({'message': 'Receiver name must not be blank'})), 'Receiver name must not be blank');
+    test('never shows a backend message it does not know', () {
+      for (final body in [
+        {'code': 'SOMETHING_NEW', 'message': 'Something new happened'},
+        {'code': 'CONFLICT', 'message': 'Something new happened'},
+        {'message': 'Receiver name must not be blank'},
+      ]) {
+        expect(apiErrorMessage(_dioError(body), fallback: 'Không thể lưu.'), 'Không thể lưu.');
+        expect(displayErrorMessage(_dioError(body), fallback: 'Không thể lưu.'), 'Không thể lưu.');
+        expect(apiFailureMessage('Không thể lưu', _dioError(body)), 'Không thể lưu, vui lòng thử lại.');
+      }
+    });
+
+    test('tells shared codes apart by the backend message', () {
+      expect(
+        apiErrorMessage(_dioError({'code': 'CONFLICT', 'message': 'Order reservation is no longer active'})),
+        contains('giữ hàng'),
+      );
+      expect(
+        apiErrorMessage(_dioError({'code': 'CONFLICT', 'message': 'Product is discontinued: 5f0c2f6e'})),
+        'Có sản phẩm trong đơn đã ngừng bán.',
+      );
+    });
+
+    test('a code of its own wins over the backend message', () {
+      expect(
+        apiErrorMessage(_dioError({'code': 'ADDRESS_LIMIT_REACHED', 'message': 'Access denied'})),
+        contains('5 địa chỉ'),
+      );
+    });
+
+    test('translates known errors without a code', () {
+      expect(
+        apiErrorMessage(_dioError({'message': 'Access denied'}, status: 403)),
+        'Bạn không có quyền thực hiện thao tác này.',
+      );
     });
 
     test('never returns a raw exception dump', () {

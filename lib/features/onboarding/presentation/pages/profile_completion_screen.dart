@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/api/profile_service.dart';
 import '../../../../core/network/api_error.dart';
+import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -172,7 +173,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         'INVALID_HOBBY_SELECTION' => 'Một số sở thích không còn khả dụng. Danh sách đã được tải lại, vui lòng chọn lại.',
         'INVALID_ALLERGEN_SELECTION' =>
           'Một số chất gây dị ứng không còn khả dụng. Danh sách đã được tải lại, vui lòng chọn lại.',
-        _ => backendErrorMessage(e) ?? 'Không lưu được thông tin. Vui lòng thử lại.',
+        _ => apiErrorMessage(e, fallback: 'Không lưu được thông tin. Vui lòng thử lại.'),
       };
       if (code == 'INVALID_ALLERGEN_SELECTION') {
         final active = await _profileService.getAllAllergens().catchError((_) => const <Allergen>[]);
