@@ -107,3 +107,13 @@ app.*.map.json
 
 ### graphify ###
 graphify-out/
+
+# Claude Code (local to each machine)
+.claude/settings.local.json
+.claude/skills/
+
+# Python cache (scripts in .claude/skills)
+__pycache__/
+
+# Gradle reports
+/android/build/

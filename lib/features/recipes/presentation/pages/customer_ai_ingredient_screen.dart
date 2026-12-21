@@ -460,6 +460,8 @@ class _AmountRow extends StatelessWidget {
     ];
     final hint = ingredient.quantityHint;
     final border = OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.md));
+    // Tighter than the theme's, so the placeholder fits in full.
+    const fieldPadding = EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.sm + 2);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Column(
@@ -479,15 +481,17 @@ class _AmountRow extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               SizedBox(
-                width: 84,
+                width: 96,
                 child: TextField(
                   controller: controller,
                   enabled: enabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.end,
+                  style: theme.bodyMedium,
                   decoration: InputDecoration(
                     hintText: 'Số lượng',
                     isDense: true,
+                    contentPadding: fieldPadding,
                     border: border,
                     errorText: errorText == null ? null : '',
                     errorStyle: const TextStyle(height: 0, fontSize: 0),
@@ -497,12 +501,24 @@ class _AmountRow extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.xs),
               SizedBox(
-                width: 112,
+                width: 124,
                 child: DropdownButtonFormField<String?>(
                   initialValue: unitId,
                   key: ValueKey('${ingredient.id}-$unitId-${options.length}'),
                   isExpanded: true,
-                  decoration: InputDecoration(isDense: true, border: border, hintText: 'Đơn vị'),
+                  style: theme.bodyMedium,
+                  iconSize: 20,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: border,
+                    // The dropdown's content is 4dp taller than the text field's.
+                    contentPadding: const EdgeInsets.all(AppSpacing.sm),
+                  ),
+                  // Closed field: no unit reads as a placeholder, not as "Không chọn".
+                  selectedItemBuilder: (context) => [
+                    Text('Đơn vị', style: Theme.of(context).inputDecorationTheme.hintStyle),
+                    for (final unit in options) Text(unit.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('Không chọn')),
                     for (final unit in options)
