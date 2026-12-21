@@ -26,6 +26,7 @@ Order _order({OrderStatus status = OrderStatus.delivered, DateTime? receivedConf
         OrderStatus.readyToShip: 'READY_TO_SHIP',
         OrderStatus.shipping: 'SHIPPING',
         OrderStatus.delivered: 'DELIVERED',
+        OrderStatus.returned: 'RETURNED',
         OrderStatus.cancelled: 'CANCELLED',
       }[status],
       if (receivedConfirmedAt != null) 'receivedConfirmedAt': receivedConfirmedAt.toIso8601String(),
@@ -87,6 +88,56 @@ void main() {
     });
   });
 
+  group('replacement order', () {
+    Map<String, dynamic> line(num price) => {'id': 'line-1', 'productId': 'p', 'quantity': 1, 'unitPrice': price, 'lineTotal': price};
+
+    test('is told by its type and links to the original order', () {
+      final order = OrderModel.fromJson(
+        _orderJson(
+          overrides: {
+            'type': 'REPLACEMENT',
+            'originalOrderId': 'order-0',
+            'productsPrice': 0,
+            'shippingFee': 0,
+            'total': 0,
+            'items': [line(0)],
+          },
+        ),
+      ).toEntity();
+
+      expect(order.isReplacement, isTrue);
+      expect(order.originalOrderId, 'order-0');
+      expect(order.canCancel, isFalse, reason: 'PENDING, but the BE answers ORDER_CANNOT_CANCEL');
+      expect(order.items.single.id, 'line-1');
+    });
+
+    test('is never a normal order, not even a free one', () {
+      final order = OrderModel.fromJson(
+        _orderJson(overrides: {'type': 'NORMAL', 'originalOrderId': null, 'productsPrice': 0, 'total': 0, 'items': [line(0)]}),
+      ).toEntity();
+
+      expect(order.isReplacement, isFalse);
+      expect(order.originalOrderId, isNull);
+      expect(order.canCancel, isTrue);
+    });
+
+    test('in a list row is told by a 0đ COD total', () {
+      expect(OrderSummaryModel.fromJson(_orderJson(overrides: {'total': 0})).isReplacement, isTrue);
+      expect(OrderSummaryModel.fromJson(_orderJson()).isReplacement, isFalse);
+    });
+  });
+
+  group('OrderStatus.returned', () {
+    test('RETURNED is parsed as returned, not as the PENDING fallback', () {
+      expect(OrderModel.fromJson(_orderJson(overrides: {'status': 'RETURNED'})).toEntity().status, OrderStatus.returned);
+      expect(OrderSummaryModel.fromJson(_orderJson(overrides: {'status': 'RETURNED'})).status, OrderStatus.returned);
+    });
+
+    test('a returned order can no longer be cancelled', () {
+      expect(OrderStatus.returned.isCancellable, isFalse);
+    });
+  });
+
   group('Order.canConfirmReceived', () {
     test('is true only for a DELIVERED order not yet confirmed', () {
       expect(_order(status: OrderStatus.delivered).canConfirmReceived, isTrue);
@@ -100,12 +151,13 @@ void main() {
       expect(_order(status: OrderStatus.delivered, receivedConfirmedAt: DateTime(2026, 12, 5)).canConfirmReceived, isFalse);
     });
 
-    test('is false for every status before delivery and for cancelled', () {
+    test('is false for every status before delivery, for returned and for cancelled', () {
       for (final status in [
         OrderStatus.awaitingPayment,
         OrderStatus.pending,
         OrderStatus.confirmed,
         OrderStatus.readyToShip,
+        OrderStatus.returned,
         OrderStatus.cancelled,
       ]) {
         expect(_order(status: status).canConfirmReceived, isFalse, reason: status.name);

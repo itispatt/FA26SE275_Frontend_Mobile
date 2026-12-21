@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
 import '../../../customer/customer_shell.dart';
@@ -302,8 +303,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   }
 }
 
-/// One flat cart line: checkbox and image, then name with the line total at
-/// the top right and the quantity stepper plus remove button underneath.
+/// One flat cart line: checkbox and image, then name with the quantity stepper
+/// plus remove button underneath, and the price breakdown below them all.
 class _CartItemRow extends StatelessWidget {
   const _CartItemRow({
     required this.item,
@@ -330,6 +331,7 @@ class _CartItemRow extends StatelessWidget {
   final VoidCallback? onReduceToAvailable;
 
   static const _imageSize = 80.0;
+  static const _checkboxWidth = 48.0;
   static final _buttonStyle = IconButton.styleFrom(
     minimumSize: const Size(36, 40),
     padding: EdgeInsets.zero,
@@ -354,136 +356,124 @@ class _CartItemRow extends StatelessWidget {
         : available == 0
         ? 'Hết hàng'
         : 'Ngừng bán';
-    final listPrice = item.unit?.listPrice;
     // Opaque, so the swipe-to-delete red doesn't show through the row.
     return ColoredBox(
       color: AppColors.background,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.base),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // As tall as the image, so the box lines up with its middle.
-            SizedBox(
-              height: _imageSize,
-              child: Checkbox(
-                value: selected,
-                onChanged: item.purchasable ? (value) => onSelectedChanged(value ?? false) : null,
-              ),
-            ),
-            Opacity(
-              opacity: item.purchasable ? 1 : 0.4,
-              child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: SizedBox.square(
-                dimension: _imageSize,
-                child: imageUrl == null
-                    ? const _CartItemImagePlaceholder()
-                    : Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (context, child, progress) =>
-                            progress == null ? child : const _CartItemImagePlaceholder(),
-                        errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
-                      ),
-              ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // As tall as the image, so the box lines up with its middle.
+                SizedBox(
+                  width: _checkboxWidth,
+                  height: _imageSize,
+                  child: Checkbox(
+                    value: selected,
+                    onChanged: item.purchasable ? (value) => onSelectedChanged(value ?? false) : null,
+                  ),
+                ),
+                Opacity(
+                  opacity: item.purchasable ? 1 : 0.4,
+                  child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: SizedBox.square(
+                    dimension: _imageSize,
+                    child: imageUrl == null
+                        ? const _CartItemImagePlaceholder()
+                        : Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            loadingBuilder: (context, child, progress) =>
+                                progress == null ? child : const _CartItemImagePlaceholder(),
+                            errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
+                          ),
+                  ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          item.product.name,
-                          style: item.purchasable
-                              ? theme.titleSmall
-                              : theme.titleSmall?.copyWith(color: AppColors.mutedForeground),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Text(
+                        item.product.name,
+                        style: item.purchasable
+                            ? theme.titleSmall
+                            : theme.titleSmall?.copyWith(color: AppColors.mutedForeground),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      if (details.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(details, style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                      if (problem != null) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            Text(problem, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
+                            if (onReduceToAvailable != null)
+                              TextButton(onPressed: onReduceToAvailable, child: Text('Đặt về $available')),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Text(
-                            formatVnd(item.subtotal),
-                            style: theme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: item.purchasable ? null : AppColors.mutedForeground,
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.border),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Giảm số lượng',
+                                  style: _buttonStyle,
+                                  icon: const Icon(Icons.remove, size: 18),
+                                  onPressed: onDecrease,
+                                ),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(minWidth: 28),
+                                  child: Text('${item.quantity}', textAlign: TextAlign.center, style: theme.titleSmall),
+                                ),
+                                IconButton(
+                                  tooltip: 'Tăng số lượng',
+                                  style: _buttonStyle,
+                                  icon: const Icon(Icons.add, size: 18),
+                                  onPressed: onIncrease,
+                                ),
+                              ],
                             ),
                           ),
-                          if (listPrice != null && listPrice > item.unitPrice)
-                            Text(
-                              formatVnd(listPrice * item.quantity),
-                              style: muted?.copyWith(decoration: TextDecoration.lineThrough),
-                            ),
+                          IconButton(
+                            tooltip: 'Xóa khỏi giỏ',
+                            style: _buttonStyle,
+                            icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.destructive),
+                            onPressed: onRemove,
+                          ),
                         ],
                       ),
                     ],
                   ),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(details, style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
-                  if (item.quantity > 1) Text('${formatVnd(item.unitPrice)} × ${item.quantity}', style: muted),
-                  if (problem != null) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpacing.sm,
-                      children: [
-                        Text(problem, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
-                        if (onReduceToAvailable != null)
-                          TextButton(onPressed: onReduceToAvailable, child: Text('Đặt về $available')),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.border),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Giảm số lượng',
-                              style: _buttonStyle,
-                              icon: const Icon(Icons.remove, size: 18),
-                              onPressed: onDecrease,
-                            ),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 28),
-                              child: Text('${item.quantity}', textAlign: TextAlign.center, style: theme.titleSmall),
-                            ),
-                            IconButton(
-                              tooltip: 'Tăng số lượng',
-                              style: _buttonStyle,
-                              icon: const Icon(Icons.add, size: 18),
-                              onPressed: onIncrease,
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Xóa khỏi giỏ',
-                        style: _buttonStyle,
-                        icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.destructive),
-                        onPressed: onRemove,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // Under the image rather than beside it, so both columns fit.
+            Padding(
+              padding: const EdgeInsets.only(left: _checkboxWidth),
+              child: Opacity(
+                opacity: item.purchasable ? 1 : 0.5,
+                child: LinePriceBreakdown(pricing: item.pricing, unitName: item.unit?.name ?? ''),
               ),
             ),
           ],
@@ -494,33 +484,42 @@ class _CartItemRow extends StatelessWidget {
 }
 
 /// First-load placeholder mirroring the cart: flat rows (checkbox, image,
-/// name and price, stepper) and the checkout bar.
+/// name, stepper, price) and the checkout bar.
 class _CartSkeleton extends StatelessWidget {
   const _CartSkeleton();
 
   static const _row = Padding(
     padding: EdgeInsets.symmetric(vertical: AppSpacing.base),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Column(
       children: [
-        SizedBox(width: 48, height: 80, child: Center(child: AppSkeleton(width: 18, height: 18, borderRadius: 4))),
-        AppSkeleton(width: 80, height: 80, borderRadius: AppRadius.md),
-        SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 48, height: 80, child: Center(child: AppSkeleton(width: 18, height: 18, borderRadius: 4))),
+            AppSkeleton(width: 80, height: 80, borderRadius: AppRadius.md),
+            SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: AppSkeleton(height: 14, borderRadius: 7)),
-                  SizedBox(width: AppSpacing.base),
-                  AppSkeleton(width: 64, height: 14, borderRadius: 7),
+                  AppSkeleton(height: 14, borderRadius: 7),
+                  SizedBox(height: AppSpacing.sm),
+                  Align(alignment: Alignment.centerLeft, child: AppSkeleton(width: 96, height: 12, borderRadius: 6)),
+                  SizedBox(height: AppSpacing.md),
+                  Align(alignment: Alignment.centerRight, child: AppSkeleton(width: 140, height: 40)),
                 ],
               ),
-              SizedBox(height: AppSpacing.sm),
-              Align(alignment: Alignment.centerLeft, child: AppSkeleton(width: 96, height: 12, borderRadius: 6)),
-              SizedBox(height: AppSpacing.md),
-              Align(alignment: Alignment.centerRight, child: AppSkeleton(width: 140, height: 40)),
+            ),
+          ],
+        ),
+        SizedBox(height: AppSpacing.sm),
+        Padding(
+          padding: EdgeInsets.only(left: 48),
+          child: Row(
+            children: [
+              AppSkeleton(width: 112, height: 14, borderRadius: 7),
+              Spacer(),
+              AppSkeleton(width: 72, height: 14, borderRadius: 7),
             ],
           ),
         ),

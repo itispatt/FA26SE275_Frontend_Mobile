@@ -1,8 +1,16 @@
+import 'allergen.dart';
+
+export 'allergen.dart';
+
 enum SkillLevel { beginner, intermediate, advanced }
 
 /// Gender values the app sends. The backend stores a free-form string, so
 /// the mobile app standardizes on these three (matches the BE auth guide).
 enum Gender { male, female, other }
+
+/// Backend `DietPreference`. Lacto-ovo: no meat or fish, but eggs and milk are
+/// fine.
+enum DietPreference { none, lactoOvoVegetarian }
 
 /// A hobby the customer can select, nested here rather than as a separate
 /// DTO since it's never fetched/paginated independently of a profile.
@@ -28,6 +36,8 @@ class CustomerProfile {
     this.gender,
     this.skillLevel,
     this.hobbies = const [],
+    this.allergens = const [],
+    this.dietPreference = DietPreference.none,
   });
 
   final String phone;
@@ -36,4 +46,11 @@ class CustomerProfile {
   final Gender? gender;
   final SkillLevel? skillLevel;
   final List<Hobby> hobbies;
+
+  /// Declared allergies; may include ones an admin has since deactivated
+  /// ([Allergen.active] false), which the BE keeps until the customer removes them.
+  final List<Allergen> allergens;
+
+  /// [DietPreference.none] until the customer picks one.
+  final DietPreference dietPreference;
 }

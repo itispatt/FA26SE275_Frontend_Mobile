@@ -8,12 +8,24 @@ const Map<String, String> _messagesByCode = {
   // Account (`CustomerErrorCode`)
   'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
 
+  // Allergens (`AllergenErrorCode`)
+  'INVALID_ALLERGEN_SELECTION': 'Có chất gây dị ứng đã chọn không còn khả dụng. Vui lòng tải lại và chọn lại.',
+  'ALLERGEN_NOT_FOUND': 'Không tìm thấy chất gây dị ứng.',
+
   // Recipe — a customer only reaches PUBLISHED recipes (and their own
   // PERSONAL one); a DRAFT/HIDDEN recipe answers 404 so the BE never confirms
   // it exists. Comments, ratings and bookmarks need a PUBLISHED recipe.
   'RECIPE_NOT_FOUND': 'Công thức này không còn tồn tại hoặc đã bị ẩn.',
   'RECIPE_NOT_PUBLISHED': 'Công thức này không còn tồn tại hoặc đã bị ẩn.',
   'RECIPE_ACCESS_DENIED': 'Bạn không có quyền thao tác trên công thức này.',
+
+  // Ratings and bookmarks (`RecipeRatingErrorCode`, `RecipeBookmarkErrorCode`)
+  'RATING_ALREADY_EXISTS': 'Bạn đã đánh giá công thức này rồi.',
+  'RATING_NOT_FOUND': 'Không tìm thấy đánh giá của bạn, hãy tải lại trang.',
+  'INVALID_RATING_SCORE': 'Hãy chọn từ 1 đến 5 sao.',
+  'RATING_SCORE_REQUIRED': 'Hãy chọn từ 1 đến 5 sao.',
+  'BOOKMARK_ALREADY_EXISTS': 'Công thức này đã có trong mục đã lưu.',
+  'BOOKMARK_NOT_FOUND': 'Công thức này không còn trong mục đã lưu.',
 
   // Voucher (`VoucherErrorCode`) — the seven a customer can hit at
   // `/vouchers/validate`, `/orders/preview-points` and `POST /orders`.
@@ -46,6 +58,16 @@ const Map<String, String> _messagesByCode = {
   'ORDER_NOT_DELIVERED': 'Chỉ xác nhận đã nhận hàng được khi đơn đã giao thành công.',
   'ORDER_INVALID_STATUS_TRANSITION': 'Trạng thái đơn hàng đã thay đổi, vui lòng tải lại.',
   'CUSTOMER_NOT_FOUND': 'Không tìm thấy thông tin khách hàng.',
+
+  // Refunds and complaints (`SupportErrorCode`)
+  'REFUND_NOT_ALLOWED': 'Đơn này không còn đủ điều kiện hoàn tiền, hoặc đã có yêu cầu đang xử lý.',
+  // One code for several causes; the app's own checks leave these two.
+  'INVALID_REQUEST_STATE': 'Đơn đã đổi trạng thái hoặc đã có yêu cầu đang xử lý, nên không gửi thêm được.',
+  'FILE_REQUIRED': 'Ảnh không hợp lệ, hãy chọn ảnh khác.',
+  'FILE_TOO_LARGE': 'Ảnh quá lớn (tối đa 5MB).',
+  'INVALID_FILE_TYPE': 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.',
+  'FILE_STORAGE_FAILED': 'Không lưu được ảnh, vui lòng thử lại.',
+  'INVALID_FILE_URL': 'Ảnh bằng chứng không hợp lệ, hãy xóa và tải lại ảnh.',
 
   // Payment (PayOS)
   'PAYMENT_NOT_FOUND': 'Không tìm thấy thông tin thanh toán của đơn hàng.',

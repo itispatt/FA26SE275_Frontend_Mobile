@@ -17,6 +17,7 @@ import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../shared/widgets/step_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -25,9 +26,11 @@ import '../../../../core/api/product_service.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import '../../data/recipe_source_stats.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 import '../widgets/extraction_warning.dart';
+import '../widgets/recipe_source_card.dart';
 import '../../../../core/network/api_error_messages.dart';
 
 /// Route `extra` for [RoutePaths.customerRecipeDetail] when the caller already
@@ -115,6 +118,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// Video-extraction discrepancies (owner only), grouped for display.
   RecipeExtractionWarnings _warnings = RecipeExtractionWarnings.empty;
 
+  /// Only for a recipe extracted from a video on this device.
+  RecipeSourceStats? _sourceStats;
+
   /// False only while opened by id and the first `GET /recipes/{id}` hasn't
   /// returned yet — [_recipe] is unset until then.
   bool _ready = false;
@@ -125,6 +131,9 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     super.initState();
     final known = widget.initialDiscrepancies;
     if (known != null) _warnings = RecipeExtractionWarnings(known);
+    RecipeSourceStatsStore().read(widget.id).then((stats) {
+      if (mounted && stats != null) setState(() => _sourceStats = stats);
+    });
     final initial = widget.recipe;
     if (initial == null) {
       _loadDetail();
@@ -345,7 +354,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xóa công thức?'),
-        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để tạo sẽ không được hoàn.'),
+        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Hủy')),
           TextButton(
@@ -536,6 +545,7 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 detailLoading: _detailLoading,
                 warnings: _warnings,
                 fromVideoExtraction: widget.fromVideoExtraction,
+                sourceStats: _sourceStats,
               ),
               _InstructionsTab(recipe: recipe, detailLoading: _detailLoading, warnings: _warnings),
               if (showReviews)
@@ -595,6 +605,7 @@ class _IngredientsTab extends StatelessWidget {
     required this.detailLoading,
     required this.warnings,
     required this.fromVideoExtraction,
+    required this.sourceStats,
   });
 
   final Recipe recipe;
@@ -603,6 +614,7 @@ class _IngredientsTab extends StatelessWidget {
   final bool detailLoading;
   final RecipeExtractionWarnings warnings;
   final bool fromVideoExtraction;
+  final RecipeSourceStats? sourceStats;
 
   @override
   Widget build(BuildContext context) {
@@ -618,9 +630,21 @@ class _IngredientsTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
         ],
+        if (recipe.vegetarianStatus case final status?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Align(alignment: Alignment.centerLeft, child: _VegetarianBadge(status: status)),
+        ],
+        if (recipe.hasMyAllergens) ...[
+          const SizedBox(height: AppSpacing.md),
+          _MyAllergenBanner(warnings: recipe.myAllergenWarnings),
+        ],
         if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, fromVideoExtraction)) ...[
           const SizedBox(height: AppSpacing.md),
           ExtractionSummaryBanner(warnings: warnings),
+        ],
+        if (sourceStats case final stats? when !detailLoading) ...[
+          const SizedBox(height: AppSpacing.md),
+          RecipeSourceCard(stats: stats),
         ],
         const SizedBox(height: AppSpacing.base),
         _RecipeStats(recipe: recipe, warnings: warnings),
@@ -662,6 +686,12 @@ class _IngredientsTab extends StatelessWidget {
                   ],
                 ),
         ),
+        if (!detailLoading) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _SectionHeader(title: 'Chất gây dị ứng', count: recipe.allergens.length),
+          const SizedBox(height: AppSpacing.sm),
+          _AllergenList(allergens: recipe.allergens, mine: recipe.myAllergenWarnings),
+        ],
         if (!detailLoading && recipe.tools.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
           _SectionHeader(title: 'Dụng cụ', count: recipe.tools.length),
@@ -920,6 +950,124 @@ class _IngredientRow extends StatelessWidget {
   }
 }
 
+/// Red callout naming the customer's declared allergens found in this recipe.
+/// [warnings] is empty while only the search row's flag is known (the full
+/// detail is still loading), so the text then stays generic.
+class _MyAllergenBanner extends StatelessWidget {
+  const _MyAllergenBanner({required this.warnings});
+
+  final List<Allergen> warnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    const color = AppColors.destructive;
+    final names = warnings.map((a) => a.name).join(', ');
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: color, size: 20),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Món này có chất bạn dị ứng',
+                    style: theme.titleSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    names.isEmpty ? 'Có chất trùng với danh sách dị ứng trong hồ sơ của bạn.' : names,
+                    style: theme.bodyMedium?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Unlike the list card, the detail also says when the recipe isn't
+/// vegetarian or when that can't be told yet.
+class _VegetarianBadge extends StatelessWidget {
+  const _VegetarianBadge({required this.status});
+
+  final VegetarianStatus status;
+
+  @override
+  Widget build(BuildContext context) => switch (status) {
+    VegetarianStatus.vegetarian => const StatusToneBadge(
+      label: 'Món chay',
+      icon: Icons.eco_outlined,
+      tone: StatusTone.success,
+    ),
+    VegetarianStatus.nonVegetarian => const StatusToneBadge(
+      label: 'Có nguyên liệu không chay',
+      icon: Icons.info_outline,
+      tone: StatusTone.neutral,
+    ),
+    VegetarianStatus.unknown => const StatusToneBadge(
+      label: 'Chưa đủ thông tin ăn chay',
+      icon: Icons.help_outline,
+      tone: StatusTone.neutral,
+    ),
+  };
+}
+
+/// Every allergen the recipe contains, the customer's own ones in red, plus
+/// a reminder that the data comes from staff tagging and may be incomplete.
+class _AllergenList extends StatelessWidget {
+  const _AllergenList({required this.allergens, required this.mine});
+
+  final List<Allergen> allergens;
+  final List<Allergen> mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final mineIds = mine.map((a) => a.id).toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (allergens.isEmpty)
+          Text('Chưa có thông tin dị ứng cho món này.', style: theme.bodyMedium)
+        else
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final allergen in allergens)
+                StatusToneBadge(
+                  label: allergen.name,
+                  icon: mineIds.contains(allergen.id) ? Icons.warning_amber_rounded : Icons.info_outline,
+                  tone: mineIds.contains(allergen.id) ? StatusTone.danger : StatusTone.warning,
+                ),
+            ],
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Thông tin dị ứng có thể chưa đầy đủ, hãy kiểm tra thành phần trước khi làm.',
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+        ),
+      ],
+    );
+  }
+}
+
 /// Outlined chip in the primary tone. Catalog status (approved vs. still
 /// AI-created) isn't shown — it doesn't matter to the customer.
 class _ToolChip extends StatelessWidget {
@@ -1133,7 +1281,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          const AppFieldLabel('Chia sẻ cảm nhận (không bắt buộc)'),
+          const AppFieldLabel('Chia sẻ cảm nhận', isOptional: true),
           // Grows from 3 to 6 lines, then scrolls inside the field.
           TextField(
             controller: widget.commentController,

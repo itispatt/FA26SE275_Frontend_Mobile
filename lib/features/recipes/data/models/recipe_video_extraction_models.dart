@@ -4,13 +4,12 @@
 library;
 
 /// Client-side limits, checked before uploading so the customer finds out
-/// immediately instead of after a 50MB upload. 50MB is the BE's multipart
-/// cap, which is lower than the AI module's own 100MB `maxVideoBytes`, so it
-/// is the real limit.
+/// immediately instead of after a long upload. 100MB is both the BE's
+/// multipart cap and the AI module's `maxVideoBytes`.
 class VideoUploadLimits {
   VideoUploadLimits._();
 
-  static const maxBytes = 50 * 1024 * 1024;
+  static const maxBytes = 100 * 1024 * 1024;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
@@ -18,7 +17,7 @@ class VideoUploadLimits {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
     if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
-    if (bytes > maxBytes) return 'Video tối đa 50MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    if (bytes > maxBytes) return 'Video tối đa 100MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
     return null;
   }
 }
@@ -55,7 +54,7 @@ class ExtractionJob {
   /// points were charged again.
   final bool reused;
 
-  /// `{recipe, discrepancies}`, only when [isSucceeded].
+  /// `{recipe, discrepancies, sourceStats}`, only when [isSucceeded].
   final Map<String, dynamic>? result;
 
   bool get isSucceeded => status == 'SUCCEEDED';
@@ -181,7 +180,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Video này không phải hướng dẫn làm món ăn. Hãy chọn video khác.',
+          message: 'Video này không phải hướng dẫn làm bánh. Hãy chọn video khác.',
           points: PointsOutcome.kept,
           needsReupload: true,
         );
@@ -248,7 +247,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Có lỗi hệ thống khi tạo công thức, vui lòng thử lại.',
+          message: 'Có lỗi hệ thống khi trích xuất công thức, vui lòng thử lại.',
           points: PointsOutcome.refunded,
           canRetry: true,
         );
@@ -256,7 +255,7 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Tính năng tạo công thức từ video tạm thời chưa khả dụng.',
+          message: 'Tính năng trích xuất công thức từ video tạm thời chưa khả dụng.',
         );
     }
     switch (statusCode) {
@@ -287,7 +286,7 @@ class VideoExtractionException implements Exception {
     return VideoExtractionException(
       statusCode: statusCode,
       code: code,
-      message: 'Đã xảy ra lỗi khi tạo công thức${backendMessage != null ? ': $backendMessage' : '.'}',
+      message: 'Đã xảy ra lỗi khi trích xuất công thức${backendMessage != null ? ': $backendMessage' : '.'}',
       points: PointsOutcome.refunded,
       canRetry: true,
     );

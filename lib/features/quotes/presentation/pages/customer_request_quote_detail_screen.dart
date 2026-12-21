@@ -6,8 +6,10 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/quote_request.dart';
@@ -199,7 +201,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
             Text(
               status == QuoteStatus.pending
                   ? 'Yêu cầu đang chờ nhân viên tiếp nhận. Bạn vẫn có thể sửa hoặc hủy yêu cầu.'
-                  : 'Nhân viên sẽ liên hệ qua số ${quote.contactPhone} để báo giá và tạo đơn cho bạn.',
+                  : 'Nhân viên sẽ liên hệ qua số ${quote.contactPhone} để xác nhận và tạo đơn cho bạn.',
               style: muted,
             ),
           ],
@@ -251,39 +253,113 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Sản phẩm (${quote.items.length})', style: theme.titleMedium),
+          Row(
+            children: [
+              Expanded(child: Text('Sản phẩm (${quote.items.length})', style: theme.titleMedium)),
+              if (quote.pricing case final pricing?)
+                Text(
+                  pricing.isFinal ? 'Giá đã chốt' : 'Giá dự kiến',
+                  style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.sm),
           for (var i = 0; i < quote.items.length; i++) ...[
             if (i > 0) const Divider(height: AppSpacing.lg, color: AppColors.border),
-            _buildItemRow(context, quote.items[i]),
+            _buildItemRow(context, quote.items[i], quote.pricing),
+          ],
+          if (quote.pricing case final pricing?) ...[
+            const Divider(height: AppSpacing.lg, color: AppColors.border),
+            _buildTotals(context, pricing),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildItemRow(BuildContext context, QuoteItem item) {
+  Widget _buildTotals(BuildContext context, QuotePricing pricing) {
     final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
+    final productsTotal = pricing.productsTotal;
+    if (productsTotal == null) {
+      return Text('Có sản phẩm hiện không đặt được nên chưa có tổng tiền. Nhân viên sẽ liên hệ với bạn.', style: muted);
+    }
+
+    final bold = theme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
+    Widget row(String label, double amount, {bool isDiscount = false, bool isTotal = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: isTotal ? bold : theme.bodyMedium)),
+          Text(
+            '${isDiscount ? '-' : ''}${formatVnd(amount)}',
+            style: isTotal
+                ? bold?.copyWith(color: AppColors.primary)
+                : theme.bodyMedium?.copyWith(color: isDiscount ? AppColors.success : null),
+          ),
+        ],
+      ),
+    );
+
+    if (pricing.isFinal) {
+      return Column(
+        children: [
+          row('Tiền hàng', productsTotal),
+          if (pricing.orderDiscountAmount > 0) row('Giảm giá đơn', pricing.orderDiscountAmount, isDiscount: true),
+          if (pricing.voucherDiscountAmount > 0) row('Mã giảm giá', pricing.voucherDiscountAmount, isDiscount: true),
+          row('Phí vận chuyển', pricing.shippingFee),
+          if (pricing.total case final total?) row('Tổng thanh toán', total, isTotal: true),
+        ],
+      );
+    }
+    final before = pricing.subtotalBeforeDiscount;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (before != null && pricing.discountAmount > 0) ...[
+          row('Tổng giá gốc', before),
+          row('Đã giảm', pricing.discountAmount, isDiscount: true),
+        ],
+        row('Tiền hàng dự kiến', productsTotal, isTotal: true),
+        const SizedBox(height: AppSpacing.xs),
+        Text('Giá có thể thay đổi đến khi nhân viên tạo đơn. Chưa gồm phí vận chuyển.', style: muted),
+      ],
+    );
+  }
+
+  Widget _buildItemRow(BuildContext context, QuoteItem item, QuotePricing? quotePricing) {
+    final theme = Theme.of(context).textTheme;
+    final pricing = quotePricing?.lines[item.productUnitId];
     // The backend returns null names when the unit/product was deleted since.
     final name = item.productName.isEmpty ? 'Sản phẩm không còn tồn tại' : item.productName;
     final sub = [
-      if (item.unitName.isNotEmpty) item.unitName,
+      // With a price, the unit is next to each quantity instead.
+      if (pricing == null && item.unitName.isNotEmpty) item.unitName,
       if (item.sku.isNotEmpty) 'SKU ${item.sku}',
     ].join(' · ');
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: theme.titleSmall),
-              if (sub.isNotEmpty) Text(sub, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Text('x${item.quantity}', style: theme.titleSmall),
+        Text(name, style: theme.titleSmall),
+        if (sub.isNotEmpty) Text(sub, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+      ],
+    );
+    if (pricing == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: header),
+          const SizedBox(width: AppSpacing.md),
+          Text('x${item.quantity}', style: theme.titleSmall),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: AppSpacing.xs),
+        LinePriceBreakdown(pricing: pricing, unitName: item.unitName),
       ],
     );
   }

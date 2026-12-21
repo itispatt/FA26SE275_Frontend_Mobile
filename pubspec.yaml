@@ -54,6 +54,7 @@ dependencies:
   share_plus: ^13.3.1
   stomp_dart_client: ^3.0.1
   shimmer: ^3.0.0
+  v_video_compressor: ^3.0.1
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4

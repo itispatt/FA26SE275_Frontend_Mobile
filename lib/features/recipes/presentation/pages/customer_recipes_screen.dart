@@ -47,6 +47,10 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
   Map<String, Object> _filters = {};
   static const _sortNewest = 'newest';
   static const _sortOldest = 'oldest';
+  static const _allergyShowAll = 'showAll';
+  static const _allergyHideMine = 'hideMine';
+  static const _dietShowAll = 'showAll';
+  static const _dietVegetarian = 'vegetarian';
   List<Recipe> _recipes = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -103,6 +107,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
+        excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
+        vegetarianOnly: _filters['diet'] == _dietVegetarian,
         personalOnly: _isPersonalTab,
       );
       if (!mounted || seq != _requestSeq) return;
@@ -144,6 +150,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
         difficulty: _filters['difficulty'] as RecipeDifficulty?,
         categoryId: _filters['category'] as String?,
         oldestFirst: _filters['sort'] == _sortOldest,
+        excludeMyAllergens: _filters['allergy'] == _allergyHideMine,
+        vegetarianOnly: _filters['diet'] == _dietVegetarian,
         personalOnly: _isPersonalTab,
         page: _page + 1,
       );
@@ -241,6 +249,30 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           defaultValue: _sortNewest,
           options: [(value: _sortNewest, label: 'Mới nhất'), (value: _sortOldest, label: 'Cũ nhất')],
         ),
+        // Uses the allergens declared in the profile; no effect when none are.
+        const FilterGroup(
+          key: 'allergy',
+          title: 'Dị ứng',
+          columns: 2,
+          defaultValue: _allergyShowAll,
+          options: [
+            (value: _allergyShowAll, label: 'Hiện tất cả'),
+            (value: _allergyHideMine, label: 'Ẩn món tôi dị ứng'),
+          ],
+        ),
+        // Off by default even for a vegetarian profile: only recipes whose
+        // ingredients are all tagged count, which would hide most of them
+        // until staff finish tagging.
+        const FilterGroup(
+          key: 'diet',
+          title: 'Chế độ ăn',
+          columns: 2,
+          defaultValue: _dietShowAll,
+          options: [
+            (value: _dietShowAll, label: 'Hiện tất cả'),
+            (value: _dietVegetarian, label: 'Chỉ món chay'),
+          ],
+        ),
       ],
     );
     if (result == null || !mounted) return;
@@ -307,13 +339,13 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
           ? FloatingActionButton.extended(
               onPressed: _recipeService.videoExtractionUnavailable
                   ? () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Tính năng tạo công thức từ video tạm thời chưa khả dụng.')),
+                      const SnackBar(content: Text('Tính năng trích xuất công thức từ video tạm thời chưa khả dụng.')),
                     )
                   : _showVideoExtractionSheet,
               backgroundColor: _recipeService.videoExtractionUnavailable ? AppColors.muted : null,
               foregroundColor: _recipeService.videoExtractionUnavailable ? AppColors.mutedForeground : null,
               icon: const Icon(Icons.auto_awesome),
-              label: const Text('Tạo từ video'),
+              label: const Text('Trích xuất từ video'),
             )
           : null,
       body: Column(
@@ -393,7 +425,7 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
               child: StateMessage(
                 icon: _isPersonalTab && !isFiltering ? Icons.video_library_outlined : Icons.search_off,
                 message: _isPersonalTab && !isFiltering
-                    ? 'Bạn chưa có công thức cá nhân nào.\nHãy tạo từ video bằng AI.'
+                    ? 'Bạn chưa có công thức cá nhân nào.\nHãy trích xuất từ video bằng AI.'
                     : 'Không tìm thấy công thức nào',
                 actionLabel: isFiltering ? 'Xóa bộ lọc' : null,
                 onAction: isFiltering ? _clearFilters : null,
@@ -569,7 +601,7 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
         title: const Text('Xác nhận dùng điểm'),
         content: Text(
           '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
-          'Nếu video không phải hướng dẫn làm món, điểm sẽ không được hoàn. '
+          'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn. '
           'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.\n\n'
           '$aiRecipeNotice',
         ),
@@ -602,7 +634,12 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               children: [
                 const Icon(Icons.auto_awesome, color: AppColors.primary),
                 const SizedBox(width: AppSpacing.sm),
-                Text('Tạo công thức từ video', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: Text(
+                    'Trích xuất công thức từ video',
+                    style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -650,7 +687,7 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
             AppButton(
               label: busy
                   ? 'Hệ thống bận · thử lại sau ${(_busyRemaining.inSeconds / 60).ceil()} phút'
-                  : (price == null ? 'Tạo công thức' : 'Tạo công thức · $price điểm'),
+                  : (price == null ? 'Trích xuất công thức' : 'Trích xuất công thức · $price điểm'),
               onPressed: video != null && _hasEnoughPoints && !busy ? _confirmAndStart : null,
             ),
           ],
@@ -708,7 +745,7 @@ class _VideoDropZone extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'MP4, MOV, WebM · tối đa 50 MB',
+                    'MP4, MOV, WebM · tối đa 100 MB',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],
@@ -797,13 +834,16 @@ class _ExtractionNotes extends StatelessWidget {
   const _ExtractionNotes();
 
   static const _items = [
-    (Icons.movie_filter_outlined, 'Chỉ nhận video hướng dẫn làm món.'),
+    (
+      Icons.movie_filter_outlined,
+      'Chỉ nhận video hướng dẫn làm bánh. Món mặn, đồ uống, bánh xèo, bánh canh, bánh cuốn không được hỗ trợ.',
+    ),
     (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
     (
       Icons.toll_outlined,
-      'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải công thức.',
+      'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải hướng dẫn làm bánh.',
     ),
-    (Icons.fact_check_outlined, 'Công thức do AI tạo có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
+    (Icons.fact_check_outlined, 'Công thức do AI trích xuất có thể chưa chính xác, hãy kiểm tra kỹ trước khi làm theo.'),
   ];
 
   @override

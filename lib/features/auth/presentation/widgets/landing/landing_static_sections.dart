@@ -194,8 +194,8 @@ class LandingFaqSection extends StatelessWidget {
     ),
     (
       q: 'Tôi muốn mua số lượng lớn thì làm sao?',
-      a: 'Gửi yêu cầu đặt sỉ trong ứng dụng, chọn sản phẩm và số lượng. Nhân viên cửa hàng sẽ tiếp nhận '
-          'và lên đơn cho bạn.',
+      a: 'Gửi yêu cầu đặt sỉ trong ứng dụng, chọn sản phẩm và số lượng là thấy ngay giá dự kiến. '
+          'Nhân viên sẽ xác nhận và lên đơn cho bạn.',
     ),
   ];
 

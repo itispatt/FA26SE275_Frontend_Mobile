@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../core/api/order_service.dart';
 import '../../data/models/order_model.dart';
 import '../../domain/entities/order.dart';
@@ -25,6 +26,7 @@ class CustomerOrderHistoryScreen extends StatelessWidget {
     (OrderStatus.readyToShip, 'Sẵn sàng giao'),
     (OrderStatus.shipping, 'Đang giao'),
     (OrderStatus.delivered, 'Đã giao'),
+    (OrderStatus.returned, 'Đã hoàn hàng'),
     (OrderStatus.cancelled, 'Đã hủy'),
   ];
 
@@ -253,6 +255,14 @@ class _OrderCard extends StatelessWidget {
                     Text(order.code, style: theme.titleMedium),
                     const SizedBox(height: 2),
                     Text(_dateTime(order.createdAt), style: muted),
+                    if (order.isReplacement) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      const StatusToneBadge(
+                        label: 'Đơn giao bù',
+                        icon: Icons.redeem_outlined,
+                        tone: StatusTone.neutral,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -268,7 +278,7 @@ class _OrderCard extends StatelessWidget {
           line(
             // Cash on delivery vs money sent to a bank.
             order.paymentMethod == OrderPaymentMethod.cod ? Icons.payments_outlined : Icons.account_balance_outlined,
-            _payment(order.paymentMethod),
+            order.isReplacement ? 'Không phải trả tiền' : _payment(order.paymentMethod),
           ),
           const Divider(height: AppSpacing.xl, color: AppColors.border),
           Row(

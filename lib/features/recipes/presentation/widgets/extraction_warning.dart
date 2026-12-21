@@ -165,5 +165,5 @@ class ExtractionSummaryBanner extends StatelessWidget {
 /// Shared wording for "this recipe came from AI" — used on the recipe page
 /// and in the confirm step before extraction.
 const aiRecipeNotice =
-    'Công thức này do AI tạo từ video nên có thể chưa chính xác. '
+    'Công thức này do AI trích xuất từ video nên có thể chưa chính xác. '
     'Hãy kiểm tra kỹ nguyên liệu, định lượng, thời gian và các bước trước khi làm theo.';

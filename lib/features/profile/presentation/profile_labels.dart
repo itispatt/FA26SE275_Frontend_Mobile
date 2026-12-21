@@ -26,6 +26,11 @@ String skillLevelDescription(SkillLevel level) {
   }
 }
 
+String dietPreferenceLabel(DietPreference diet) => switch (diet) {
+  DietPreference.none => 'Ăn mọi món',
+  DietPreference.lactoOvoVegetarian => 'Ăn chay (có trứng, sữa)',
+};
+
 String genderLabel(Gender? gender) {
   switch (gender) {
     case Gender.male:

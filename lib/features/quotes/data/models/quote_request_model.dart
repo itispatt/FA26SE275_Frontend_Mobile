@@ -1,3 +1,4 @@
+import '../../../orders/domain/entities/line_pricing.dart';
 import '../../domain/entities/quote_request.dart';
 
 String? _handlerNameFromJson(dynamic value) {
@@ -23,6 +24,27 @@ QuoteStatus _statusFromJson(String? value) {
     default:
       return QuoteStatus.pending;
   }
+}
+
+QuotePricing? _pricingFromJson(Map<String, dynamic> json) {
+  final order = json['orderPricing'] as Map<String, dynamic>?;
+  final data = order ?? json['pricingPreview'] as Map<String, dynamic>?;
+  if (data == null) return null;
+  double? number(String key) => (data[key] as num?)?.toDouble();
+  return QuotePricing(
+    isFinal: order != null,
+    lines: {
+      for (final e in (data['items'] as List? ?? const []).cast<Map<String, dynamic>>())
+        e['productUnitId'] as String: LinePricing.fromJson(e),
+    },
+    subtotalBeforeDiscount: number('subtotalBeforeDiscount'),
+    discountAmount: number('discountAmount') ?? 0,
+    productsTotal: number('productsTotal'),
+    shippingFee: number('shippingFee') ?? 0,
+    orderDiscountAmount: number('orderDiscountAmount') ?? 0,
+    voucherDiscountAmount: number('voucherDiscountAmount') ?? 0,
+    total: number('total'),
+  );
 }
 
 class QuoteItemModel {
@@ -82,6 +104,7 @@ class QuoteRequestModel {
     this.orderId,
     this.orderCode,
     this.items = const [],
+    this.pricing,
   });
 
   final String id;
@@ -98,6 +121,7 @@ class QuoteRequestModel {
   final DateTime createdAt;
   final int itemCount;
   final List<QuoteItemModel> items;
+  final QuotePricing? pricing;
 
   factory QuoteRequestModel.fromJson(Map<String, dynamic> json) {
     final items = (json['items'] as List? ?? const [])
@@ -118,6 +142,7 @@ class QuoteRequestModel {
       createdAt: _dateFromJson(json['createdAt']),
       itemCount: items.length,
       items: items,
+      pricing: _pricingFromJson(json),
     );
   }
 
@@ -152,6 +177,7 @@ class QuoteRequestModel {
       createdAt: createdAt,
       itemCount: itemCount,
       items: items.map((e) => e.toEntity()).toList(),
+      pricing: pricing,
     );
   }
 }

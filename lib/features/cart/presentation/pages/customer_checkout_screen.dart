@@ -8,6 +8,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -467,6 +468,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       message =
           '$message Mã giảm giá đã được bỏ và đơn hàng chưa được tạo. Bạn có thể chọn mã khác hoặc đặt lại không dùng mã.';
       unawaited(_pricing?.removeVoucher());
+    } else if (backendErrorCode(error) == 'CONFLICT') {
+      // Stock (usually the near-expiry part) moved since these lines were
+      // priced. Every amount here is now stale, so go back to the screen that
+      // can show the new ones: the cart, or the product for a buy-now.
+      message = 'Hàng giảm giá hoặc tồn kho vừa thay đổi nên đơn chưa được tạo. Hãy kiểm tra lại giá rồi đặt lại.';
+      if (!_isBuyNow) unawaited(CartScope.of(context).refresh());
+      if (context.canPop()) context.pop(CheckoutResult.pricesChanged);
     } else if (backendErrorCode(error) == 'SHIPPING_RATE_NOT_FOUND') {
       // The quoted rate is gone — quote again so the customer re-picks.
       setState(_resetRates);
@@ -676,7 +684,8 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
             const SizedBox(height: AppSpacing.sm),
             AppInput(
               controller: _note,
-              label: 'Ghi chú đơn hàng (không bắt buộc)',
+              label: 'Ghi chú đơn hàng',
+              isOptional: true,
               hintText: 'Ví dụ: Giao giờ hành chính',
               maxLines: 2,
             ),
@@ -730,18 +739,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final item in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text('${item.product.name} x${item.quantity}'),
-                          ),
-                          Text(formatVnd(item.subtotal)),
-                        ],
-                      ),
-                    ),
+                  for (final (index, item) in items.indexed) ...[
+                    if (index > 0) const Divider(),
+                    Text(item.product.name, style: theme.titleSmall),
+                    LinePriceBreakdown(pricing: item.pricing, unitName: item.unit?.name ?? ''),
+                  ],
                   const Divider(),
                   Row(
                     children: [
@@ -775,12 +777,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                   ),
                   Row(
                     children: [
-                      const Text('Tổng cộng'),
+                      Text('Tổng cộng', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                       const Spacer(),
                       Text(
                         formatVnd(total),
                         style: theme.titleMedium?.copyWith(
                           color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],

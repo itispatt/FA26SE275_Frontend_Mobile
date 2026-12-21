@@ -6,7 +6,7 @@ import '../../core/theme/app_spacing.dart';
 
 /// Same names and colours as the web's `StatusTone` / `STATUS_TONE_CLASS`
 /// (`lib/statusStyles.ts`), so a meaning looks the same on both.
-enum StatusTone { neutral, warning, info, progress, active, success, danger }
+enum StatusTone { neutral, warning, info, progress, active, success, danger, returned }
 
 /// Tinted pill with a thin border, for order and request statuses.
 class StatusToneBadge extends StatelessWidget {
@@ -51,9 +51,10 @@ class StatusToneBadge extends StatelessWidget {
       StatusTone.warning => tinted(AppColors.warning),
       StatusTone.info => tinted(AppColors.primary),
       StatusTone.progress => tinted(AppColors.secondary, fill: 0.2, text: AppColors.secondaryForeground),
-      StatusTone.active => tinted(AppColors.accent, fill: 0.15),
+      StatusTone.active => tinted(AppColors.active),
       StatusTone.success => tinted(AppColors.success),
       StatusTone.danger => tinted(AppColors.destructive),
+      StatusTone.returned => tinted(AppColors.returned),
     };
   }
 }

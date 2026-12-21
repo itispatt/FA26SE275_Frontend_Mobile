@@ -1,3 +1,4 @@
+import '../../domain/entities/line_pricing.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_history.dart';
 
@@ -15,6 +16,8 @@ OrderStatus _statusFromJson(String? value) {
       return OrderStatus.shipping;
     case 'DELIVERED':
       return OrderStatus.delivered;
+    case 'RETURNED':
+      return OrderStatus.returned;
     case 'CANCELLED':
       return OrderStatus.cancelled;
     default:
@@ -35,6 +38,7 @@ OrderPaymentMethod _paymentMethodFromJson(String? value) {
 
 class OrderItemModel {
   const OrderItemModel({
+    required this.id,
     required this.productId,
     required this.productUnitId,
     required this.productName,
@@ -42,8 +46,10 @@ class OrderItemModel {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.pricing,
   });
 
+  final String id;
   final String productId;
   final String productUnitId;
   final String productName;
@@ -51,9 +57,11 @@ class OrderItemModel {
   final int quantity;
   final double unitPrice;
   final double lineTotal;
+  final LinePricing? pricing;
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
     return OrderItemModel(
+      id: json['id'] as String? ?? '',
       productId: json['productId'] as String? ?? '',
       productUnitId: json['productUnitId'] as String? ?? '',
       productName: json['productName'] as String? ?? '',
@@ -61,10 +69,12 @@ class OrderItemModel {
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
       unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
       lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? 0,
+      pricing: LinePricing.fromJson(json),
     );
   }
 
   OrderItem toEntity() => OrderItem(
+    id: id,
     productId: productId,
     productUnitId: productUnitId,
     productName: productName,
@@ -72,6 +82,7 @@ class OrderItemModel {
     quantity: quantity,
     unitPrice: unitPrice,
     lineTotal: lineTotal,
+    pricing: pricing,
   );
 }
 
@@ -99,6 +110,8 @@ class OrderModel {
     this.voucherDiscountAmount = 0,
     this.discountPercent = 0,
     this.discountAmount = 0,
+    this.isReplacement = false,
+    this.originalOrderId,
   });
 
   final String id;
@@ -123,6 +136,8 @@ class OrderModel {
   final double voucherDiscountAmount;
   final double discountPercent;
   final double discountAmount;
+  final bool isReplacement;
+  final String? originalOrderId;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     return OrderModel(
@@ -148,6 +163,8 @@ class OrderModel {
       voucherDiscountAmount: (json['voucherDiscountAmount'] as num?)?.toDouble() ?? 0,
       discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
       discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+      isReplacement: json['type'] == 'REPLACEMENT',
+      originalOrderId: json['originalOrderId'] as String?,
     );
   }
 
@@ -175,6 +192,8 @@ class OrderModel {
       voucherDiscountAmount: voucherDiscountAmount,
       discountPercent: discountPercent,
       discountAmount: discountAmount,
+      isReplacement: isReplacement,
+      originalOrderId: originalOrderId,
     );
   }
 }
@@ -199,6 +218,10 @@ class OrderSummaryModel {
   final DateTime createdAt;
   final OrderPaymentMethod paymentMethod;
   final String receiverName;
+
+  /// See `Order.isReplacement`; a row has no `type`, but any other order has
+  /// at least a shipping fee to pay.
+  bool get isReplacement => total == 0 && paymentMethod == OrderPaymentMethod.cod;
 
   factory OrderSummaryModel.fromJson(Map<String, dynamic> json) {
     return OrderSummaryModel(

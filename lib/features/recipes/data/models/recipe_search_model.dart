@@ -1,3 +1,4 @@
+import '../../../profile/data/models/allergen_model.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 
@@ -29,7 +30,20 @@ class RecipeSearchModel {
     this.ratingCount = 0,
     this.recipeStatus,
     this.uncatalogedTools = const {},
+    this.allergens = const [],
+    this.myAllergenWarnings = const [],
+    this.containsMyAllergens = false,
+    this.vegetarianStatus,
   });
+
+  /// `RecipeResponse.allergens` / `.myAllergenWarnings` (detail only, omitted
+  /// when null) and `RecipeSummaryResponse.containsMyAllergens` (search only).
+  final List<Allergen> allergens;
+  final List<Allergen> myAllergenWarnings;
+  final bool containsMyAllergens;
+
+  /// On both search rows and the full detail.
+  final VegetarianStatus? vegetarianStatus;
 
   /// `PUBLISHED` / `PERSONAL` / `DRAFT` ...
   final String? recipeStatus;
@@ -98,6 +112,10 @@ class RecipeSearchModel {
       steps: (json['steps'] as List? ?? const [])
           .map((e) => RecipeStep.fromJson(e as Map<String, dynamic>))
           .toList(),
+      allergens: allergenListFromJson(json['allergens']),
+      myAllergenWarnings: allergenListFromJson(json['myAllergenWarnings']),
+      containsMyAllergens: json['containsMyAllergens'] as bool? ?? false,
+      vegetarianStatus: VegetarianStatus.fromJson(json['vegetarianStatus'] as String?),
     );
   }
 
@@ -164,6 +182,10 @@ class RecipeSearchModel {
       isBookmarked: isBookmarked,
       isPersonal: recipeStatus == 'PERSONAL',
       uncatalogedTools: uncatalogedTools,
+      allergens: allergens,
+      myAllergenWarnings: myAllergenWarnings,
+      containsMyAllergens: containsMyAllergens,
+      vegetarianStatus: vegetarianStatus,
     );
   }
 }

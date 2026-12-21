@@ -139,7 +139,10 @@ GoRouter buildAppRouter(AuthSession session) {
         // edit form — used when "Sửa" is tapped on a detail screen that was
         // reached from a notification rather than from this list.
         builder: (context, state) =>
-            CustomerRequestQuoteScreen(initialEditQuote: state.extra is QuoteRequest ? state.extra as QuoteRequest : null),
+            CustomerRequestQuoteScreen(
+              initialEditQuote: state.extra is QuoteRequest ? state.extra as QuoteRequest : null,
+              initialItem: state.extra is QuoteItem ? state.extra as QuoteItem : null,
+            ),
       ),
       GoRoute(
         path: RoutePaths.customerRequestQuoteDetail,

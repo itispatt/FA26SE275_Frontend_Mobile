@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Required for all API/network calls, including streaming recipe videos
          from Cloudflare R2, in release builds (debug/profile variants already
          declare this for Flutter tooling). -->
@@ -6,6 +7,10 @@
     <!-- Required by image_picker for the "Máy ảnh" capture option on the AI
          ingredient scan screen. -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Declared by v_video_compressor, but only app-private cache files are
+         compressed, so the app doesn't need storage access. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
     <application
         android:allowBackup="false"
         android:label="BakeAI"

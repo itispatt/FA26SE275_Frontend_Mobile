@@ -7,6 +7,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../cart/domain/entities/cart.dart';
 import '../../../cart/presentation/cart_scope.dart';
@@ -14,6 +15,8 @@ import '../../../../core/api/product_service.dart';
 import '../../../../core/utils/currency_utils.dart';
 import '../../domain/entities/product.dart';
 import '../../../../core/network/api_error_messages.dart';
+import '../../../../core/utils/quantity_utils.dart';
+import '../../../quotes/domain/entities/quote_request.dart';
 
 /// Entry point for the product detail route. Resolves the [Product] first —
 /// [initialProduct] when the caller already has it (shop / home list, so the
@@ -40,10 +43,13 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   void initState() {
     super.initState();
     _product = widget.initialProduct;
-    if (_product == null) _load();
+    // A product from the list has no wholesale tiers: show it at once and
+    // complete it behind the scenes.
+    _load(silent: _product != null);
   }
 
-  Future<void> _load() async {
+  /// [silent] drops a failure: what is on screen stays usable.
+  Future<void> _load({bool silent = false}) async {
     setState(() {
       _isLoading = true;
       _error = null;
@@ -57,8 +63,10 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
       });
     } catch (e) {
       if (!mounted) return;
+      final message = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
+      if (_product != null && !silent) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       setState(() {
-        _error = displayErrorMessage(e, fallback: 'Không thể tải sản phẩm.');
+        _error = message;
         _isLoading = false;
       });
     }
@@ -67,7 +75,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   @override
   Widget build(BuildContext context) {
     final product = _product;
-    if (product != null) return _ProductDetailContent(product: product);
+    if (product != null) return _ProductDetailContent(product: product, onReload: _load);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
@@ -92,10 +100,85 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
   }
 }
 
+/// How many of the selected unit are sold at the lower price. The reason (they
+/// expire soon) is deliberately not stated here; the expiry date itself is
+/// shown neutrally at the end of the page.
+class _ExpiryDiscountNote extends StatelessWidget {
+  const _ExpiryDiscountNote({required this.unit});
+
+  final ProductUnit unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.success.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Giá ưu đãi', style: theme.titleSmall?.copyWith(color: AppColors.success)),
+          Text(
+            'Còn ${unit.expiryDiscountQuantity} ${unit.name} giá ${formatVnd(unit.expiryDiscountPrice!)}',
+            style: theme.bodyMedium,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WholesaleTiers extends StatelessWidget {
+  const _WholesaleTiers({required this.tiers, required this.baseUnitName, required this.onRequestQuote});
+
+  final List<WholesaleTier> tiers;
+  final String baseUnitName;
+  final VoidCallback onRequestQuote;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Giá đặt sỉ', style: theme.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
+        for (final tier in tiers)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Từ ${formatVnNumber(tier.minBaseQuantity)} $baseUnitName', style: theme.bodyMedium),
+                ),
+                Text('giảm ${formatVnNumber(tier.discountPercent)}%', style: theme.titleSmall),
+              ],
+            ),
+          ),
+        const SizedBox(height: AppSpacing.xs),
+        // The cart never gives these prices.
+        Text(
+          'Chỉ áp dụng khi gửi yêu cầu đặt sỉ. Bạn xem được giá dự kiến ngay khi chọn số lượng.',
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        AppButton(label: 'Gửi yêu cầu đặt sỉ', variant: AppButtonVariant.outline, onPressed: onRequestQuote),
+      ],
+    );
+  }
+}
+
 class _ProductDetailContent extends StatefulWidget {
-  const _ProductDetailContent({required this.product});
+  const _ProductDetailContent({required this.product, required this.onReload});
 
   final Product product;
+
+  /// Fetches the product again and rebuilds this with it.
+  final Future<void> Function() onReload;
 
   @override
   State<_ProductDetailContent> createState() => _ProductDetailContentState();
@@ -111,6 +194,19 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
     // Only sellable units are ever offered; `defaultUnit` prefers one that
     // can actually be bought at the current stock.
     _selectedUnit = widget.product.defaultUnit;
+  }
+
+  /// A reloaded product has new unit objects: keep the same unit and quantity
+  /// as far as they still exist.
+  @override
+  void didUpdateWidget(_ProductDetailContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final product = widget.product;
+    if (identical(product, oldWidget.product)) return;
+    _selectedUnit =
+        product.units.where((u) => u.id == _selectedUnit?.id && u.isActive && u.isSale).firstOrNull ?? product.defaultUnit;
+    final max = _maxQuantity;
+    if (max >= 1 && _quantity > max) _quantity = max;
   }
 
   double get _unitPrice => _selectedUnit?.price ?? widget.product.price;
@@ -138,24 +234,44 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm ${product.name} vào giỏ hàng')));
   }
 
-  void _buyNow() {
+  /// Opens a new wholesale request with this product, unit and quantity.
+  void _requestQuote() {
+    final product = widget.product;
+    final unit = _selectedUnit;
+    if (unit == null) return;
+    context.push(
+      RoutePaths.customerRequestQuote,
+      extra: QuoteItem(
+        productUnitId: unit.id,
+        quantity: _quantity,
+        productId: product.id,
+        productName: product.name,
+        sku: product.sku,
+        unitName: unit.name,
+      ),
+    );
+  }
+
+  Future<void> _buyNow() async {
     final product = widget.product;
     // Buy-now bypasses the shared cart entirely — it must not merge with
     // (or be affected by) whatever the user already has in their cart.
-    context.push(
+    final result = await context.push<CheckoutResult>(
       RoutePaths.customerCheckout,
       extra: CheckoutRequest(
         items: [CartItem(product: product, quantity: _quantity, unit: _selectedUnit)],
         isBuyNow: true,
       ),
     );
+    if (mounted && result == CheckoutResult.pricesChanged) await widget.onReload();
   }
 
   @override
   Widget build(BuildContext context) {
     final product = widget.product;
     final theme = Theme.of(context).textTheme;
-    final total = _unitPrice * _quantity;
+    final total = _selectedUnit?.totalFor(_quantity) ?? _unitPrice * _quantity;
+    final discounted = _selectedUnit?.discountedQuantity(_quantity) ?? 0;
     final hasDiscount = product.discountPercent > 0;
     // `_unitPrice` is already the discounted price the customer pays; the
     // strikethrough is the backend's undiscounted `sellingPrice`.
@@ -227,8 +343,8 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     Text(
                       formatVnd(_unitPrice),
@@ -299,6 +415,11 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             ),
           ),
 
+          if (_canBuy && _selectedUnit != null && _selectedUnit!.hasExpiryDiscount) ...[
+            const SizedBox(height: AppSpacing.md),
+            _ExpiryDiscountNote(unit: _selectedUnit!),
+          ],
+
           if (product.sellableUnits.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
             Text('Chọn đơn vị', style: theme.labelLarge),
@@ -343,6 +464,21 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             const SizedBox(height: AppSpacing.xs),
             Text('Đã đạt số lượng tồn kho tối đa.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
           ],
+          if (_canBuy && discounted > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            LinePriceBreakdown(
+              pricing: CartItem(product: product, quantity: _quantity, unit: _selectedUnit).pricing,
+              unitName: _selectedUnit!.name,
+            ),
+          ],
+          if (product.wholesaleTiers.isNotEmpty && !product.isDiscontinued && _selectedUnit != null) ...[
+            const Divider(height: AppSpacing.xl),
+            _WholesaleTiers(
+              tiers: product.wholesaleTiers,
+              baseUnitName: product.baseUnitName,
+              onRequestQuote: _requestQuote,
+            ),
+          ],
           const Divider(height: AppSpacing.xl),
           if (product.description.isNotEmpty) ...[
             Text('Mô tả', style: theme.titleMedium),
@@ -354,6 +490,15 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             Text('Hướng dẫn bảo quản', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(product.storageGuide!, style: theme.bodyMedium),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (product.nearestExpiryDate case final date?) ...[
+            Text('Hạn sử dụng gần nhất', style: theme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+              style: theme.bodyMedium,
+            ),
           ],
         ],
       ),

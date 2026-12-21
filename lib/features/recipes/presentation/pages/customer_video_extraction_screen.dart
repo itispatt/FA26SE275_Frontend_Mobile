@@ -10,9 +10,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import '../../data/services/recipe_video_compressor.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 
-/// What the customer picked in the "Tạo từ video" sheet (already validated
+/// What the customer picked in the "Trích xuất từ video" sheet (already validated
 /// against [VideoUploadLimits] and confirmed against the points price).
 class VideoExtractionRequest {
   const VideoExtractionRequest({required this.path, required this.fileName, required this.price});
@@ -35,9 +36,10 @@ enum VideoExtractionExit {
   pickAnotherVideo,
 }
 
-enum _Phase { uploading, extracting, failed }
+enum _Phase { optimizing, uploading, extracting, failed }
 
-/// Full-screen flow for `POST /media/videos` → `POST /recipes/video-extractions`
+/// Full-screen flow: shrink the video if that saves upload time, then
+/// `POST /media/videos` → `POST /recipes/video-extractions`
 /// (202 + job) → polling `GET .../jobs/{jobId}`. The BE runs the AI job in the
 /// background and de-duplicates by `mediaId`, so this screen:
 /// - keeps the uploaded `mediaId` so a retry doesn't re-upload (resubmitting
@@ -65,11 +67,16 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
 
   final _recipeService = RecipeService();
   final _loyaltyService = LoyaltyService();
+  final _compressor = RecipeVideoCompressor();
 
   _Phase _phase = _Phase.uploading;
+  double _optimizeProgress = 0;
   double _uploadProgress = 0;
   CancelToken? _uploadCancel;
   String? _mediaId;
+
+  /// Null until compression was attempted, so a failed upload doesn't redo it.
+  ({String path, String fileName})? _uploadFile;
   VideoExtractionException? _error;
   int? _balanceAfter;
 
@@ -90,6 +97,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     _ticker?.cancel();
     _busyTicker?.cancel();
     _uploadCancel?.cancel();
+    _compressor.dispose();
     super.dispose();
   }
 
@@ -107,15 +115,19 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       _uploadCancel = cancel;
     });
     try {
+      final file = _uploadFile ??= await _optimize(cancel);
+      if (!mounted || cancel.isCancelled) return false;
+      setState(() => _phase = _Phase.uploading);
       final id = await _recipeService.uploadVideo(
-        widget.request.path,
-        fileName: widget.request.fileName,
+        file.path,
+        fileName: file.fileName,
         cancelToken: cancel,
         onProgress: (p) {
           if (mounted) setState(() => _uploadProgress = p);
         },
       );
       _mediaId = id;
+      _compressor.dispose();
       return mounted;
     } on VideoExtractionException catch (e) {
       if (mounted) _fail(e, refreshBalance: false);
@@ -126,6 +138,28 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     } finally {
       _uploadCancel = null;
     }
+  }
+
+  /// The compressed file, or the original when compressing doesn't help.
+  Future<({String path, String fileName})> _optimize(CancelToken cancel) async {
+    final VideoExtractionRequest(:path, :fileName) = widget.request;
+    final compressed = await _compressor.compress(
+      path,
+      cancelToken: cancel,
+      onStart: () {
+        if (!mounted) return;
+        setState(() {
+          _phase = _Phase.optimizing;
+          _optimizeProgress = 0;
+        });
+      },
+      onProgress: (p) {
+        if (mounted) setState(() => _optimizeProgress = p);
+      },
+    );
+    if (compressed == null) return (path: path, fileName: fileName);
+    // The output is always MP4, and the BE labels the video by its extension.
+    return (path: compressed, fileName: fileName.replaceFirst(RegExp(r'\.[^.]*$'), '.mp4'));
   }
 
   Future<void> _extract() async {
@@ -149,8 +183,8 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         SnackBar(
           content: Text(
             price == null || done.reused
-                ? 'Đã tạo công thức cá nhân từ video'
-                : 'Đã tạo công thức cá nhân, đã dùng $price điểm',
+                ? 'Đã trích xuất công thức cá nhân từ video'
+                : 'Đã trích xuất công thức cá nhân, đã dùng $price điểm',
           ),
         ),
       );
@@ -204,7 +238,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
         title: const Text('Thử lại?'),
         content: Text(
           '${price == null ? 'Lần thử này sẽ trừ điểm thưởng.' : 'Lần thử này sẽ trừ $price điểm.'} '
-          'Nếu video không phải công thức, điểm sẽ không được hoàn.',
+          'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
@@ -222,11 +256,18 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   void _exit(VideoExtractionExit exit) => context.pop(exit);
 
   Future<void> _confirmLeave() async {
-    final uploading = _phase == _Phase.uploading;
+    final optimizing = _phase == _Phase.optimizing;
+    final uploading = optimizing || _phase == _Phase.uploading;
     final leave = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(uploading ? 'Huỷ tải video?' : 'AI đang xử lý'),
+        title: Text(
+          optimizing
+              ? 'Huỷ xử lý video?'
+              : uploading
+              ? 'Huỷ tải video?'
+              : 'AI đang xử lý',
+        ),
         content: Text(
           uploading
               ? 'Chưa có điểm nào bị trừ. Bạn có thể chọn lại video sau.'
@@ -236,7 +277,13 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(uploading ? 'Huỷ tải lên' : 'Thoát'),
+            child: Text(
+              optimizing
+                  ? 'Huỷ xử lý'
+                  : uploading
+                  ? 'Huỷ tải lên'
+                  : 'Thoát',
+            ),
           ),
         ],
       ),
@@ -261,7 +308,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Tạo công thức từ video'),
+          title: const Text('Trích xuất công thức từ video'),
           automaticallyImplyLeading: false,
           leading: IconButton(
             icon: Icon(failed ? Icons.arrow_back : Icons.close),
@@ -273,7 +320,18 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: switch (_phase) {
-              _Phase.uploading => _buildUploading(),
+              _Phase.optimizing => _buildProgress(
+                icon: Icons.movie_filter_outlined,
+                title: 'Đang tối ưu video…',
+                progress: _optimizeProgress,
+                note: 'Giảm dung lượng để tải lên nhanh hơn. Chưa trừ điểm ở bước này.',
+              ),
+              _Phase.uploading => _buildProgress(
+                icon: Icons.cloud_upload_outlined,
+                title: 'Đang tải video lên…',
+                progress: _uploadProgress,
+                note: 'Chưa trừ điểm ở bước này.',
+              ),
               _Phase.extracting => _buildExtracting(),
               _Phase.failed => _buildFailed(_error!),
             },
@@ -283,22 +341,31 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     );
   }
 
-  Widget _buildUploading() {
+  Widget _buildProgress({
+    required IconData icon,
+    required String title,
+    required double progress,
+    required String note,
+  }) {
     final theme = Theme.of(context).textTheme;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.cloud_upload_outlined, size: 56, color: AppColors.primary),
+        Icon(icon, size: 56, color: AppColors.primary),
         const SizedBox(height: AppSpacing.base),
-        Text('Đang tải video lên…', style: theme.titleMedium),
+        Text(title, style: theme.titleMedium),
         const SizedBox(height: AppSpacing.xs),
         Text(widget.request.fileName, style: theme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: AppSpacing.base),
-        LinearProgressIndicator(value: _uploadProgress == 0 ? null : _uploadProgress),
+        LinearProgressIndicator(value: progress == 0 ? null : progress),
         const SizedBox(height: AppSpacing.xs),
-        Text('${(_uploadProgress * 100).round()}%', style: theme.bodySmall),
+        Text('${(progress * 100).round()}%', style: theme.bodySmall),
         const SizedBox(height: AppSpacing.lg),
-        Text('Chưa trừ điểm ở bước này.', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+        Text(
+          note,
+          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+          textAlign: TextAlign.center,
+        ),
       ],
     );
   }
@@ -340,14 +407,14 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       _ when e.isConnectionLost => ('Chưa rõ kết quả', Icons.wifi_off),
       _ when e.isInsufficientPoints => ('Không đủ điểm thưởng', Icons.toll_outlined),
       _ when e.isFeatureDisabled => ('Tạm thời chưa khả dụng', Icons.block),
-      _ when e.code == 'NOT_A_RECIPE' => ('Không phải video công thức', Icons.videocam_off_outlined),
-      _ => ('Không thể tạo công thức', Icons.error_outline),
+      _ when e.code == 'NOT_A_RECIPE' => ('Không phải video làm bánh', Icons.videocam_off_outlined),
+      _ => ('Không thể trích xuất công thức', Icons.error_outline),
     };
     final pointsLine = switch (e.points) {
       PointsOutcome.notCharged => 'Bạn chưa bị trừ điểm.',
       PointsOutcome.refunded => 'Điểm đã được hoàn lại.',
       PointsOutcome.kept => 'Điểm đã trừ cho lần này sẽ không được hoàn.',
-      PointsOutcome.unknown => 'Công thức có thể đã được tạo và điểm có thể đã bị trừ.',
+      PointsOutcome.unknown => 'Công thức có thể đã được trích xuất và điểm có thể đã bị trừ.',
     };
     final pointsColor = e.points == PointsOutcome.kept || e.points == PointsOutcome.unknown
         ? AppColors.destructive
