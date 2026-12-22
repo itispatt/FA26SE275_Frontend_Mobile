@@ -7,11 +7,14 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_search_field.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -356,25 +359,12 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: AppSearchField(
                     controller: _search,
-                    decoration: InputDecoration(
-                      hintText: 'Tìm công thức theo tên',
-                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _search,
-                        builder: (context, value, _) => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (value.text.isNotEmpty)
-                              IconButton(icon: const Icon(Icons.close), tooltip: 'Xóa', onPressed: _clearSearch),
-                            IconButton(icon: const Icon(Icons.search), tooltip: 'Tìm kiếm', onPressed: _applySearch),
-                          ],
-                        ),
-                      ),
-                    ),
-                    textInputAction: TextInputAction.search,
+                    hintText: 'Tìm công thức theo tên',
+                    onSearch: _applySearch,
                     onChanged: _onSearchChanged,
-                    onSubmitted: (_) => _applySearch(),
+                    onClear: _clearSearch,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -692,16 +682,6 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   }
 }
 
-/// `9905` -> `9.905`, same grouping as [formatVnd].
-String _groupThousands(int value) {
-  final digits = value.abs().toString();
-  final buffer = StringBuffer(value < 0 ? '-' : '');
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-    buffer.write(digits[i]);
-  }
-  return buffer.toString();
-}
 
 /// Empty state of the video picker: a dashed drop-zone-style target with the
 /// accepted formats and size limit underneath. Disabled when [onTap] is null.
@@ -900,7 +880,7 @@ class _VideoPointsCard extends StatelessWidget {
                     style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
                     children: [
                       TextSpan(
-                        text: '${_groupThousands(balance.balance)} điểm',
+                        text: '${formatThousands(balance.balance)} điểm',
                         style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -908,25 +888,15 @@ class _VideoPointsCard extends StatelessWidget {
                 ),
                 if (!enough)
                   Text(
-                    'Cần thêm ${_groupThousands(price - balance.balance)} điểm',
+                    'Cần thêm ${formatThousands(price - balance.balance)} điểm',
                     style: theme.bodySmall?.copyWith(color: AppColors.destructive),
                   ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-            decoration: BoxDecoration(
-              color: (enough ? AppColors.primary : AppColors.destructive).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.full),
-            ),
-            child: Text(
-              '−${_groupThousands(price)} điểm',
-              style: theme.labelMedium?.copyWith(
-                color: enough ? AppColors.primary : AppColors.destructive,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          StatusToneBadge(
+            label: '−${formatThousands(price)} điểm',
+            tone: enough ? StatusTone.info : StatusTone.danger,
           ),
           const SizedBox(width: AppSpacing.xs),
           const Icon(Icons.chevron_right, color: AppColors.mutedForeground),

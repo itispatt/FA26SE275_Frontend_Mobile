@@ -51,3 +51,24 @@ class StateMessage extends StatelessWidget {
     );
   }
 }
+
+/// One-line failed load inside a screen that otherwise works (a section, a field's options): red
+/// error icon, the message, and a "Thử lại" text button on the right.
+class InlineErrorMessage extends StatelessWidget {
+  const InlineErrorMessage({super.key, required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(Icons.error_outline, size: 16, color: AppColors.destructive),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+        TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+      ],
+    );
+  }
+}

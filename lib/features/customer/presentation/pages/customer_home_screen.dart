@@ -7,6 +7,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/notification_bell_button.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_section_header.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -200,7 +201,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     if (!_productsLoading && _productsError == null && _products.isEmpty) return const [];
     return [
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeader(
+      AppSectionHeader(
         title: 'Sản phẩm mới',
         actionLabel: 'Xem tất cả',
         onAction: () => context.go(RoutePaths.customerShop),
@@ -228,14 +229,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   List<Widget> _recommendationSection() {
     if (!_isCustomer) return const [];
-    final theme = Theme.of(context).textTheme;
     return [
       const SizedBox(height: AppSpacing.lg),
-      const _SectionHeader(title: 'Gợi ý riêng cho bạn'),
-      const SizedBox(height: 2),
-      Text(
-        'Dựa trên món bạn đã xem, trình độ và sở thích',
-        style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+      const AppSectionHeader(
+        title: 'Gợi ý riêng cho bạn',
+        subtitle: 'Dựa trên món bạn đã xem, trình độ và sở thích',
       ),
       const SizedBox(height: AppSpacing.md),
       if (_recommendationsLoading) ...[
@@ -349,32 +347,6 @@ class _AiHeroCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Section heading (titleLarge) with an optional trailing text action.
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.actionLabel, this.onAction});
-
-  final String title;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
-        if (actionLabel != null)
-          TextButton(
-            onPressed: onAction,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [Text(actionLabel!), const Icon(Icons.chevron_right, size: 18)],
-            ),
-          ),
-      ],
     );
   }
 }
