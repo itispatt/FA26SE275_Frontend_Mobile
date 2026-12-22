@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
@@ -100,22 +101,17 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
     setState(() => _submitted = true);
     if ([_bankError, _otherBankError, _accountError, _holderError].any((e) => e != null)) return;
     final holder = _accountHolder.text.trim().toUpperCase();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Kiểm tra lại thông tin'),
-        content: Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Kiểm tra lại thông tin',
+      message:
           '$_bankName\n${_accountNumber.text}\n$holder\n\n'
           'Cửa hàng sẽ chuyển ${formatVnd(widget.order.total)} vào tài khoản này. '
           'Yêu cầu đã gửi thì không sửa được.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Sửa lại')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gửi yêu cầu')),
-        ],
-      ),
+      confirmLabel: 'Gửi yêu cầu',
+      cancelLabel: 'Sửa lại',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _isSending = true);

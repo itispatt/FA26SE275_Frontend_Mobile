@@ -5,6 +5,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../domain/entities/customer_address.dart';
@@ -84,18 +85,14 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
   }
 
   Future<void> _delete(CustomerAddress address) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa địa chỉ?'),
-        content: Text('Xóa địa chỉ của ${address.receiverName}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Hủy')),
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xóa')),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa địa chỉ?',
+      message: 'Xóa địa chỉ của ${address.receiverName}?',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (confirmed ?? false) {
+    if (confirmed) {
       try {
         await _service.delete(address.id);
         _load();

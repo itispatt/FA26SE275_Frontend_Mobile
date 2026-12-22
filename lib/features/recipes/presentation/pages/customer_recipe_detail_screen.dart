@@ -10,6 +10,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/difficulty_style.dart';
 import '../../../../shared/widgets/rating_bar.dart';
@@ -342,22 +343,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// PERSONAL recipes only (the owner's own). Customers can't edit a recipe
   /// on mobile — only delete it — so this leaves the screen on success.
   Future<void> _deleteRecipe() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Xóa công thức?'),
-        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Xóa công thức?',
+      message: 'Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     try {
       await _recipeService.deleteRecipe(_recipe.id);
       if (!mounted) return;
@@ -1461,22 +1454,14 @@ class _ReviewsTabState extends State<_ReviewsTab> {
   }
 
   Future<void> _confirmDelete(BuildContext context, Comment comment) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa bình luận'),
-        content: const Text('Bạn có chắc muốn xóa bình luận này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa bình luận',
+      message: 'Bạn có chắc muốn xóa bình luận này?',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (confirmed == true) await _runBusy(comment.id, () => widget.onDelete(comment));
+    if (confirmed) await _runBusy(comment.id, () => widget.onDelete(comment));
   }
 }
 

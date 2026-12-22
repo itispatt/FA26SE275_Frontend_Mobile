@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
@@ -242,22 +243,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   Future<bool> _confirmCancel(Order order) async {
     final message = cancelConfirmationMessage(order);
     if (message == null) return true;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Hủy đơn hàng'),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ đơn')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Hủy đơn'),
-          ),
-        ],
-      ),
+    return showConfirmDialog(
+      context,
+      title: 'Hủy đơn hàng',
+      message: message,
+      confirmLabel: 'Hủy đơn',
+      cancelLabel: 'Giữ đơn',
+      destructive: true,
     );
-    return confirmed ?? false;
   }
 
   Future<void> _cancel() async {

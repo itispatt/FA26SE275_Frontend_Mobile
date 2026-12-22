@@ -5,6 +5,7 @@ import '../../../../core/constants/api_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 
 /// True when [url] is where PayOS sends the browser after the customer paid
 /// or cancelled — the backend's `PAYOS_RETURN_URL` / `PAYOS_CANCEL_URL`.
@@ -124,19 +125,15 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
     if (_error != null) return Navigator.of(context).pop();
     if (_isConfirmingExit) return;
     _isConfirmingExit = true;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Thoát thanh toán?'),
-        content: const Text('Đơn hàng đã được tạo. Bạn có thể thanh toán lại trong chi tiết đơn.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Thoát')),
-        ],
-      ),
+    final leave = await showConfirmDialog(
+      context,
+      title: 'Thoát thanh toán?',
+      message: 'Đơn hàng đã được tạo. Bạn có thể thanh toán lại trong chi tiết đơn.',
+      confirmLabel: 'Thoát',
+      cancelLabel: 'Ở lại',
     );
     _isConfirmingExit = false;
-    if (leave == true && mounted) Navigator.of(context).pop();
+    if (leave && mounted) Navigator.of(context).pop();
   }
 
   @override

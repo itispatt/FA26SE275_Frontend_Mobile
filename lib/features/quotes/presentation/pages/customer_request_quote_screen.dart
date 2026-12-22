@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -24,6 +25,7 @@ import '../../data/models/create_quote_request_dto.dart';
 import '../../domain/entities/quote_request.dart';
 import '../../domain/quote_price_estimator.dart';
 import '../../../../core/network/api_error_messages.dart';
+import '../quote_dialogs.dart';
 import '../quote_status_style.dart';
 
 class CustomerRequestQuoteScreen extends StatefulWidget {
@@ -577,18 +579,12 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   Future<void> _closeForm() async {
     if (_isSubmitting) return;
     if (_formState() != _formSnapshot) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Bỏ nội dung đã nhập?'),
-          content: const Text('Các thay đổi trong yêu cầu này sẽ không được lưu.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Ở lại')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Bỏ')),
-          ],
-        ),
+      final discard = await confirmDiscard(
+        context,
+        title: 'Bỏ nội dung đã nhập?',
+        message: 'Các thay đổi trong yêu cầu này sẽ không được lưu.',
       );
-      if (discard != true || !mounted) return;
+      if (!discard || !mounted) return;
     }
     setState(() => _showForm = false);
   }
@@ -649,18 +645,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   }
 
   Future<void> _cancelQuote(QuoteRequest quote) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hủy yêu cầu đặt sỉ'),
-        content: const Text('Bạn có chắc muốn hủy yêu cầu này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hủy yêu cầu')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    if (!await confirmCancelQuote(context)) return;
     try {
       final result = await _quoteService.cancel(quote.id);
       if (!mounted) return;

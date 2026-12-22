@@ -8,6 +8,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -595,23 +596,17 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
     final video = _video;
     if (video == null) return;
     final price = _balance?.recipeVideoPrice;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Xác nhận dùng điểm'),
-        content: Text(
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Xác nhận dùng điểm',
+      message:
           '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
           'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn. '
           'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.\n\n'
           '$aiRecipeNotice',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Đồng ý')),
-        ],
-      ),
+      confirmLabel: 'Đồng ý',
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     Navigator.of(context).pop(VideoExtractionRequest(path: video.path, fileName: _videoName!, price: price));
   }
 
