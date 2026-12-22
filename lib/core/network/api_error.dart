@@ -29,3 +29,15 @@ String? backendErrorCode(Object error) {
   }
   return null;
 }
+
+/// The backend's `data` object of a failed response (ids, names, quantities
+/// that go with `code`). Empty when there is none.
+Map<String, dynamic> backendErrorData(Object error) {
+  if (error is DioException) {
+    final body = error.response?.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+  }
+  return const {};
+}

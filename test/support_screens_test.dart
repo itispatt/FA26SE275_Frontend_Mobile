@@ -138,13 +138,13 @@ void main() {
     });
 
     testWidgets('an order that stopped qualifying goes back with a Vietnamese reason', (tester) async {
-      final service = _FakeService()..refundErrorCode = 'REFUND_NOT_ALLOWED';
+      final service = _FakeService()..refundErrorCode = 'REFUND_ORDER_STATUS_INVALID';
       final results = await _open(tester, RefundRequestScreen(order: _order, service: service));
       await _fillRefund(tester);
       await tester.tap(find.widgetWithText(TextButton, 'Gửi yêu cầu'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('không còn đủ điều kiện hoàn tiền'), findsOneWidget);
+      expect(find.textContaining('Chỉ hoàn tiền cho đơn đã hủy'), findsOneWidget);
       expect(results, [true]);
     });
 

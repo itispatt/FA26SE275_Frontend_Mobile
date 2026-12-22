@@ -80,7 +80,7 @@ class SupportRequest {
 const lateBeforeShippingAfter = Duration(hours: 48);
 
 /// Mirrors `SupportRequestServiceImpl.createComplaint`, which answers every
-/// violation with the same `INVALID_REQUEST_STATE` — so the app has to not
+/// violation with a `COMPLAINT_*` code — so the app has to not
 /// offer what would be refused. (Whether a refund can be asked for depends on
 /// the payment, which only the backend knows: `SupportService.canRequestRefund`.)
 bool canReportLateDelivery(Order order, List<SupportRequest> requests, {DateTime? now}) {

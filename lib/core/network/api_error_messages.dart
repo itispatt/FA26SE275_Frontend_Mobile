@@ -68,6 +68,20 @@ const Map<String, String> _messagesByCode = {
   'PRODUCT_UNIT_NOT_FOUND': 'Có sản phẩm trong đơn không còn tồn tại, vui lòng xóa khỏi giỏ và thêm lại.',
   'PRODUCT_WEIGHT_MISSING': 'Có sản phẩm chưa có khối lượng nên chưa tính được phí vận chuyển.',
   'INSUFFICIENT_STOCK': 'Có sản phẩm không đủ hàng trong kho.',
+  'EXPIRY_DISCOUNT_STOCK_CHANGED':
+      'Số lượng hàng giảm giá sắp hết hạn đã thay đổi. Vui lòng kiểm tra giỏ hàng và đặt lại đơn.',
+  'PRODUCT_DISCONTINUED': 'Có sản phẩm trong đơn đã ngừng bán.',
+  'COMBO_REQUIREMENTS_INCOMPLETE': 'Có combo trong đơn tạm thời không bán được.',
+  'PRODUCT_UNIT_INACTIVE': 'Đơn vị của sản phẩm không còn được sử dụng. Hãy chọn đơn vị khác.',
+  'PRODUCT_BASE_UNIT_MISSING': 'Sản phẩm chưa có đơn vị gốc. Vui lòng liên hệ cửa hàng.',
+  'QUANTITY_OUT_OF_RANGE': 'Số lượng quá lớn hoặc quá nhỏ.',
+  'PRODUCT_NOT_FOUND': 'Không tìm thấy sản phẩm, có thể đã ngừng bán.',
+  'KEYWORD_TOO_LONG': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
+  'STOCK_DATA_INCONSISTENT': 'Kho hàng đang có lỗi dữ liệu. Vui lòng liên hệ cửa hàng.',
+  'FORBIDDEN': 'Bạn không có quyền thực hiện thao tác này.',
+  'ORDER_RESERVATION_NOT_ACTIVE': 'Đơn không còn được giữ hàng nên không thể tạo lại liên kết thanh toán.',
+  'LOT_LOCKED_BY_STOCKTAKE': 'Kho đang kiểm kê sản phẩm của đơn này. Vui lòng thử lại sau.',
+  'STOCK_RESTORE_LOT_MISSING': 'Chưa hủy được đơn do lỗi dữ liệu kho. Vui lòng liên hệ cửa hàng.',
 
   // Cart (`CartErrorCode`)
   'CART_PRODUCT_NOT_FOUND': 'Sản phẩm đã ngừng bán hoặc không còn tồn tại.',
@@ -84,9 +98,15 @@ const Map<String, String> _messagesByCode = {
   'CUSTOMER_NOT_FOUND': 'Không tìm thấy thông tin khách hàng.',
 
   // Refunds and complaints (`SupportErrorCode`)
-  'REFUND_NOT_ALLOWED': 'Đơn này không còn đủ điều kiện hoàn tiền, hoặc đã có yêu cầu đang xử lý.',
-  // One code for several causes; the app's own checks leave these two.
-  'INVALID_REQUEST_STATE': 'Đơn đã đổi trạng thái hoặc đã có yêu cầu đang xử lý, nên không gửi thêm được.',
+  'REFUND_ORDER_STATUS_INVALID': 'Chỉ hoàn tiền cho đơn đã hủy hoặc đã trả hàng.',
+  'REFUND_ORDER_NOT_PAID': 'Đơn này chưa thanh toán nên không có khoản cần hoàn.',
+  'REFUND_ALREADY_REQUESTED': 'Đơn này đã có yêu cầu hoàn tiền.',
+  'COMPLAINT_ORDER_STATUS_INVALID': 'Trạng thái đơn không cho phép khiếu nại này.',
+  'COMPLAINT_REPLACEMENT_NOT_ALLOWED': 'Đơn gửi bù không báo thiếu hàng được.',
+  'COMPLAINT_ITEMS_REQUIRED': 'Hãy chọn sản phẩm bị thiếu.',
+  'COMPLAINT_EVIDENCE_REQUIRED': 'Hãy thêm ít nhất một ảnh.',
+  'COMPLAINT_ALREADY_EXISTS': 'Đơn này đã có khiếu nại cùng lý do.',
+  'COMPLAINT_ITEMS_INVALID': 'Số lượng thiếu không được lớn hơn số đã mua.',
   'FILE_REQUIRED': 'Ảnh không hợp lệ, hãy chọn ảnh khác.',
   'FILE_TOO_LARGE': 'Ảnh quá lớn (tối đa 5MB).',
   'INVALID_FILE_TYPE': 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.',
@@ -101,61 +121,24 @@ const Map<String, String> _messagesByCode = {
   'SYSTEM_RECEIPT_CATEGORY_MISSING': 'Hệ thống đang gặp sự cố cấu hình. Vui lòng liên hệ cửa hàng.',
 };
 
-/// Product and Warehouse use these codes for many different cases, so only
-/// the backend's `message` tells them apart (see [_messagesByBackendText]).
-const Set<String> _sharedCodes = {'CONFLICT', 'NOT_FOUND', 'INVALID_REQUEST'};
-
-/// Vietnamese text for errors with a [_sharedCodes] code or no code at all,
-/// keyed on the backend's exact message, so an entry stops working if the
-/// backend rewords it. Temporary: move a case to [_messagesByCode] once it
-/// has its own code. Only cases a customer can reach; the web app's
-/// `apiErrorPhrases.ts` has the staff ones (`FE/ERROR_CLASSIFICATION.csv`).
-const Map<String, String> _messagesByBackendText = {
-  // Product
-  'Active unit was not found for this product': 'Đơn vị của sản phẩm không còn được sử dụng. Hãy chọn đơn vị khác.',
-  'Product has no active base unit': 'Có sản phẩm hiện chưa bán được. Vui lòng chọn sản phẩm khác.',
-  'Product or category was not found': 'Không tìm thấy sản phẩm, có thể đã ngừng bán.',
-  'Brand filter cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
-  'Product name search cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
-  'Product search cannot exceed 255 characters': 'Từ khóa tìm kiếm không được dài quá 255 ký tự.',
-  'Product or combo component is discontinued or incomplete': 'Có sản phẩm trong đơn đã ngừng bán.',
-
-  // Stock
-  'Converted stock quantity exceeds the database precision limit': 'Số lượng quá lớn. Hãy giảm số lượng.',
-  'Order reservation is no longer active': 'Đơn không còn được giữ hàng nên không thể tạo lại liên kết thanh toán.',
-  'Số lượng hàng giảm giá sắp hết hạn đã thay đổi. Vui lòng kiểm tra giỏ hàng và đặt lại đơn.':
-      'Số lượng hàng giảm giá sắp hết hạn đã thay đổi. Vui lòng kiểm tra giỏ hàng và đặt lại đơn.',
-  'A stock-out lot is missing; inventory cannot be restored safely':
-      'Chưa hủy được đơn do lỗi dữ liệu kho. Vui lòng liên hệ cửa hàng.',
-
-  // Framework errors, no code
-  'Authentication is required or the access token is invalid or expired':
-      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-  'Access denied': 'Bạn không có quyền thực hiện thao tác này.',
-  'Media was modified by another request. Please retry.': 'Dữ liệu vừa được thay đổi. Hãy tải lại và thử lại.',
-  'Uploaded file or request exceeds the allowed size': 'Tệp tải lên quá lớn.',
-
-  // Refund form `@Valid` messages, already Vietnamese
-  'Vui lòng chọn ngân hàng': 'Vui lòng chọn ngân hàng.',
-  'Vui lòng nhập số tài khoản': 'Vui lòng nhập số tài khoản.',
-  'Số tài khoản gồm 6-20 chữ số': 'Số tài khoản gồm 6-20 chữ số.',
-  'Vui lòng nhập tên chủ tài khoản': 'Vui lòng nhập tên chủ tài khoản.',
-};
-
-/// Same as [_messagesByBackendText], for messages that end with an id.
-const Map<String, String> _messagesByBackendPrefix = {
-  'Inventory adjustment would make stock negative for product: ':
-      'Kho hàng đang có lỗi dữ liệu. Vui lòng liên hệ cửa hàng.',
-  'Product is discontinued: ': 'Có sản phẩm trong đơn đã ngừng bán.',
-  'Lot is locked by an active stocktake: ': 'Kho đang kiểm kê sản phẩm của đơn này. Vui lòng thử lại sau.',
-};
-
-String? _translateBackendText(String? text) {
-  if (text == null) return null;
-  final exact = _messagesByBackendText[text];
-  if (exact != null) return exact;
-  for (final entry in _messagesByBackendPrefix.entries) {
-    if (text.startsWith(entry.key)) return entry.value;
+/// Messages that name the product or the quantity left, from the response's
+/// `data`. Null when `data` lacks what the sentence needs, so the caller falls
+/// back to the plain text. For a combo the `productId`/`productName` are the
+/// missing component, not the combo in the cart.
+String? _dynamicMessage(String code, Map<String, dynamic> data) {
+  final name = data['productName'];
+  switch (code) {
+    case 'INSUFFICIENT_STOCK':
+      final available = data['available'];
+      if (name is! String || available is! num || data['quantityUnit'] != 'BASE') return null;
+      if (available <= 0) return '"$name" đã hết hàng.';
+      final unit = data['unitName'];
+      final qty = available == available.truncate() ? available.toInt().toString() : available.toString();
+      return unit is String ? '"$name" chỉ còn $qty $unit.' : '"$name" chỉ còn $qty.';
+    case 'PRODUCT_DISCONTINUED':
+      return name is String ? '"$name" đã ngừng bán.' : null;
+    case 'COMBO_REQUIREMENTS_INCOMPLETE':
+      return name is String ? '"$name" tạm thời không bán được.' : null;
   }
   return null;
 }
@@ -174,12 +157,12 @@ const Set<String> voucherErrorCodes = {
 
 bool isVoucherError(Object error) => voucherErrorCodes.contains(backendErrorCode(error));
 
-/// The Vietnamese message for [error], from its `code`, or from the backend's
-/// text when the code is shared or missing. Null when there is none yet.
+/// The Vietnamese message for [error], from its `code`. Null when there is
+/// none yet (an error without a `code` is never matched on the backend's text).
 String? knownApiErrorMessage(Object error) {
   final code = backendErrorCode(error);
-  if (code != null && !_sharedCodes.contains(code)) return _messagesByCode[code];
-  return _translateBackendText(backendErrorMessage(error));
+  if (code == null) return null;
+  return _dynamicMessage(code, backendErrorData(error)) ?? _messagesByCode[code];
 }
 
 /// Logs an error response that has no Vietnamese text yet, so it can be added.

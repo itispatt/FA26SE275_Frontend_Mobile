@@ -84,14 +84,33 @@ void main() {
       }
     });
 
-    test('tells shared codes apart by the backend message', () {
+    test('maps the order codes, naming the product from `data` when there is one', () {
+      expect(apiErrorMessage(_dioError({'code': 'ORDER_RESERVATION_NOT_ACTIVE'})), contains('giữ hàng'));
+      expect(apiErrorMessage(_dioError({'code': 'PRODUCT_DISCONTINUED'})), 'Có sản phẩm trong đơn đã ngừng bán.');
       expect(
-        apiErrorMessage(_dioError({'code': 'CONFLICT', 'message': 'Order reservation is no longer active'})),
-        contains('giữ hàng'),
+        apiErrorMessage(_dioError({'code': 'PRODUCT_DISCONTINUED', 'data': {'productName': 'Bột mì'}})),
+        '"Bột mì" đã ngừng bán.',
       );
       expect(
-        apiErrorMessage(_dioError({'code': 'CONFLICT', 'message': 'Product is discontinued: 5f0c2f6e'})),
-        'Có sản phẩm trong đơn đã ngừng bán.',
+        apiErrorMessage(_dioError({
+          'code': 'INSUFFICIENT_STOCK',
+          'data': {'productName': 'Bột mì', 'available': 4, 'quantityUnit': 'BASE', 'unitName': 'gói'},
+        })),
+        '"Bột mì" chỉ còn 4 gói.',
+      );
+      expect(
+        apiErrorMessage(_dioError({
+          'code': 'INSUFFICIENT_STOCK',
+          'data': {'productName': 'Bột mì', 'available': 0, 'quantityUnit': 'BASE'},
+        })),
+        '"Bột mì" đã hết hàng.',
+      );
+    });
+
+    test('a shared code or an error without a code is never matched on the backend text', () {
+      expect(
+        apiErrorMessage(_dioError({'code': 'CONFLICT', 'message': 'Order reservation is no longer active'}), fallback: 'X'),
+        'X',
       );
     });
 
@@ -102,11 +121,12 @@ void main() {
       );
     });
 
-    test('translates known errors without a code', () {
+    test('translates FORBIDDEN, and falls back for an error without a code', () {
       expect(
-        apiErrorMessage(_dioError({'message': 'Access denied'}, status: 403)),
+        apiErrorMessage(_dioError({'code': 'FORBIDDEN', 'message': 'Access denied'}, status: 403)),
         'Bạn không có quyền thực hiện thao tác này.',
       );
+      expect(apiErrorMessage(_dioError({'message': 'Access denied'}, status: 403), fallback: 'X'), 'X');
     });
 
     test('never returns a raw exception dump', () {

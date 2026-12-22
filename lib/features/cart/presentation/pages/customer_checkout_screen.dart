@@ -459,6 +459,13 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   /// `POST /orders` was rejected, so no order exists and the form is kept as
   /// is. A voucher-caused rejection (ran out, expired, limit reached since it
   /// was validated) also drops the voucher so the next attempt omits it.
+  static const _stockChangedCodes = {
+    'EXPIRY_DISCOUNT_STOCK_CHANGED',
+    'INSUFFICIENT_STOCK',
+    'PRODUCT_DISCONTINUED',
+    'COMBO_REQUIREMENTS_INCOMPLETE',
+  };
+
   void _handleCreateError(Object error) {
     var message = apiErrorMessage(
       error,
@@ -468,11 +475,11 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       message =
           '$message Mã giảm giá đã được bỏ và đơn hàng chưa được tạo. Bạn có thể chọn mã khác hoặc đặt lại không dùng mã.';
       unawaited(_pricing?.removeVoucher());
-    } else if (backendErrorCode(error) == 'CONFLICT') {
-      // Stock (usually the near-expiry part) moved since these lines were
-      // priced. Every amount here is now stale, so go back to the screen that
-      // can show the new ones: the cart, or the product for a buy-now.
-      message = 'Hàng giảm giá hoặc tồn kho vừa thay đổi nên đơn chưa được tạo. Hãy kiểm tra lại giá rồi đặt lại.';
+    } else if (_stockChangedCodes.contains(backendErrorCode(error))) {
+      // Stock (the near-expiry part, or a whole line) moved since these lines
+      // were priced. Every amount here is now stale, so go back to the screen
+      // that can show the new ones: the cart, or the product for a buy-now.
+      message = '$message Đơn chưa được tạo. Hãy kiểm tra lại giỏ hàng rồi đặt lại.';
       if (!_isBuyNow) unawaited(CartScope.of(context).refresh());
       if (context.canPop()) context.pop(CheckoutResult.pricesChanged);
     } else if (backendErrorCode(error) == 'SHIPPING_RATE_NOT_FOUND') {
