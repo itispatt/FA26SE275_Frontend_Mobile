@@ -153,11 +153,17 @@ class RecipeCard extends StatelessWidget {
                       caption: 'Độ khó',
                     ),
                     _InfoDivider(),
-                    _InfoStat(icon: const _StatIcon(Icons.schedule), label: '${recipe.prepTimeMinutes} phút', caption: 'Chuẩn bị'),
+                    // Same wording as the recipe page: a video extraction may
+                    // leave a time unknown, shown as "Chưa rõ", never 0.
+                    _InfoStat(
+                      icon: const _StatIcon(Icons.schedule),
+                      label: recipe.hasPrepTime ? '${recipe.prepTimeMinutes} phút' : 'Chưa rõ',
+                      caption: 'Chuẩn bị',
+                    ),
                     _InfoDivider(),
                     _InfoStat(
                       icon: const _StatIcon(Icons.local_fire_department_outlined),
-                      label: '${recipe.bakeTimeMinutes} phút',
+                      label: recipe.hasBakeTime ? '${recipe.bakeTimeMinutes} phút' : 'Chưa rõ',
                       caption: 'Nấu',
                     ),
                     _InfoDivider(),

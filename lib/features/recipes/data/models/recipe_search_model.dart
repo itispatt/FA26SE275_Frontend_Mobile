@@ -139,12 +139,11 @@ class RecipeSearchModel {
   static RecipeIngredient _ingredientFromJson(Map<String, dynamic> json) {
     final raw = json['quantity'];
     // 250.0 -> "250", 0.5 -> "0.5" (only keep decimals when really fractional).
-    // A video extraction may not know the amount (null) — show "-" instead
-    // of "null" / "null giọt".
+    // A video extraction may not know the amount: null, shown as "Chưa rõ".
     final unit = json['unitName'] as String? ?? '';
-    final String quantityLabel;
+    final String? quantityLabel;
     if (raw == null) {
-      quantityLabel = '-';
+      quantityLabel = null;
     } else {
       final quantity = raw is num && raw == raw.truncate() ? raw.truncate().toString() : raw.toString();
       quantityLabel = unit.isEmpty ? quantity : '$quantity $unit';

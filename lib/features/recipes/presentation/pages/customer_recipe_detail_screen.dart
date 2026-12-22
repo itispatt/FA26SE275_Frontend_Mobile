@@ -8,7 +8,6 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -26,10 +25,10 @@ import '../../../../core/api/product_service.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
-import '../../data/recipe_source_stats.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 import '../widgets/extraction_warning.dart';
+import '../widgets/quality_source.dart';
 import '../widgets/recipe_source_card.dart';
 import '../../../../core/network/api_error_messages.dart';
 
@@ -39,15 +38,15 @@ import '../../../../core/network/api_error_messages.dart';
 /// own fetch. Pass a plain [Recipe] (list summary) or a recipe id `String`
 /// otherwise.
 class FullRecipeDetail {
-  const FullRecipeDetail(this.recipe, {this.discrepancies, this.fromVideoExtraction = false});
+  const FullRecipeDetail(this.recipe, {this.quality, this.fromVideoExtraction = false});
 
   final Recipe recipe;
 
-  /// Already known (the video-extraction job result) — skips fetching them.
-  final List<RecipeExtractionDiscrepancy>? discrepancies;
+  /// Already known (the video-extraction job result) — skips fetching it.
+  final RecipeQuality? quality;
 
   /// Opened right after a video extraction finished: shows the "AI made
-  /// this" reminder even when there are no discrepancies.
+  /// this" reminder even when there are no warnings.
   final bool fromVideoExtraction;
 }
 
@@ -57,7 +56,7 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
     this.recipe,
     this.recipeId,
     this.hasFullDetail = false,
-    this.initialDiscrepancies,
+    this.initialQuality,
     this.fromVideoExtraction = false,
   }) : assert(recipe != null || recipeId != null);
 
@@ -65,10 +64,10 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
   /// recipe id `String` (e.g. from a notification, where only the id is known).
   factory CustomerRecipeDetailScreen.fromExtra(Object? extra) {
     return switch (extra) {
-      FullRecipeDetail(:final recipe, :final discrepancies, :final fromVideoExtraction) => CustomerRecipeDetailScreen(
+      FullRecipeDetail(:final recipe, :final quality, :final fromVideoExtraction) => CustomerRecipeDetailScreen(
         recipe: recipe,
         hasFullDetail: true,
-        initialDiscrepancies: discrepancies,
+        initialQuality: quality,
         fromVideoExtraction: fromVideoExtraction,
       ),
       Recipe recipe => CustomerRecipeDetailScreen(recipe: recipe),
@@ -86,8 +85,8 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
   /// [recipe] already carries tools/ingredients/steps — skip `GET /recipes/{id}`.
   final bool hasFullDetail;
 
-  /// See [FullRecipeDetail.discrepancies] / [FullRecipeDetail.fromVideoExtraction].
-  final List<RecipeExtractionDiscrepancy>? initialDiscrepancies;
+  /// See [FullRecipeDetail.quality] / [FullRecipeDetail.fromVideoExtraction].
+  final RecipeQuality? initialQuality;
   final bool fromVideoExtraction;
 
   String get id => recipe?.id ?? recipeId!;
@@ -115,11 +114,8 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   bool _commentsError = false;
   bool _detailLoading = true;
 
-  /// Video-extraction discrepancies (owner only), grouped for display.
-  RecipeExtractionWarnings _warnings = RecipeExtractionWarnings.empty;
-
-  /// Only for a recipe extracted from a video on this device.
-  RecipeSourceStats? _sourceStats;
+  /// Recorded when the recipe was extracted from a video (owner only).
+  late RecipeQuality _quality = widget.initialQuality ?? RecipeQuality.empty;
 
   /// False only while opened by id and the first `GET /recipes/{id}` hasn't
   /// returned yet — [_recipe] is unset until then.
@@ -129,11 +125,6 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   @override
   void initState() {
     super.initState();
-    final known = widget.initialDiscrepancies;
-    if (known != null) _warnings = RecipeExtractionWarnings(known);
-    RecipeSourceStatsStore().read(widget.id).then((stats) {
-      if (mounted && stats != null) setState(() => _sourceStats = stats);
-    });
     final initial = widget.recipe;
     if (initial == null) {
       _loadDetail();
@@ -158,16 +149,17 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
       _loadComments();
       _syncBookmark();
     }
-    if (widget.initialDiscrepancies == null) _loadDiscrepancies();
+    _loadQuality();
   }
 
-  /// Discrepancies recorded when the recipe was extracted from a video —
-  /// the service only asks for the viewer's own recipes and returns `[]` on
-  /// any failure, so this never surfaces an error.
-  Future<void> _loadDiscrepancies() async {
-    final list = await _recipeService.getExtractionDiscrepancies(_recipe);
-    if (!mounted || list.isEmpty) return;
-    setState(() => _warnings = RecipeExtractionWarnings(list));
+  /// Quality recorded when the recipe was extracted from a video — the
+  /// service only asks for the viewer's own recipes and returns an empty one
+  /// on any failure, so this never surfaces an error. Always fetched, even
+  /// after an extraction: only this endpoint returns `sources`.
+  Future<void> _loadQuality() async {
+    final quality = await _recipeService.getExtractionQuality(_recipe);
+    if (!mounted || !quality.hasContent) return;
+    setState(() => _quality = quality);
   }
 
   /// Reports this screen opening as a "view" to the recommendation backend,
@@ -466,6 +458,10 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
     if (!_ready) return _buildNotReady();
     final recipe = _recipe;
     final theme = Theme.of(context).textTheme;
+    final warnings = RecipeExtractionWarnings(
+      _quality.warnings,
+      ingredientIds: {for (final i in recipe.ingredients) i.id},
+    );
 
     // A PERSONAL recipe is private to its owner — nobody else can rate or
     // comment on it, so the reviews tab would only ever be empty.
@@ -543,11 +539,17 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 textTheme: theme,
                 onAddToCart: _addIngredientToCart,
                 detailLoading: _detailLoading,
-                warnings: _warnings,
+                warnings: warnings,
                 fromVideoExtraction: widget.fromVideoExtraction,
-                sourceStats: _sourceStats,
+                quality: _quality,
               ),
-              _InstructionsTab(recipe: recipe, detailLoading: _detailLoading, warnings: _warnings),
+              _InstructionsTab(
+                recipe: recipe,
+                detailLoading: _detailLoading,
+                warnings: warnings,
+                quality: _quality,
+                fromVideo: widget.fromVideoExtraction || _quality.hasContent,
+              ),
               if (showReviews)
                 _ReviewsTab(
                   recipe: recipe,
@@ -605,7 +607,7 @@ class _IngredientsTab extends StatelessWidget {
     required this.detailLoading,
     required this.warnings,
     required this.fromVideoExtraction,
-    required this.sourceStats,
+    required this.quality,
   });
 
   final Recipe recipe;
@@ -614,12 +616,13 @@ class _IngredientsTab extends StatelessWidget {
   final bool detailLoading;
   final RecipeExtractionWarnings warnings;
   final bool fromVideoExtraction;
-  final RecipeSourceStats? sourceStats;
+
+  /// Its `summary` feeds the source card, its `sources` each row's origin.
+  final RecipeQuality quality;
 
   @override
   Widget build(BuildContext context) {
     final theme = textTheme;
-    final timeWarnings = warnings.time;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -630,28 +633,29 @@ class _IngredientsTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(recipe.description, style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)),
         ],
-        if (recipe.vegetarianStatus case final status?) ...[
+        if (recipe.vegetarianStatus != null || recipe.hasMyAllergens) ...[
           const SizedBox(height: AppSpacing.sm),
-          Align(alignment: Alignment.centerLeft, child: _VegetarianBadge(status: status)),
+          // Same order as the list card: allergen first, then vegetarian.
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              if (recipe.hasMyAllergens) const _MyAllergenChip(),
+              if (recipe.vegetarianStatus case final status?) _VegetarianBadge(status: status),
+            ],
+          ),
         ],
-        if (recipe.hasMyAllergens) ...[
+        // Right after extraction, or whenever the BE recorded a quality report.
+        if (!detailLoading && (fromVideoExtraction || quality.hasContent)) ...[
           const SizedBox(height: AppSpacing.md),
-          _MyAllergenBanner(warnings: recipe.myAllergenWarnings),
+          const ExtractionSummaryBanner(),
         ],
-        if (!detailLoading && ExtractionSummaryBanner.hasContent(warnings, fromVideoExtraction)) ...[
+        if (quality.summary case final summary? when !detailLoading) ...[
           const SizedBox(height: AppSpacing.md),
-          ExtractionSummaryBanner(warnings: warnings),
-        ],
-        if (sourceStats case final stats? when !detailLoading) ...[
-          const SizedBox(height: AppSpacing.md),
-          RecipeSourceCard(stats: stats),
+          RecipeSourceCard(summary: summary, servingsSource: sourceValueLabel(quality.source('SERVINGS'))),
         ],
         const SizedBox(height: AppSpacing.base),
-        _RecipeStats(recipe: recipe, warnings: warnings),
-        if (timeWarnings.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          ExtractionWarningList(warnings: timeWarnings),
-        ],
+        _RecipeStats(recipe: recipe),
         const SizedBox(height: AppSpacing.md),
         if (recipe.isPersonal) const _PersonalRecipeNotice() else _AuthorCard(recipe: recipe),
         const SizedBox(height: AppSpacing.lg),
@@ -680,6 +684,7 @@ class _IngredientsTab extends StatelessWidget {
                       _IngredientRow(
                         ingredient: recipe.ingredients[i],
                         warnings: warnings.forIngredient(recipe.ingredients[i].id),
+                        source: quality.source('INGREDIENT_QUANTITY', recipeIngredientId: recipe.ingredients[i].id),
                         onAddToCart: onAddToCart,
                       ),
                     ],
@@ -737,31 +742,31 @@ class _CoverImage extends StatelessWidget {
 }
 
 /// Four-column summary: difficulty, prep, bake and servings — value large,
-/// label small, so the key numbers read at a glance.
+/// label small, so the key numbers read at a glance. A video extraction may
+/// leave a time unknown: "Chưa rõ" then, never 0.
 class _RecipeStats extends StatelessWidget {
-  const _RecipeStats({required this.recipe, required this.warnings});
+  const _RecipeStats({required this.recipe});
+
+  static const _unknown = 'Chưa rõ';
 
   final Recipe recipe;
-  final RecipeExtractionWarnings warnings;
 
   @override
   Widget build(BuildContext context) {
     final items = [
       // Difficulty uses its level's icon + color, same as on the recipe card.
-      (DifficultyBars(difficulty: recipe.difficulty, size: 20), recipe.difficulty.label, 'Độ khó', null),
+      (DifficultyBars(difficulty: recipe.difficulty, size: 20), recipe.difficulty.label, 'Độ khó'),
       (
         const Icon(Icons.schedule, size: 20, color: AppColors.primary),
-        recipe.hasPrepTime ? '${recipe.prepTimeMinutes} phút' : 'Chưa có',
+        recipe.hasPrepTime ? '${recipe.prepTimeMinutes} phút' : _unknown,
         'Chuẩn bị',
-        worstSeverity(warnings.prepTime),
       ),
       (
         const Icon(Icons.local_fire_department_outlined, size: 20, color: AppColors.primary),
-        recipe.hasBakeTime ? '${recipe.bakeTimeMinutes} phút' : 'Chưa có',
+        recipe.hasBakeTime ? '${recipe.bakeTimeMinutes} phút' : _unknown,
         'Nấu',
-        worstSeverity(warnings.cookTime),
       ),
-      (const Icon(Icons.people_outline, size: 20, color: AppColors.primary), '${recipe.servings}', 'Phần ăn', null),
+      (const Icon(Icons.people_outline, size: 20, color: AppColors.primary), '${recipe.servings}', 'Phần ăn'),
     ];
     final theme = Theme.of(context).textTheme;
     return Container(
@@ -780,21 +785,13 @@ class _RecipeStats extends StatelessWidget {
                   children: [
                     items[i].$1,
                     const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            items[i].$2,
-                            style: theme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        if (items[i].$4 case final severity?) ...[
-                          const SizedBox(width: 2),
-                          ExtractionWarningIcon(severity: severity),
-                        ],
-                      ],
+                    Text(
+                      items[i].$2,
+                      // "Chưa rõ" in plain grey so real numbers stand out.
+                      style: items[i].$2 == _unknown
+                          ? theme.titleSmall?.copyWith(color: AppColors.mutedForeground, fontWeight: FontWeight.w400)
+                          : theme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      textAlign: TextAlign.center,
                     ),
                     Text(items[i].$3, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
                   ],
@@ -891,112 +888,111 @@ class _SectionHeader extends StatelessWidget {
 /// Name on the left (with any video-extraction warnings under it), quantity
 /// right-aligned and bold so amounts line up for quick scanning.
 ///
-/// Only what the customer can act on is shown: a mismatched total
-/// (`INGREDIENT_QUANTITY`) keeps its badge + explanation; otherwise a short
-/// badge — "Thiếu lượng" when there's no total at all (quantity "-", which
-/// only a video extraction can produce: manual recipes require a quantity,
-/// and the BE raises no warning when the ingredient is used in a single
-/// step), "Chưa đủ lượng" when the video never stated a total and the BE
-/// saved just the sum of the steps that gave one. Which steps lack an amount
-/// is marked on the instructions tab.
-class _IngredientRow extends StatelessWidget {
-  const _IngredientRow({required this.ingredient, required this.onAddToCart, this.warnings = const []});
+/// Every row is one line: a status chip after the name (see
+/// [IngredientStatusChip]) sums up its warnings and source; tapping the row
+/// shows them. An unknown amount (only a video extraction can produce one:
+/// manual recipes require a quantity) reads "Chưa rõ". Which steps lack an
+/// amount is marked on the instructions tab. Where the amount came from in
+/// the video stays hidden behind a "Nguồn" chip by the name: tap the row to
+/// show or hide it.
+class _IngredientRow extends StatefulWidget {
+  const _IngredientRow({required this.ingredient, required this.onAddToCart, this.warnings = const [], this.source});
 
   final RecipeIngredient ingredient;
   final ValueChanged<String> onAddToCart;
-  final List<RecipeExtractionDiscrepancy> warnings;
+  final List<RecipeQualityWarning> warnings;
+
+  /// Where a video-extracted amount came from.
+  final RecipeQualitySource? source;
+
+  @override
+  State<_IngredientRow> createState() => _IngredientRowState();
+}
+
+class _IngredientRowState extends State<_IngredientRow> {
+  bool _showSource = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final ingredient = widget.ingredient;
+    final warnings = widget.warnings;
     final productId = ingredient.productId;
-    final mismatches = warnings.where((d) => !d.isMissingData).toList();
-    final noAmount = ingredient.quantity == '-';
-    final partialAmount = !noAmount && warnings.any((d) => d.isPartialTotal);
-    return Padding(
+    final sourceText = sourceValueLabel(widget.source);
+    final estimated = widget.source?.source == 'ESTIMATED';
+    final status = ingredientStatus(warnings, widget.source);
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(ingredient.name, style: theme.bodyMedium),
-                if (noAmount || partialAmount) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  ExtractionWarningBadge(
-                    severity: DiscrepancySeverity.info,
-                    label: noAmount ? 'Thiếu lượng' : 'Chưa đủ lượng',
-                  ),
-                ],
-                if (mismatches.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  ExtractionWarningList(warnings: mismatches),
-                ],
-              ],
-            ),
+          // Amount stays on the name's line; details run full width below.
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(ingredient.name, style: theme.bodyMedium),
+                    if (status != null) IngredientStatusChip(status: status, open: _showSource),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                ingredient.quantity ?? 'Chưa rõ',
+                // "Chưa rõ" in plain grey so real amounts stand out.
+                style: ingredient.quantity == null
+                    ? theme.bodyMedium?.copyWith(color: AppColors.mutedForeground)
+                    : theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (productId != null)
+                IconButton(
+                  onPressed: () => widget.onAddToCart(productId),
+                  icon: const Icon(Icons.add_shopping_cart_outlined, size: 20, color: AppColors.primary),
+                  tooltip: 'Thêm vào giỏ',
+                ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Text(ingredient.quantity, style: theme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-          if (productId != null)
-            IconButton(
-              onPressed: () => onAddToCart(productId),
-              icon: const Icon(Icons.add_shopping_cart_outlined, size: 20, color: AppColors.primary),
-              tooltip: 'Thêm vào giỏ',
-            ),
+          // Opened: warnings first (what to check), then where the amount came from.
+          if (_showSource) ...[
+            for (final warning in warnings) ...[
+              const SizedBox(height: AppSpacing.xs),
+              CompactWarningLine(warning: warning),
+            ],
+            if (sourceText != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              SourceNote(text: sourceText, estimated: estimated),
+            ],
+          ],
         ],
       ),
+    );
+    if (status == null) return row;
+    return Semantics(
+      button: true,
+      expanded: _showSource,
+      hint: _showSource ? 'Ẩn chi tiết' : 'Xem chi tiết lượng',
+      child: InkWell(onTap: () => setState(() => _showSource = !_showSource), child: row),
     );
   }
 }
 
-/// Red callout naming the customer's declared allergens found in this recipe.
-/// [warnings] is empty while only the search row's flag is known (the full
-/// detail is still loading), so the text then stays generic.
-class _MyAllergenBanner extends StatelessWidget {
-  const _MyAllergenBanner({required this.warnings});
-
-  final List<Allergen> warnings;
+/// Red chip saying the recipe has one of the customer's declared allergens.
+/// Same fixed text as the list card's badge, so it keeps its width while
+/// the detail loads (the names arrive later and would push the next tag to
+/// a new line); the names are in red in the "Chất gây dị ứng" section.
+class _MyAllergenChip extends StatelessWidget {
+  const _MyAllergenChip();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    const color = AppColors.destructive;
-    final names = warnings.map((a) => a.name).join(', ');
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: color, size: 20),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Món này có chất bạn dị ứng',
-                    style: theme.titleSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    names.isEmpty ? 'Có chất trùng với danh sách dị ứng trong hồ sơ của bạn.' : names,
-                    style: theme.bodyMedium?.copyWith(color: color),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const StatusToneBadge(
+      label: 'Có chất bạn dị ứng',
+      icon: Icons.warning_amber_rounded,
+      tone: StatusTone.danger,
     );
   }
 }
@@ -1068,7 +1064,8 @@ class _AllergenList extends StatelessWidget {
   }
 }
 
-/// Outlined chip in the primary tone. Catalog status (approved vs. still
+/// Grey outlined chip: plain information, not tappable, so it stays out of
+/// the terracotta "tappable" color. Catalog status (approved vs. still
 /// AI-created) isn't shown — it doesn't matter to the customer.
 class _ToolChip extends StatelessWidget {
   const _ToolChip({required this.label});
@@ -1077,12 +1074,12 @@ class _ToolChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = AppColors.primary;
+    const color = AppColors.mutedForeground;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.primaryContainer),
+        border: Border.all(color: AppColors.border),
         color: AppColors.surfaceContainerLow,
       ),
       child: Row(
@@ -1101,8 +1098,7 @@ class _ToolChip extends StatelessWidget {
 }
 
 /// Replaces the "Bởi `baker`" row for a PERSONAL recipe (the author is the
-/// viewer themself). Pending AI-created items are counted in the
-/// [ExtractionSummaryBanner] instead.
+/// viewer themself).
 class _PersonalRecipeNotice extends StatelessWidget {
   const _PersonalRecipeNotice();
 
@@ -1110,34 +1106,66 @@ class _PersonalRecipeNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Align(
       alignment: Alignment.centerLeft,
-      child: AppBadge(
+      // Grey: plain information, not an alert or an action.
+      child: StatusToneBadge(
         label: 'Công thức cá nhân · chỉ mình bạn thấy',
-        variant: AppBadgeVariant.primary,
         icon: Icons.lock_outline,
+        tone: StatusTone.neutral,
       ),
     );
   }
 }
 
 class _InstructionsTab extends StatelessWidget {
-  const _InstructionsTab({required this.recipe, required this.detailLoading, required this.warnings});
+  const _InstructionsTab({
+    required this.recipe,
+    required this.detailLoading,
+    required this.warnings,
+    required this.quality,
+    required this.fromVideo,
+  });
 
   final Recipe recipe;
   final bool detailLoading;
   final RecipeExtractionWarnings warnings;
+  final RecipeQuality quality;
 
-  /// "Thiếu lượng" whenever this step gives no amount (only a video
-  /// extraction can leave it null — the BE copies the total into a
-  /// single-step use, so null means the amount is really unknown, with or
-  /// without a warning); "Sai lệch" when the ingredient's total didn't add up.
-  Widget? _ingredientMarker(RecipeStepItem item) {
-    if (item.quantity == null) {
-      return const ExtractionWarningBadge(severity: DiscrepancySeverity.info, label: 'Thiếu lượng');
+  /// Extracted from a video: a step without a duration is then marked.
+  final bool fromVideo;
+
+  /// The most severe warning of this ingredient for [stepNumber]; otherwise
+  /// "Chưa rõ lượng" when the step gives neither an amount nor a note (only
+  /// a video extraction can leave it null). A note ("2 chén") is already in
+  /// the chip's label.
+  Widget? _ingredientMarker(RecipeStepItem item, int stepNumber) {
+    final list = warnings.forStepIngredient(item.recipeIngredientId, stepNumber);
+    final severity = worstSeverity(list);
+    if (severity != null) {
+      final worst = list.firstWhere((w) => w.severity == severity);
+      return ExtractionWarningBadge(severity: severity, label: worst.chipLabel);
     }
-    final list = warnings.forIngredient(item.recipeIngredientId);
-    if (list.isEmpty) return null;
-    final severity = worstSeverity(list.where((d) => d.type == 'INGREDIENT_QUANTITY'));
-    return severity == null ? null : ExtractionWarningBadge(severity: severity, label: 'Sai lệch');
+    if (item.quantity == null && item.note == null) {
+      return const ExtractionWarningBadge(severity: WarningSeverity.info, label: 'Chưa rõ lượng');
+    }
+    return null;
+  }
+
+  /// Where in the video [step] is, and where its duration and amounts came
+  /// from; null when nothing was recorded.
+  Widget? _sourcePanel(RecipeStep step) {
+    final number = step.stepNumber;
+    final header = stepInstructionLabel(quality.source('STEP_INSTRUCTION', step: number));
+    final details = <(String, String)>[
+      if (sourceValueLabel(quality.source('STEP_DURATION', step: number)) case final text?) ('Thời gian', text),
+      for (final item in step.ingredients)
+        if (sourceValueLabel(
+              quality.source('STEP_INGREDIENT_QUANTITY', recipeIngredientId: item.recipeIngredientId, step: number),
+            )
+            case final text?)
+          (item.name, text),
+    ];
+    if (header == null && details.isEmpty) return null;
+    return StepSourcePanel(header: header, details: details);
   }
 
   @override
@@ -1145,6 +1173,8 @@ class _InstructionsTab extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final steps = [...recipe.steps]..sort((a, b) => a.stepNumber.compareTo(b.stepNumber));
     final totalMinutes = steps.fold<int>(0, (sum, s) => sum + s.durationMinutes);
+    final estimatedTimeSteps = warnings.estimatedTimeSteps;
+    final totalTimeMismatches = warnings.totalTimeMismatches;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -1154,6 +1184,12 @@ class _InstructionsTab extends StatelessWidget {
           count: detailLoading ? null : steps.length,
           subtitle: detailLoading || totalMinutes == 0 ? null : 'Tổng khoảng $totalMinutes phút thực hiện',
         ),
+        // Right under the total it is about.
+        if (!detailLoading)
+          for (final warning in totalTimeMismatches) ...[
+            const SizedBox(height: AppSpacing.xs),
+            CompactWarningLine(warning: warning),
+          ],
         const SizedBox(height: AppSpacing.base),
         if (detailLoading)
           const _StepsSkeleton()
@@ -1164,9 +1200,13 @@ class _InstructionsTab extends StatelessWidget {
             StepCard(
               step: steps[i],
               isLast: i == steps.length - 1,
-              ingredientMarker: _ingredientMarker,
-              durationMarker: warnings.missingStepTime.isNotEmpty && !steps[i].hasDuration
-                  ? const ExtractionWarningBadge(severity: DiscrepancySeverity.info, label: 'Thiếu thời gian')
+              ingredientMarker: (item) => _ingredientMarker(item, steps[i].stepNumber),
+              sourceInfo: _sourcePanel(steps[i]),
+              durationMarker: fromVideo && !steps[i].hasDuration
+                  ? const ExtractionWarningBadge(severity: WarningSeverity.info, label: 'Chưa rõ thời gian')
+                  // AI-estimated duration: amber with a sparkle, not a plain pill.
+                  : steps[i].hasDuration && estimatedTimeSteps.contains(steps[i].stepNumber)
+                  ? ExtractionWarningBadge(severity: WarningSeverity.high, label: '${steps[i].durationMinutes} phút')
                   : null,
             ),
       ],

@@ -745,7 +745,7 @@ class _VideoDropZone extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'MP4, MOV, WebM · tối đa 100 MB',
+                    'MP4, MOV, WebM · tối đa 250 MB',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],

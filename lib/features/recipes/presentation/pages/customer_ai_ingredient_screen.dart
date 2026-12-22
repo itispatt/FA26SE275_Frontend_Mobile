@@ -698,7 +698,9 @@ class _GroupedChecks extends StatelessWidget {
             children: [
               for (final check in have)
                 _IngredientChip(
-                  label: check.ingredientName,
+                  label: isUnknown(check) && check.requiredQuantity != null
+                      ? '${check.ingredientName} · cần ${formatAmount(check.requiredQuantity!, check.unitName)}'
+                      : check.ingredientName,
                   have: true,
                   unknownAmount: isUnknown(check),
                 ),

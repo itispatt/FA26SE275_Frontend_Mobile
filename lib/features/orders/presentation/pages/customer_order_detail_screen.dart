@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../notifications/domain/entities/notification.dart';
 import '../../../../shared/widgets/stepper_animated.dart';
 import '../../../../core/realtime/notification_center.dart';
+import '../../../../core/network/api_error.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -233,6 +234,8 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
       if (!mounted) return;
       setState(() => _isActionInProgress = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Không mở được trang thanh toán.'))));
+      // The order left AWAITING_PAYMENT (paid, cancelled or expired) meanwhile: show its real status.
+      if (backendErrorCode(e) == 'ORDER_NOT_AWAITING_PAYMENT') _load(silent: true);
     }
   }
 

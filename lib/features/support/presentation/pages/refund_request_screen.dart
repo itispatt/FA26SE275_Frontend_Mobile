@@ -135,7 +135,8 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
         SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không gửi được yêu cầu, vui lòng thử lại.'))),
       );
       // Nothing left to retry here: let the order screen show the real state.
-      if (backendErrorCode(e) == 'REFUND_NOT_ALLOWED') return Navigator.of(context).pop(true);
+      const stale = {'REFUND_ORDER_STATUS_INVALID', 'REFUND_ORDER_NOT_PAID', 'REFUND_ALREADY_REQUESTED'};
+      if (stale.contains(backendErrorCode(e))) return Navigator.of(context).pop(true);
       setState(() => _isSending = false);
     }
   }

@@ -183,7 +183,8 @@ class _ComplaintScreenState extends State<ComplaintScreen> {
         SnackBar(content: Text(displayErrorMessage(e, fallback: 'Không gửi được yêu cầu, vui lòng thử lại.'))),
       );
       // The order moved on: let its screen show the real state.
-      if (backendErrorCode(e) == 'INVALID_REQUEST_STATE') return Navigator.of(context).pop(true);
+      const stale = {'COMPLAINT_ORDER_STATUS_INVALID', 'COMPLAINT_REPLACEMENT_NOT_ALLOWED', 'COMPLAINT_ALREADY_EXISTS'};
+      if (stale.contains(backendErrorCode(e))) return Navigator.of(context).pop(true);
       setState(() => _isSending = false);
     }
   }
