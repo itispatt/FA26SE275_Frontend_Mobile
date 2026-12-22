@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_date_field.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
@@ -515,31 +516,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           const SizedBox(height: AppSpacing.sm),
                           AppInput(controller: _address, label: 'Địa chỉ', hintText: 'Ví dụ: 12 Nguyễn Huệ, Quận 1', maxLines: 2),
                           const SizedBox(height: AppSpacing.sm),
-                          Text('Ngày sinh', style: theme.labelLarge),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _pickDateOfBirth,
-                                  icon: const Icon(Icons.cake_outlined),
-                                  label: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      _dateOfBirth == null
-                                          ? 'Chọn ngày sinh'
-                                          : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (_dateOfBirth != null)
-                                IconButton(
-                                  tooltip: 'Xoá ngày sinh',
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () => setState(() => _dateOfBirth = null),
-                                ),
-                            ],
+                          AppDateField(
+                            label: 'Ngày sinh',
+                            icon: Icons.cake_outlined,
+                            hintText: 'Chọn ngày sinh',
+                            value: _dateOfBirth == null ? null : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
+                            onTap: _pickDateOfBirth,
+                            onClear: () => setState(() => _dateOfBirth = null),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text('Giới tính', style: theme.labelLarge),

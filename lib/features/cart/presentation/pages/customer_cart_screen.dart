@@ -74,11 +74,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                 const Flexible(child: Text('Giỏ hàng', overflow: TextOverflow.ellipsis)),
                 if (count > 0) ...[
                   const SizedBox(width: AppSpacing.sm),
-                  Badge(
-                    label: Text('$count'),
-                    backgroundColor: AppColors.primary,
-                    textColor: AppColors.primaryForeground,
-                  ),
+                  // Colours come from `badgeTheme` (primary).
+                  Badge(label: Text('$count')),
                 ],
               ],
             );

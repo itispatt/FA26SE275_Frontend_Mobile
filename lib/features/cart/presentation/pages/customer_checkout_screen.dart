@@ -12,6 +12,7 @@ import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/address_cascade_fields.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/order_service.dart';
@@ -647,40 +648,16 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            const AppFieldLabel('Tỉnh/Thành phố'),
-            DropdownButtonFormField<AddressOption>(
-              initialValue: _city,
-              isExpanded: true,
-              hint: const Text('Chọn tỉnh/thành phố'),
-              items: [
-                for (final c in _cities)
-                  DropdownMenuItem(value: c, child: Text(c.name)),
-              ],
-              onChanged: _onCitySelected,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const AppFieldLabel('Quận/Huyện'),
-            DropdownButtonFormField<AddressOption>(
-              initialValue: _district,
-              isExpanded: true,
-              hint: const Text('Chọn quận/huyện'),
-              items: [
-                for (final d in _districts)
-                  DropdownMenuItem(value: d, child: Text(d.name)),
-              ],
-              onChanged: _city == null ? null : _onDistrictSelected,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const AppFieldLabel('Phường/Xã'),
-            DropdownButtonFormField<AddressOption>(
-              initialValue: _ward,
-              isExpanded: true,
-              hint: const Text('Chọn phường/xã'),
-              items: [
-                for (final w in _wards)
-                  DropdownMenuItem(value: w, child: Text(w.name)),
-              ],
-              onChanged: _district == null ? null : _onWardSelected,
+            AddressCascadeFields(
+              city: _city,
+              district: _district,
+              ward: _ward,
+              cities: _cities,
+              districts: _districts,
+              wards: _wards,
+              onCityChanged: _onCitySelected,
+              onDistrictChanged: _onDistrictSelected,
+              onWardChanged: _onWardSelected,
             ),
             const SizedBox(height: AppSpacing.sm),
             AppInput(

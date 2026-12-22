@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_date_field.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
@@ -294,21 +295,14 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         },
       ),
       const SizedBox(height: AppSpacing.md),
-      Text('Ngày sinh', style: theme.labelLarge),
-      const SizedBox(height: 6),
-      OutlinedButton.icon(
-        onPressed: _pickDateOfBirth,
-        icon: const Icon(Icons.cake_outlined),
-        label: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(_dateOfBirth == null ? 'Chọn ngày sinh' : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!))),
-        ),
+      AppDateField(
+        label: 'Ngày sinh',
+        icon: Icons.cake_outlined,
+        hintText: 'Chọn ngày sinh',
+        value: _dateOfBirth == null ? null : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
+        onTap: _pickDateOfBirth,
+        onClear: () => setState(() => _dateOfBirth = null),
       ),
-      if (_dateOfBirth != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(onPressed: () => setState(() => _dateOfBirth = null), child: const Text('Xoá ngày sinh')),
-        ),
       const SizedBox(height: AppSpacing.md),
       Text('Giới tính', style: theme.labelLarge),
       const SizedBox(height: 6),
