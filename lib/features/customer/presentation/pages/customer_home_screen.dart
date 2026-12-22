@@ -8,6 +8,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/notification_bell_button.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_section_header.dart';
+import '../../../../shared/widgets/product_image.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -431,18 +432,6 @@ class _RecommendationsEmpty extends StatelessWidget {
   }
 }
 
-class _ProductImagePlaceholder extends StatelessWidget {
-  const _ProductImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground),
-    );
-  }
-}
-
 /// Compact product card for the horizontal "Sản phẩm mới" strip: square
 /// image, name, price and an add-to-cart button.
 class _ProductTile extends StatelessWidget {
@@ -473,15 +462,7 @@ class _ProductTile extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: product.imageUrl == null
-                    ? const _ProductImagePlaceholder()
-                    : Image.network(
-                        product.imageUrl!,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (context, child, progress) =>
-                            progress == null ? child : const _ProductImagePlaceholder(),
-                        errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
-                      ),
+                child: ProductImage(url: product.imageUrl),
               ),
             ),
             Expanded(

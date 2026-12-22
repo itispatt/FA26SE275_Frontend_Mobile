@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/product_image.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -376,15 +377,7 @@ class _CartItemRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: SizedBox.square(
                     dimension: _imageSize,
-                    child: imageUrl == null
-                        ? const _CartItemImagePlaceholder()
-                        : Image.network(
-                            imageUrl,
-                            fit: BoxFit.cover,
-                            loadingBuilder: (context, child, progress) =>
-                                progress == null ? child : const _CartItemImagePlaceholder(),
-                            errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
-                          ),
+                    child: ProductImage(url: imageUrl, iconSize: 20),
                   ),
                   ),
                 ),
@@ -556,18 +549,6 @@ class _CartSkeleton extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CartItemImagePlaceholder extends StatelessWidget {
-  const _CartItemImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 20, color: AppColors.mutedForeground),
     );
   }
 }

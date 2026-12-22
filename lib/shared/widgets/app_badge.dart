@@ -34,7 +34,7 @@ class AppBadge extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.foreground),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.foreground),
             ),
           ),
         ],

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_search_field.dart';
 import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/product_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -171,21 +170,7 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
             slivers: [
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: AppSpacing.md),
-                        AppButton(label: 'Thử lại', onPressed: _load),
-                      ],
-                    ),
-                  ),
-                ),
+                child: StateMessage.error(message: _error!, onRetry: _load),
               ),
             ],
           ),
@@ -212,18 +197,11 @@ class _CustomerShopScreenState extends State<CustomerShopScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: AppSearchField(
                     controller: _search,
-                    decoration: InputDecoration(
-                      hintText: 'Tìm kiếm sản phẩm',
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.search),
-                        onPressed: _applySearch,
-                        tooltip: 'Tìm kiếm',
-                      ),
-                    ),
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _applySearch(),
+                    hintText: 'Tìm kiếm sản phẩm',
+                    onSearch: _applySearch,
+                    onClear: _applySearch,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
