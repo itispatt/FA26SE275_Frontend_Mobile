@@ -137,6 +137,42 @@ void main() {
     });
   });
 
+  group('round 3 codes', () {
+    test('static texts exist for the shared and payment codes', () {
+      for (final code in [
+        'VALIDATION_FAILED',
+        'MALFORMED_REQUEST',
+        'CONCURRENT_MODIFICATION',
+        'UPLOAD_TOO_LARGE',
+        'INTERNAL_ERROR',
+        'ORDER_NOT_AWAITING_PAYMENT',
+        'INSUFFICIENT_POINTS',
+      ]) {
+        final message = apiErrorMessage(_dioError({'code': code, 'message': 'English'}), fallback: 'X');
+        expect(message, isNot(anyOf('English', 'X')), reason: code);
+      }
+    });
+
+    test('messages use data when present', () {
+      String msg(String code, Map<String, dynamic> data) => apiErrorMessage(_dioError({'code': code, 'data': data}));
+      expect(msg('PRODUCT_NOT_AVAILABLE', {'productUnitId': 'u', 'productName': 'Bột mì'}), contains('Bột mì'));
+      expect(msg('PRODUCT_WEIGHT_MISSING', {'productName': 'Bơ'}), contains('Bơ'));
+      expect(msg('VOUCHER_MIN_ORDER_NOT_MET', {'minOrderValue': 200000}), contains('200.000đ'));
+      expect(msg('VOUCHER_MIN_ORDER_NOT_MET', {'minOrderValue': '150000.00'}), contains('150.000đ'));
+      expect(msg('ADDRESS_LIMIT_REACHED', {'max': 7}), contains('7 địa chỉ'));
+      final points = msg('INSUFFICIENT_POINTS', {'required': 50, 'balance': 12});
+      expect(points, allOf(contains('50'), contains('12')));
+    });
+
+    test('falls back to the plain text when data is missing', () {
+      expect(
+        apiErrorMessage(_dioError({'code': 'PRODUCT_NOT_AVAILABLE'})),
+        'Có sản phẩm trong đơn đã ngừng bán hoặc không còn khả dụng.',
+      );
+      expect(apiErrorMessage(_dioError({'code': 'ADDRESS_LIMIT_REACHED', 'data': {}})), contains('5 địa chỉ'));
+    });
+  });
+
   group('isVoucherError', () {
     test('is true only for voucher codes', () {
       expect(isVoucherError(_dioError({'code': 'VOUCHER_USAGE_LIMIT_REACHED'})), isTrue);

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../utils/currency_utils.dart';
 import 'api_error.dart';
 
 /// Vietnamese message per backend `ApiResponse.code` for the order /
@@ -8,6 +9,13 @@ import 'api_error.dart';
 /// backend's English `message` — because the message is free text that can
 /// change, while the code is the enum name.
 const Map<String, String> _messagesByCode = {
+  // Shared (`CommonErrorCode`)
+  'VALIDATION_FAILED': 'Thông tin nhập chưa hợp lệ. Vui lòng kiểm tra lại.',
+  'MALFORMED_REQUEST': 'Yêu cầu không hợp lệ. Vui lòng thử lại.',
+  'CONCURRENT_MODIFICATION': 'Dữ liệu vừa được cập nhật ở nơi khác. Vui lòng tải lại rồi thử lại.',
+  'UPLOAD_TOO_LARGE': 'Tệp tải lên quá lớn.',
+  'INTERNAL_ERROR': 'Có lỗi hệ thống, vui lòng thử lại sau.',
+
   // Account (`CustomerErrorCode`)
   'CUSTOMER_PROFILE_NOT_FOUND': 'Không tìm thấy hồ sơ khách hàng. Vui lòng đăng xuất rồi đăng nhập lại.',
 
@@ -117,6 +125,10 @@ const Map<String, String> _messagesByCode = {
   'PAYMENT_NOT_FOUND': 'Không tìm thấy thông tin thanh toán của đơn hàng.',
   'PAYMENT_NOT_PAYOS': 'Đơn hàng này không thanh toán qua PayOS.',
   'PAYMENT_NOT_PENDING': 'Đơn hàng này không còn ở trạng thái chờ thanh toán.',
+  'ORDER_NOT_AWAITING_PAYMENT': 'Đơn hàng không còn chờ thanh toán. Trang đơn đã được tải lại.',
+
+  // Loyalty points (`LoyaltyErrorCode`)
+  'INSUFFICIENT_POINTS': 'Bạn không đủ điểm thưởng để dùng tính năng này.',
   'PAYOS_CREATE_LINK_FAILED': 'Không tạo được liên kết thanh toán, vui lòng thử lại.',
   'SYSTEM_RECEIPT_CATEGORY_MISSING': 'Hệ thống đang gặp sự cố cấu hình. Vui lòng liên hệ cửa hàng.',
 };
@@ -139,6 +151,23 @@ String? _dynamicMessage(String code, Map<String, dynamic> data) {
       return name is String ? '"$name" đã ngừng bán.' : null;
     case 'COMBO_REQUIREMENTS_INCOMPLETE':
       return name is String ? '"$name" tạm thời không bán được.' : null;
+    case 'PRODUCT_NOT_AVAILABLE':
+      return name is String ? '"$name" hiện không còn bán.' : null;
+    case 'PRODUCT_WEIGHT_MISSING':
+      return name is String ? '"$name" chưa có khối lượng nên chưa tính được phí vận chuyển.' : null;
+    case 'VOUCHER_MIN_ORDER_NOT_MET':
+      // A BigDecimal may be serialized as a number or a string.
+      final raw = data['minOrderValue'];
+      final min = raw is num ? raw : (raw is String ? num.tryParse(raw) : null);
+      return min == null ? null : 'Đơn hàng phải đạt tối thiểu ${formatVnd(min)} để dùng mã này.';
+    case 'ADDRESS_LIMIT_REACHED':
+      final max = data['max'];
+      return max is num ? 'Bạn đã lưu tối đa ${max.toInt()} địa chỉ. Hãy xóa bớt trước khi thêm.' : null;
+    case 'INSUFFICIENT_POINTS':
+      final required = data['required'];
+      final balance = data['balance'];
+      if (required is! num || balance is! num) return null;
+      return 'Cần ${required.toInt()} điểm để dùng tính năng này, bạn đang có ${balance.toInt()} điểm.';
   }
   return null;
 }
