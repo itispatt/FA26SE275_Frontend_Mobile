@@ -35,7 +35,7 @@ class SupportService {
   }
 
   /// The amount isn't sent: the backend always refunds the order's total.
-  /// 409 `REFUND_NOT_ALLOWED` when the order stopped qualifying.
+  /// 409 `REFUND_ORDER_STATUS_INVALID`, `REFUND_ORDER_NOT_PAID` or `REFUND_ALREADY_REQUESTED` when the order stopped qualifying.
   Future<void> createRefund(
     String orderId, {
     required String bankName,
@@ -48,7 +48,7 @@ class SupportService {
     );
   }
 
-  /// 409 `INVALID_REQUEST_STATE` for anything the order doesn't allow (any more).
+  /// 409 `COMPLAINT_*` for anything the order doesn't allow (any more).
   Future<void> reportLateDelivery(String orderId, {required String description}) async {
     await _dio.post<void>(
       ApiConstants.orderComplaints(orderId),

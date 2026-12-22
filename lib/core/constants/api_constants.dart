@@ -75,12 +75,11 @@ class ApiConstants {
   /// `GET` — poll one extraction job (the POST above only returns a `jobId`).
   static String recipeVideoExtractionJob(String jobId) => '$recipeVideoExtractions/jobs/$jobId';
 
-  /// `GET` — discrepancies recorded when a recipe was extracted from a video
-  /// (owner only, 403 otherwise; `[]` for other recipes).
-  static String recipeExtractionDiscrepancies(String recipeId) =>
-      '$recipeVideoExtractions/recipes/$recipeId/discrepancies';
+  /// `GET` — quality (summary, warnings, sources) recorded when a recipe was
+  /// extracted from a video (owner only, 403 otherwise).
+  static String recipeExtractionQuality(String recipeId) => '$recipeVideoExtractions/recipes/$recipeId/quality';
 
-  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 100MB.
+  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 250MB.
   static const mediaVideos = '/api/v1/media/videos';
 
   /// Real backend path — see `BE`'s `ToolController` (catalog, `?search=`).

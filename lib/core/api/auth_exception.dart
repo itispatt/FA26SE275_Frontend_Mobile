@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../network/api_error.dart';
+import '../network/api_error_messages.dart';
 
 const _rateLimitedMessage = 'Bạn thao tác quá nhiều. Vui lòng thử lại sau.';
 const _networkMessage = 'Lỗi kết nối. Vui lòng kiểm tra mạng và thử lại.';
@@ -18,6 +19,8 @@ const _codeMessages = {
   'EMAIL_NOT_VERIFIED': 'Email của bạn chưa được xác minh.',
   'ACCOUNT_DISABLED': 'Tài khoản đã bị khoá. Vui lòng liên hệ hỗ trợ.',
   'INVALID_PASSWORD_RESET_CODE': 'Mã không đúng hoặc đã hết hạn.',
+  'PASSWORD_TOO_LONG': 'Mật khẩu quá dài. Hãy dùng mật khẩu ngắn hơn.',
+  'INVALID_REFRESH_TOKEN': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
   'RATE_LIMIT_EXCEEDED': _rateLimitedMessage,
 };
 
@@ -49,6 +52,7 @@ class AuthException implements Exception {
     final mapped = _codeMessages[code];
     if (mapped != null) return AuthException(mapped, code: code);
     if (response.statusCode == 400 && code == null) return const AuthException(_validationMessage);
+    logUnmappedApiError(error);
     return AuthException(fallback, code: code);
   }
 

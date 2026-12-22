@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
+import '../network/api_error_messages.dart';
 import '../network/dio_client.dart';
 import '../../features/loyalty/domain/entities/loyalty.dart';
 import '../../features/loyalty/data/models/loyalty_model.dart';
@@ -18,7 +19,7 @@ class LoyaltyService {
       final res = await _dio.get<Map<String, dynamic>>(ApiConstants.customersMeLoyalty);
       return LoyaltyBalanceModel.fromJson(res.data!['data'] as Map<String, dynamic>).toEntity();
     } on DioException catch (e) {
-      throw Exception('Không thể tải số dư điểm thưởng: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể tải số dư điểm thưởng', e));
     }
   }
 
@@ -38,13 +39,7 @@ class LoyaltyService {
       final totalElements = (page0['totalElements'] as num?)?.toInt() ?? data.length;
       return LoyaltyTransactionsResponse(data: data, hasNextPage: number + 1 < totalPages, totalCount: totalElements);
     } on DioException catch (e) {
-      throw Exception('Không thể tải lịch sử điểm thưởng: ${_backendMessage(e)}');
+      throw Exception(apiFailureMessage('Không thể tải lịch sử điểm thưởng', e));
     }
-  }
-
-  String _backendMessage(DioException e) {
-    final data = e.response?.data;
-    if (data is Map && data['message'] is String) return data['message'] as String;
-    return e.message ?? e.toString();
   }
 }

@@ -11,7 +11,14 @@ import 'recipe_video_player.dart';
 /// content on the right — instruction, duration, the ingredients/tools the
 /// step uses, a highlighted note, then its photos and video.
 class StepCard extends StatelessWidget {
-  const StepCard({super.key, required this.step, this.isLast = false, this.durationMarker, this.ingredientMarker});
+  const StepCard({
+    super.key,
+    required this.step,
+    this.isLast = false,
+    this.durationMarker,
+    this.ingredientMarker,
+    this.sourceInfo,
+  });
 
   final RecipeStep step;
   final bool isLast;
@@ -21,6 +28,10 @@ class StepCard extends StatelessWidget {
 
   /// Optional marker drawn after an ingredient chip (e.g. a quantity warning).
   final Widget? Function(RecipeStepItem ingredient)? ingredientMarker;
+
+  /// Shown under the ingredient/tool chips (e.g. where in the source video
+  /// this step is).
+  final Widget? sourceInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +100,7 @@ class StepCard extends StatelessWidget {
                         ],
                       ),
                     ],
+                    if (sourceInfo != null) ...[const SizedBox(height: AppSpacing.xs), sourceInfo!],
                     if (notes.isNotEmpty) ...[const SizedBox(height: AppSpacing.sm), _NoteCallout(text: notes)],
                     if (step.imageUrls.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.sm),
@@ -198,8 +210,9 @@ class _DurationPill extends StatelessWidget {
   }
 }
 
-/// Same outlined primary-tone chip as the ingredients tab's tool chips.
-/// Whether the item is already in the catalog or still AI-created
+/// Same grey outlined chip as the ingredients tab's tool chips: plain
+/// information, not tappable, so it stays out of the terracotta "tappable"
+/// color. Whether the item is already in the catalog or still AI-created
 /// (`AI_GENERATED`) isn't shown — it doesn't matter to the customer.
 class _ItemChip extends StatelessWidget {
   const _ItemChip({required this.label, required this.icon, this.trailing});
@@ -210,12 +223,12 @@ class _ItemChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = AppColors.primary;
+    const color = AppColors.mutedForeground;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.primaryContainer),
+        border: Border.all(color: AppColors.border),
         color: AppColors.surfaceContainerLow,
       ),
       child: Row(
