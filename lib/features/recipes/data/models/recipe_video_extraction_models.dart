@@ -4,12 +4,12 @@
 library;
 
 /// Client-side limits, checked before uploading so the customer finds out
-/// immediately instead of after a long upload. 100MB is both the BE's
+/// immediately instead of after a long upload. 250MB is both the BE's
 /// multipart cap and the AI module's `maxVideoBytes`.
 class VideoUploadLimits {
   VideoUploadLimits._();
 
-  static const maxBytes = 100 * 1024 * 1024;
+  static const maxBytes = 250 * 1024 * 1024;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
@@ -17,7 +17,7 @@ class VideoUploadLimits {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
     if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
-    if (bytes > maxBytes) return 'Video tối đa 100MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    if (bytes > maxBytes) return 'Video tối đa 250MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
     return null;
   }
 }
@@ -301,120 +301,238 @@ class VideoExtractionException implements Exception {
   String toString() => message;
 }
 
-/// How sure the BE is that a [RecipeExtractionDiscrepancy] is a real mistake,
-/// from its `cause`: `AI_ESTIMATE` (an AI-estimated/converted number is
-/// involved) → [high], `VIDEO_INCONSISTENT` (the video contradicts itself)
-/// → [medium], none (`MISSING_DATA`) → [info].
-enum DiscrepancySeverity { high, medium, info }
+/// How much a [RecipeQualityWarning] needs checking, from its type:
+/// `ESTIMATED` (the AI guessed the value) → [high], `MISMATCH` /
+/// `UNIT_MISMATCH` (the video contradicts itself) → [medium], `MISSING`
+/// (the video never says) → [info].
+enum WarningSeverity { high, medium, info }
 
-/// One `RecipeExtractionDiscrepancy` the BE recorded when it saved a recipe
-/// extracted from a video: a mismatch between a stated total and the sum of
-/// the steps, or a number the video never gave. Display-only.
-class RecipeExtractionDiscrepancy {
-  const RecipeExtractionDiscrepancy({
+/// One `quality.warnings[]` item the BE recorded when it saved a recipe
+/// extracted from a video. Display-only; every field but [type] may be
+/// missing (the BE leaves null fields out).
+class RecipeQualityWarning {
+  const RecipeQualityWarning({
     required this.type,
     required this.message,
-    this.cause,
-    this.targetKey,
     this.recipeIngredientId,
-    this.statedValue,
+    this.steps = const [],
   });
 
-  factory RecipeExtractionDiscrepancy.fromJson(Map<String, dynamic> json) => RecipeExtractionDiscrepancy(
+  factory RecipeQualityWarning.fromJson(Map<String, dynamic> json) => RecipeQualityWarning(
     type: json['type'] as String? ?? '',
-    cause: json['cause'] as String?,
-    targetKey: json['targetKey'] as String?,
     recipeIngredientId: json['recipeIngredientId'] as String?,
-    statedValue: json['statedValue'] as num?,
+    steps: [
+      for (final s in json['steps'] is List ? json['steps'] as List : const [])
+        if (s is num) s.toInt(),
+    ],
     message: json['message'] as String? ?? '',
   );
 
-  static List<RecipeExtractionDiscrepancy> listFromJson(Object? json) => [
-    for (final e in json is List ? json : const [])
-      if (e is Map<String, dynamic>) RecipeExtractionDiscrepancy.fromJson(e),
-  ];
-
-  /// `INGREDIENT_QUANTITY` / `PREP_TIME` / `COOK_TIME` / `TOTAL_TIME` / `MISSING_DATA`.
+  /// `MISMATCH` / `UNIT_MISMATCH` / `MISSING` / `ESTIMATED`.
   final String type;
 
-  /// `AI_ESTIMATE` / `VIDEO_INCONSISTENT`; null for `MISSING_DATA`.
-  final String? cause;
-
-  /// Set when the discrepancy belongs to one ingredient (`i1`, `i2`, ...).
-  final String? targetKey;
-
-  /// The `recipe.ingredients[].id` it belongs to; null when that row was
-  /// since edited/removed (while [targetKey] is still set).
+  /// The `recipe.ingredients[].id` it belongs to; null when it isn't about
+  /// one ingredient (or that row was since removed).
   final String? recipeIngredientId;
 
-  /// The number the video itself stated (ingredient total or minutes); null
-  /// when it never said one. For an ingredient's `MISSING_DATA` a null here
-  /// means the saved total is only the sum of the steps that gave an amount.
-  final num? statedValue;
+  /// `steps[].stepNumber` it concerns; empty when not tied to a step.
+  final List<int> steps;
 
   /// Vietnamese sentence, shown as is.
   final String message;
 
-  bool get isMissingData => type == 'MISSING_DATA';
+  WarningSeverity get severity => switch (type) {
+    'ESTIMATED' => WarningSeverity.high,
+    'MISMATCH' || 'UNIT_MISMATCH' => WarningSeverity.medium,
+    _ => WarningSeverity.info,
+  };
 
-  /// Ingredient total is incomplete: some steps had no amount and the video
-  /// never stated a total, so the BE saved only the known steps' sum.
-  bool get isPartialTotal => isMissingData && targetKey != null && statedValue == null;
-  bool get isTime => type == 'PREP_TIME' || type == 'COOK_TIME' || type == 'TOTAL_TIME';
+  /// Short badge text.
+  String get label => switch (type) {
+    'ESTIMATED' => 'AI ước lượng, nên kiểm tra',
+    'MISMATCH' => 'Video có số không khớp',
+    'UNIT_MISMATCH' => 'Đơn vị không quy đổi được',
+    _ => 'Video không nói rõ',
+  };
 
-  DiscrepancySeverity get severity => switch (cause) {
-    'AI_ESTIMATE' => DiscrepancySeverity.high,
-    'VIDEO_INCONSISTENT' => DiscrepancySeverity.medium,
-    _ => DiscrepancySeverity.info,
+  /// Shorter text for a step's ingredient chip.
+  String get chipLabel => switch (type) {
+    'ESTIMATED' => 'AI ước lượng',
+    'MISMATCH' => 'Sai lệch',
+    'UNIT_MISMATCH' => 'Khác đơn vị',
+    _ => 'Chưa rõ lượng',
   };
 }
 
-/// [RecipeExtractionDiscrepancy] list grouped by where the UI shows it.
+/// `quality.summary`: how many values of the recipe the video gave, the AI
+/// estimated, or nobody knows. Sums the system worked out aren't counted.
+class RecipeQualitySummary {
+  const RecipeQualitySummary({required this.fromVideo, required this.estimated, required this.missing});
+
+  /// Null when absent (recipes made before the BE recorded it) or empty.
+  static RecipeQualitySummary? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    int count(String key) => (json[key] as num?)?.toInt() ?? 0;
+    final summary = RecipeQualitySummary(
+      fromVideo: count('fromVideo'),
+      estimated: count('estimated'),
+      missing: count('missing'),
+    );
+    return summary.total == 0 ? null : summary;
+  }
+
+  final int fromVideo;
+  final int estimated;
+  final int missing;
+
+  int get total => fromVideo + estimated + missing;
+}
+
+/// One `quality.evidence[]` item: what the video showed or said, and when.
+class RecipeQualityEvidence {
+  const RecipeQualityEvidence({required this.channel, this.at, this.text});
+
+  factory RecipeQualityEvidence.fromJson(Map<String, dynamic> json) => RecipeQualityEvidence(
+    channel: json['channel'] as String? ?? '',
+    at: json['at'] as String?,
+    text: json['text'] as String?,
+  );
+
+  /// `SPEECH` / `ON_SCREEN_TEXT` / `VISUAL`.
+  final String channel;
+
+  /// `mm:ss`, for reference only.
+  final String? at;
+  final String? text;
+}
+
+/// One `quality.sources[]` item: where in the video a value came from. Only
+/// `GET .../recipes/{id}/quality` returns them (not the job result).
+class RecipeQualitySource {
+  const RecipeQualitySource({
+    required this.field,
+    required this.source,
+    this.recipeIngredientId,
+    this.step,
+    this.channels = const [],
+    this.from,
+    this.to,
+    this.evidence = const [],
+  });
+
+  factory RecipeQualitySource.fromJson(Map<String, dynamic> json) => RecipeQualitySource(
+    field: json['field'] as String? ?? '',
+    source: json['source'] as String? ?? '',
+    recipeIngredientId: json['recipeIngredientId'] as String?,
+    step: (json['step'] as num?)?.toInt(),
+    channels: [
+      for (final c in json['channels'] is List ? json['channels'] as List : const [])
+        if (c is String) c,
+    ],
+    from: json['from'] as String?,
+    to: json['to'] as String?,
+    evidence: [
+      for (final e in json['evidence'] is List ? json['evidence'] as List : const [])
+        if (e is Map<String, dynamic>) RecipeQualityEvidence.fromJson(e),
+    ],
+  );
+
+  /// `SERVINGS` / `INGREDIENT_QUANTITY` / `STEP_INSTRUCTION` /
+  /// `STEP_DURATION` / `STEP_INGREDIENT_QUANTITY`.
+  final String field;
+
+  /// `FROM_VIDEO` / `ESTIMATED`.
+  final String source;
+  final String? recipeIngredientId;
+  final int? step;
+
+  /// `STEP_INSTRUCTION` only.
+  final List<String> channels;
+  final String? from;
+  final String? to;
+
+  /// Every field other than `STEP_INSTRUCTION`: at most one per channel.
+  final List<RecipeQualityEvidence> evidence;
+}
+
+/// `quality` of a recipe extracted from a video (job result, or
+/// `GET .../recipes/{id}/quality`). Recipes made before the BE recorded it
+/// have no [summary] and empty lists.
+class RecipeQuality {
+  const RecipeQuality({this.summary, this.warnings = const [], this.sources = const []});
+
+  static const empty = RecipeQuality();
+
+  static RecipeQuality fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return empty;
+    return RecipeQuality(
+      summary: RecipeQualitySummary.fromJson(json['summary']),
+      warnings: [
+        for (final w in json['warnings'] is List ? json['warnings'] as List : const [])
+          if (w is Map<String, dynamic>) RecipeQualityWarning.fromJson(w),
+      ],
+      sources: [
+        for (final s in json['sources'] is List ? json['sources'] as List : const [])
+          if (s is Map<String, dynamic>) RecipeQualitySource.fromJson(s),
+      ],
+    );
+  }
+
+  final RecipeQualitySummary? summary;
+  final List<RecipeQualityWarning> warnings;
+  final List<RecipeQualitySource> sources;
+
+  /// True when the BE recorded anything, i.e. the recipe came from a video.
+  bool get hasContent => summary != null || warnings.isNotEmpty || sources.isNotEmpty;
+
+  /// The source of one value: `SERVINGS` (no id, no step),
+  /// `INGREDIENT_QUANTITY` (id), `STEP_INSTRUCTION` / `STEP_DURATION` (step)
+  /// or `STEP_INGREDIENT_QUANTITY` (id + step). Null when not recorded.
+  RecipeQualitySource? source(String field, {String? recipeIngredientId, int? step}) {
+    for (final s in sources) {
+      if (s.field == field && s.recipeIngredientId == recipeIngredientId && s.step == step) return s;
+    }
+    return null;
+  }
+}
+
+/// [RecipeQuality.warnings] grouped by ingredient row. The others (servings,
+/// step durations, removed ingredients) aren't listed: the page marks those
+/// values as "Chưa rõ" where they appear.
 class RecipeExtractionWarnings {
-  RecipeExtractionWarnings(this.all) {
-    for (final d in all) {
-      switch (d.type) {
-        case 'PREP_TIME':
-          prepTime.add(d);
-        case 'COOK_TIME':
-          cookTime.add(d);
-        case 'TOTAL_TIME':
-          totalTime.add(d);
-        case 'INGREDIENT_QUANTITY' || 'MISSING_DATA':
-          final ingredientId = d.recipeIngredientId;
-          if (ingredientId != null) {
-            (byIngredient[ingredientId] ??= []).add(d);
-          } else if (d.targetKey != null) {
-            orphan.add(d);
-          } else {
-            missingStepTime.add(d);
-          }
-      }
+  RecipeExtractionWarnings(this.all, {required Set<String> ingredientIds}) {
+    for (final w in all) {
+      final id = w.recipeIngredientId;
+      if (id != null && ingredientIds.contains(id)) (byIngredient[id] ??= []).add(w);
     }
   }
 
-  static final empty = RecipeExtractionWarnings(const []);
+  static final empty = RecipeExtractionWarnings(const [], ingredientIds: const {});
 
-  final List<RecipeExtractionDiscrepancy> all;
-  final Map<String, List<RecipeExtractionDiscrepancy>> byIngredient = {};
-  final List<RecipeExtractionDiscrepancy> prepTime = [];
-  final List<RecipeExtractionDiscrepancy> cookTime = [];
-  final List<RecipeExtractionDiscrepancy> totalTime = [];
-
-  /// `MISSING_DATA` not tied to an ingredient: some steps have no duration.
-  final List<RecipeExtractionDiscrepancy> missingStepTime = [];
-
-  /// Tied to an ingredient row that was since edited or removed.
-  final List<RecipeExtractionDiscrepancy> orphan = [];
+  final List<RecipeQualityWarning> all;
+  final Map<String, List<RecipeQualityWarning>> byIngredient = {};
 
   bool get isEmpty => all.isEmpty;
 
-  List<RecipeExtractionDiscrepancy> forIngredient(String? recipeIngredientId) =>
+  /// Not tied to an ingredient: the recipe's times.
+  Iterable<RecipeQualityWarning> get _timeWarnings => all.where((w) => w.recipeIngredientId == null);
+
+  /// Steps whose duration the AI estimated.
+  Set<int> get estimatedTimeSteps => {
+    for (final w in _timeWarnings)
+      if (w.type == 'ESTIMATED') ...w.steps,
+  };
+
+  /// The video's total time differs from the steps' sum.
+  List<RecipeQualityWarning> get totalTimeMismatches =>
+      [for (final w in _timeWarnings) if (w.type == 'MISMATCH') w];
+
+  List<RecipeQualityWarning> forIngredient(String? recipeIngredientId) =>
       recipeIngredientId == null ? const [] : byIngredient[recipeIngredientId] ?? const [];
 
-  List<RecipeExtractionDiscrepancy> get time => [...prepTime, ...cookTime, ...totalTime];
-
-  int get ingredientCount => all.where((d) => d.type == 'INGREDIENT_QUANTITY').length;
-  int get timeCount => all.where((d) => d.isTime).length;
-  int get missingCount => all.where((d) => d.isMissingData).length;
+  /// [forIngredient]'s warnings that concern [stepNumber] (or no step at all).
+  List<RecipeQualityWarning> forStepIngredient(String? recipeIngredientId, int stepNumber) => [
+    for (final w in forIngredient(recipeIngredientId))
+      if (w.steps.isEmpty || w.steps.contains(stepNumber)) w,
+  ];
 }

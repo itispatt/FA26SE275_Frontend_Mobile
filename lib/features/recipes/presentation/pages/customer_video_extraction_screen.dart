@@ -192,7 +192,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       // (tools/ingredients/steps) — don't refetch it on the detail screen.
       context.pushReplacement(
         RoutePaths.customerRecipeDetail,
-        extra: FullRecipeDetail(recipe, discrepancies: done.discrepancies, fromVideoExtraction: true),
+        extra: FullRecipeDetail(recipe, quality: done.quality, fromVideoExtraction: true),
       );
     } on VideoExtractionException catch (e) {
       _ticker?.cancel();

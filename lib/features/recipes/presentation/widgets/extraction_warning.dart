@@ -6,48 +6,47 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 
 /// Display-only markers for recipes extracted from a video: where a number
-/// doesn't add up or is missing. Whether an item is in the catalog yet isn't
+/// doesn't add up, was estimated or is missing. Whether an item is in the catalog yet isn't
 /// shown to customers. Nothing here is tappable.
+///
+/// Colors on the recipe page each mean one thing: amber = worth checking
+/// (AI estimate, numbers that don't add up), grey = no information. Red is
+/// kept for the customer's own allergens only, so an AI estimate is amber
+/// too, told apart by its sparkle icon.
 
-({Color foreground, Color background, IconData icon}) _tone(DiscrepancySeverity severity) => switch (severity) {
-  DiscrepancySeverity.high => (
-    foreground: AppColors.destructive,
-    background: AppColors.destructive.withValues(alpha: 0.1),
-    icon: Icons.warning_amber_rounded,
+({Color foreground, Color background, IconData icon}) _tone(WarningSeverity severity) => switch (severity) {
+  WarningSeverity.high => (
+    foreground: AppColors.warning,
+    background: AppColors.warning.withValues(alpha: 0.1),
+    icon: Icons.auto_awesome_outlined,
   ),
-  DiscrepancySeverity.medium => (
+  WarningSeverity.medium => (
     foreground: AppColors.warning,
     background: AppColors.warning.withValues(alpha: 0.1),
     icon: Icons.warning_amber_rounded,
   ),
-  DiscrepancySeverity.info => (
+  WarningSeverity.info => (
     foreground: AppColors.mutedForeground,
     background: AppColors.muted,
     icon: Icons.info_outline,
   ),
 };
 
-String _severityLabel(DiscrepancySeverity severity) => switch (severity) {
-  DiscrepancySeverity.high => 'AI ước lượng, nên kiểm tra',
-  DiscrepancySeverity.medium => 'Video có số không khớp',
-  DiscrepancySeverity.info => 'Thiếu dữ liệu',
-};
-
 /// The most severe of [list] (null when empty).
-DiscrepancySeverity? worstSeverity(Iterable<RecipeExtractionDiscrepancy> list) {
-  DiscrepancySeverity? worst;
+WarningSeverity? worstSeverity(Iterable<RecipeQualityWarning> list) {
+  WarningSeverity? worst;
   for (final d in list) {
     if (worst == null || d.severity.index < worst.index) worst = d.severity;
   }
   return worst;
 }
 
-/// Small pill, colored by [severity]; [label] defaults to the severity's own.
+/// Small pill, colored by [severity].
 class ExtractionWarningBadge extends StatelessWidget {
-  const ExtractionWarningBadge({super.key, required this.severity, this.label});
+  const ExtractionWarningBadge({super.key, required this.severity, required this.label});
 
-  final DiscrepancySeverity severity;
-  final String? label;
+  final WarningSeverity severity;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +61,7 @@ class ExtractionWarningBadge extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              label ?? _severityLabel(severity),
+              label,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
             ),
           ),
@@ -72,90 +71,62 @@ class ExtractionWarningBadge extends StatelessWidget {
   }
 }
 
-/// Severity-colored icon alone, for tight spots (the stats row).
-class ExtractionWarningIcon extends StatelessWidget {
-  const ExtractionWarningIcon({super.key, required this.severity, this.size = 14});
+/// One warning as a single line (severity icon + text, no pill), for an
+/// ingredient row. A "missing" warning tied to steps is worded from those
+/// steps: the BE's sentence repeats the ingredient name shown just above.
+class CompactWarningLine extends StatelessWidget {
+  const CompactWarningLine({super.key, required this.warning});
 
-  final DiscrepancySeverity severity;
-  final double size;
+  final RecipeQualityWarning warning;
 
-  @override
-  Widget build(BuildContext context) {
-    final tone = _tone(severity);
-    return Icon(tone.icon, size: size, color: tone.foreground);
-  }
-}
-
-/// One badge + the BE's message per discrepancy, stacked.
-class ExtractionWarningList extends StatelessWidget {
-  const ExtractionWarningList({super.key, required this.warnings, this.suffix});
-
-  final List<RecipeExtractionDiscrepancy> warnings;
-
-  /// Extra muted line under each message (e.g. "the ingredient was edited").
-  final String? suffix;
+  static String textOf(RecipeQualityWarning warning) => warning.type == 'MISSING' && warning.steps.isNotEmpty
+      ? 'Chưa rõ lượng dùng ở bước ${warning.steps.join(', ')}'
+      : warning.message;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Column(
+    final tone = _tone(warning.severity);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < warnings.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.sm),
-          ExtractionWarningBadge(severity: warnings[i].severity),
-          const SizedBox(height: 2),
-          Text(warnings[i].message, style: theme.bodySmall),
-          if (suffix != null)
-            Text(suffix!, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontStyle: FontStyle.italic)),
-        ],
+        Padding(padding: const EdgeInsets.only(top: 1), child: Icon(tone.icon, size: 14, color: tone.foreground)),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(textOf(warning), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.foreground)),
+        ),
       ],
     );
   }
 }
 
 /// Notice at the top of an AI-extracted recipe: the content may be wrong, so
-/// the customer should double-check it. Per-row warnings are shown inline
-/// under the ingredient / time they refer to; only the ones that no longer
-/// map to a row are listed here.
+/// the customer should double-check it. Only this fixed sentence: warnings
+/// are marked where they apply (ingredient rows, step chips, "Chưa rõ"
+/// values), so they aren't repeated here.
+///
+/// Always amber ("worth checking"), whatever the warnings.
 class ExtractionSummaryBanner extends StatelessWidget {
-  const ExtractionSummaryBanner({super.key, required this.warnings});
-
-  final RecipeExtractionWarnings warnings;
-
-  /// Shown right after extraction, or whenever the recipe carries warnings.
-  static bool hasContent(RecipeExtractionWarnings warnings, bool fromVideoExtraction) =>
-      fromVideoExtraction || !warnings.isEmpty;
+  const ExtractionSummaryBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final severity = worstSeverity(warnings.all) ?? DiscrepancySeverity.info;
-    final tone = _tone(warnings.isEmpty ? DiscrepancySeverity.info : severity);
+    final tone = _tone(WarningSeverity.medium);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(color: tone.background, borderRadius: BorderRadius.circular(AppRadius.lg)),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(tone.icon, size: 18, color: tone.foreground),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  aiRecipeNotice,
-                  style: theme.bodyMedium?.copyWith(color: tone.foreground, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
+          Icon(tone.icon, size: 18, color: tone.foreground),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              aiRecipeNotice,
+              style: theme.bodyMedium?.copyWith(color: tone.foreground, fontWeight: FontWeight.w600),
+            ),
           ),
-          if (warnings.orphan.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            ExtractionWarningList(warnings: warnings.orphan, suffix: 'Nguyên liệu này đã được sửa hoặc xoá.'),
-          ],
         ],
       ),
     );

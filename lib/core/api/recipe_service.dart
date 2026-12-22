@@ -13,7 +13,6 @@ import '../../features/recipes/domain/entities/recipe.dart';
 import '../../features/recipes/data/models/recipe_search_model.dart';
 import '../../features/recipes/data/models/recipes_response.dart';
 import '../../features/recipes/data/models/recipe_recommendation_response.dart';
-import '../../features/recipes/data/recipe_source_stats.dart';
 import '../../features/recipes/data/models/recipe_suggestion_models.dart';
 import '../../features/recipes/data/models/recipe_video_extraction_models.dart';
 
@@ -238,7 +237,6 @@ class RecipeService {
   Future<void> deleteRecipe(String id) async {
     try {
       await _dio.delete<void>('${ApiConstants.recipes}/$id/permanent');
-      await RecipeSourceStatsStore().remove(id);
       final wasBookmarked = _bookmarkIdByRecipe.remove(id) != null;
       if (_bookmarksLoaded && wasBookmarked) _publishBookmarkTotal(_bookmarkTotal - 1);
     } on DioException catch (e) {
@@ -325,19 +323,20 @@ class RecipeService {
             : (sent, total) {
                 if (total > 0) onProgress(sent / total);
               },
-        // Up to 100MB over mobile data — the 15s client default is far too short.
-        options: Options(sendTimeout: const Duration(minutes: 10), receiveTimeout: const Duration(minutes: 2)),
+        // Up to 250MB over mobile data — the 15s client default is far too
+        // short. 20 min matches the server's request timeout.
+        options: Options(sendTimeout: const Duration(minutes: 20), receiveTimeout: const Duration(minutes: 2)),
       );
       return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
       final status = e.response?.statusCode;
       final message = switch (status) {
-        413 => 'Video quá lớn (tối đa 100MB).',
+        413 => 'Video quá lớn (tối đa 250MB).',
         415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
         null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
         _ => switch (_backendCode(e)) {
-          'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 100MB).',
+          'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 250MB).',
           'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
           _ => apiFailureMessage('Không thể tải video lên', e),
         },
@@ -374,7 +373,7 @@ class RecipeService {
   /// (returning null) when [shouldStop] turns true, e.g. the screen was left;
   /// the BE job keeps running and the recipe shows up in "Của tôi".
   /// Transient poll failures (no response, 5xx) are ignored.
-  Future<({Recipe recipe, bool reused, List<RecipeExtractionDiscrepancy> discrepancies})?> extractRecipeFromVideo(
+  Future<({Recipe recipe, bool reused, RecipeQuality quality})?> extractRecipeFromVideo(
     String mediaId, {
     void Function(ExtractionJob job)? onStarted,
     bool Function()? shouldStop,
@@ -417,28 +416,26 @@ class RecipeService {
     }
     await _ensureCategoriesLoaded();
     final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
-    // The only response that has them; the recipe page reads them back.
-    await RecipeSourceStatsStore().save(model.id, result['sourceStats']);
     return (
       recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''),
       reused: reused,
-      discrepancies: RecipeExtractionDiscrepancy.listFromJson(result['discrepancies']),
+      quality: RecipeQuality.fromJson(result['quality']),
     );
   }
 
-  /// `GET /recipes/video-extractions/recipes/{id}/discrepancies` — only the
+  /// `GET /recipes/video-extractions/recipes/{id}/quality` — only the
   /// recipe's owner may call it (403 otherwise), so it is skipped for anyone
-  /// else's recipe. Display-only extra: any failure yields an empty list.
-  Future<List<RecipeExtractionDiscrepancy>> getExtractionDiscrepancies(Recipe recipe) async {
+  /// else's recipe. Display-only extra: any failure yields [RecipeQuality.empty].
+  Future<RecipeQuality> getExtractionQuality(Recipe recipe) async {
     try {
       if (!recipe.isPersonal) {
         final myUserId = await _getMyUserId();
-        if (myUserId.isEmpty || recipe.bakerStaffId != myUserId) return const [];
+        if (myUserId.isEmpty || recipe.bakerStaffId != myUserId) return RecipeQuality.empty;
       }
-      final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeExtractionDiscrepancies(recipe.id));
-      return RecipeExtractionDiscrepancy.listFromJson(res.data?['data']);
+      final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeExtractionQuality(recipe.id));
+      return RecipeQuality.fromJson(res.data?['data']);
     } catch (_) {
-      return const [];
+      return RecipeQuality.empty;
     }
   }
 

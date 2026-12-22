@@ -43,7 +43,10 @@ class RecipeIngredient {
 
   final String id;
   final String name;
-  final String quantity;
+
+  /// Amount with its unit ("250 g"); null when unknown (a video extraction
+  /// where the video never said how much).
+  final String? quantity;
   final String? productId;
 
   /// False when this line's catalog ingredient is still `AI_GENERATED`
@@ -54,7 +57,7 @@ class RecipeIngredient {
     return RecipeIngredient(
       id: json['id'] as String,
       name: json['name'] as String,
-      quantity: json['quantity'] as String,
+      quantity: json['quantity'] as String?,
       productId: json['productId'] as String?,
     );
   }
@@ -72,6 +75,7 @@ class RecipeStepItem {
     this.unit = '',
     this.recipeIngredientId,
     this.inCatalog = true,
+    this.note,
   });
 
   final String name;
@@ -87,9 +91,13 @@ class RecipeStepItem {
   /// False when the catalog item is still `AI_GENERATED` (not approved yet).
   final bool inCatalog;
 
+  /// Ingredient rows only: the amount in words ("2 chén") when it has no
+  /// [quantity] because the unit couldn't be converted.
+  final String? note;
+
   String get label {
     final q = quantity;
-    if (q == null) return name;
+    if (q == null) return note == null ? name : '$name ($note)';
     final qty = q == q.truncate() ? '${q.truncate()}' : '$q';
     return unit.isEmpty ? '$name ($qty)' : '$name ($qty $unit)';
   }
@@ -156,7 +164,14 @@ class RecipeStep {
       unit: json['unitName'] as String? ?? '',
       recipeIngredientId: json['recipeIngredientId'] as String?,
       inCatalog: json[statusKey] != 'AI_GENERATED',
+      // Only shown in place of a missing amount, so a tool's note is skipped.
+      note: json['quantity'] == null && nameKey == 'ingredientName' ? _nonBlank(json['note']) : null,
     );
+  }
+
+  static String? _nonBlank(Object? value) {
+    final text = value is String ? value.trim() : '';
+    return text.isEmpty ? null : text;
   }
 
   Map<String, dynamic> toJson() => {
