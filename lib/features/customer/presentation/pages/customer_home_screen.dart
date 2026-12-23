@@ -8,6 +8,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/notification_bell_button.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_section_header.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/product_image.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
@@ -389,18 +390,7 @@ class _SectionError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, color: AppColors.destructive, size: 20),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
-          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppCard(child: InlineErrorMessage(message: message, onRetry: onRetry));
 }
 
 /// No recommendations yet (e.g. a brand-new customer with no history).

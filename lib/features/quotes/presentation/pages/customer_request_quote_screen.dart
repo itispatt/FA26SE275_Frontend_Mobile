@@ -12,6 +12,7 @@ import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/app_search_field.dart';
 import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -358,14 +359,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                       children: [
                         Text('Chọn sản phẩm', style: Theme.of(context).textTheme.titleLarge),
                         const SizedBox(height: AppSpacing.md),
-                        TextField(
-                          onChanged: (v) => setSheetState(() => query = v),
-                          decoration: InputDecoration(
-                            hintText: 'Tìm sản phẩm...',
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            isDense: true,
-                          ),
-                        ),
+                        AppSearchField(hintText: 'Tìm sản phẩm...', onChanged: (v) => setSheetState(() => query = v)),
                         if (_categories.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.sm),
                           SizedBox(
@@ -927,12 +921,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       if (_priceLoading.contains(item.productId)) return Text('Đang tính giá…', style: muted);
       // No product id: the product was deleted since the request was sent.
       if (item.productId.isNotEmpty) {
-        return Row(
-          children: [
-            Expanded(child: Text('Chưa tính được giá', style: muted)),
-            TextButton(onPressed: _loadPrices, child: const Text('Thử lại')),
-          ],
-        );
+        return InlineErrorMessage(message: 'Chưa tính được giá', onRetry: _loadPrices);
       }
     }
     if (product == null || line == null) return Text('Sản phẩm hiện không đặt được', style: muted);
@@ -1037,10 +1026,11 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               ],
               const SizedBox(height: AppSpacing.md),
               Center(
-                child: OutlinedButton.icon(
-                  onPressed: _pickProduct,
+                child: AppButton(
+                  label: 'Thêm sản phẩm',
+                  variant: AppButtonVariant.outline,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Thêm sản phẩm'),
+                  onPressed: _pickProduct,
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -1374,12 +1364,13 @@ class _QuoteCard extends StatelessWidget {
                   ),
                 if (status.isEditable) ...[
                   const SizedBox(width: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    onPressed: isBusy ? null : onEdit,
-                    icon: isBusy
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Sửa'),
+                  AppButton(
+                    label: 'Sửa',
+                    variant: AppButtonVariant.outline,
+                    size: AppButtonSize.sm,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    isLoading: isBusy,
+                    onPressed: onEdit,
                   ),
                 ],
               ],

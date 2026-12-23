@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -322,21 +323,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     if (_error != null || _order == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Đơn hàng')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                const SizedBox(height: AppSpacing.md),
-                Text(_error ?? 'Không tìm thấy đơn hàng.', textAlign: TextAlign.center),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Thử lại', onPressed: _load),
-              ],
-            ),
-          ),
-        ),
+        body: StateMessage.error(message: _error ?? 'Không tìm thấy đơn hàng.', onRetry: _load),
       );
     }
     final order = _order!;
@@ -574,12 +561,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     Widget body;
     if (_historyFailed && history == null) {
-      body = Row(
-        children: [
-          Expanded(child: Text('Không tải được lịch sử đơn hàng.', style: muted)),
-          TextButton(onPressed: _loadHistory, child: const Text('Thử lại')),
-        ],
-      );
+      body = InlineErrorMessage(message: 'Không tải được lịch sử đơn hàng.', onRetry: _loadHistory);
     } else if (history == null) {
       body = Semantics(
         label: 'Đang tải lịch sử đơn hàng',
