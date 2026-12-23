@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/api/quote_service.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/quote_request.dart';
+import '../quote_dialogs.dart';
 import '../quote_status_style.dart';
 
 /// Detail of one wholesale request (`GET /api/v1/request-quotes/{id}`): items,
@@ -68,18 +70,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
 
   Future<void> _cancel() async {
     final quote = _quote!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hủy yêu cầu đặt sỉ'),
-        content: const Text('Bạn có chắc muốn hủy yêu cầu này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hủy yêu cầu')),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (!await confirmCancelQuote(context) || !mounted) return;
     setState(() => _isCancelling = true);
     try {
       final result = await _quoteService.cancel(quote.id);
@@ -151,7 +142,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
                   children: [
                     Text(_statusHeadline(status), style: theme.titleMedium),
                     const SizedBox(height: 2),
-                    Text('Gửi lúc ${formatQuoteDateTime(quote.createdAt)}', style: muted),
+                    Text('Gửi lúc ${formatDateTime(quote.createdAt)}', style: muted),
                   ],
                 ),
               ),
@@ -166,7 +157,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
               'Nhân viên xử lý',
               quote.handledAt == null
                   ? quote.handledByName!
-                  : '${quote.handledByName!} · ${formatQuoteDateTime(quote.handledAt!)}',
+                  : '${quote.handledByName!} · ${formatDateTime(quote.handledAt!)}',
             ),
           ],
           if (status == QuoteStatus.rejected && (quote.rejectReason ?? '').isNotEmpty) ...[

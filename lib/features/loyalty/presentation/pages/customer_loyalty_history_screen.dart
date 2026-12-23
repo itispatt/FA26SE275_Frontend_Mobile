@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_icon_circle.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../core/api/loyalty_service.dart';
 import '../../data/models/loyalty_transactions_response.dart';
@@ -105,19 +108,7 @@ class _CustomerLoyaltyHistoryScreenState extends State<CustomerLoyaltyHistoryScr
       body: _isLoading
           ? const _LoyaltySkeleton()
           : _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center, style: theme.bodyMedium),
-                    const SizedBox(height: AppSpacing.md),
-                    OutlinedButton(onPressed: _load, child: const Text('Thử lại')),
-                  ],
-                ),
-              ),
-            )
+          ? StateMessage.error(message: _error!, onRetry: _load)
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
@@ -129,10 +120,7 @@ class _CustomerLoyaltyHistoryScreenState extends State<CustomerLoyaltyHistoryScr
                   Text('Lịch sử giao dịch', style: theme.titleMedium),
                   const SizedBox(height: AppSpacing.sm),
                   if (_transactions.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                      child: Center(child: Text('Chưa có giao dịch điểm thưởng nào.', style: theme.bodyMedium)),
-                    )
+                    const StateMessage(icon: Icons.stars_outlined, message: 'Chưa có giao dịch điểm thưởng nào.')
                   else
                     for (final tx in _transactions) ...[
                       _TransactionTile(transaction: tx),
@@ -212,10 +200,7 @@ class _TransactionTile extends StatelessWidget {
     return AppCard(
       child: Row(
         children: [
-          CircleAvatar(
-            backgroundColor: AppColors.muted,
-            child: Icon(_iconFor(transaction.type), size: 20, color: AppColors.primary),
-          ),
+          AppIconCircle(icon: _iconFor(transaction.type), tone: AppIconCircleTone.mutedPrimary),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -224,7 +209,7 @@ class _TransactionTile extends StatelessWidget {
                 Text(_labelFor(transaction.type), style: theme.bodyMedium),
                 if (transaction.note != null && transaction.note!.isNotEmpty)
                   Text(transaction.note!, style: theme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(_formatDate(transaction.createdAt), style: theme.bodySmall),
+                Text(formatDateTime(transaction.createdAt.toLocal()), style: theme.bodySmall),
               ],
             ),
           ),
@@ -273,10 +258,6 @@ class _TransactionTile extends StatelessWidget {
     }
   }
 
-  String _formatDate(DateTime date) {
-    final local = date.toLocal();
-    return '${local.day}/${local.month}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
 }
 
 /// First-load placeholder: balance card (label, big number, two price rows)

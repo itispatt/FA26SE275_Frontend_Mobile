@@ -7,16 +7,9 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/currency_utils.dart';
 import 'app_button.dart';
+import 'discount_badge.dart';
+import 'product_image.dart';
 import 'skeleton.dart';
-
-class _ProductImagePlaceholder extends StatelessWidget {
-  const _ProductImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(child: Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground));
-  }
-}
 
 class _Badge extends StatelessWidget {
   const _Badge({required this.text, required this.color, this.textColor = Colors.white});
@@ -267,22 +260,14 @@ class ProductCard extends StatelessWidget {
                       child: Container(
                         color: AppColors.muted,
                         padding: const EdgeInsets.all(AppSpacing.md),
-                        child: product.imageUrl == null
-                            ? const _ProductImagePlaceholder()
-                            : Image.network(
-                                product.imageUrl!,
-                                fit: BoxFit.contain,
-                                loadingBuilder: (context, child, progress) =>
-                                    progress == null ? child : const _ProductImagePlaceholder(),
-                                errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
-                              ),
+                        child: ProductImage(url: product.imageUrl, fit: BoxFit.contain),
                       ),
                     ),
                     if (hasDiscount)
                       Positioned(
                         top: 6,
                         left: 6,
-                        child: _Badge(text: '-${product.discountPercent.round()}%', color: AppColors.destructive),
+                        child: DiscountBadge(percent: product.discountPercent),
                       ),
                     if (!isOutOfStock && unit != null && unit.hasExpiryDiscount)
                       Positioned(

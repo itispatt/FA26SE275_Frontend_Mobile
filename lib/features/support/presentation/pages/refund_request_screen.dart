@@ -9,8 +9,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/app_search_field.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../orders/domain/entities/order.dart';
 import '../../data/vn_banks.dart';
@@ -100,22 +102,17 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
     setState(() => _submitted = true);
     if ([_bankError, _otherBankError, _accountError, _holderError].any((e) => e != null)) return;
     final holder = _accountHolder.text.trim().toUpperCase();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Kiểm tra lại thông tin'),
-        content: Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Kiểm tra lại thông tin',
+      message:
           '$_bankName\n${_accountNumber.text}\n$holder\n\n'
           'Cửa hàng sẽ chuyển ${formatVnd(widget.order.total)} vào tài khoản này. '
           'Yêu cầu đã gửi thì không sửa được.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Sửa lại')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gửi yêu cầu')),
-        ],
-      ),
+      confirmLabel: 'Gửi yêu cầu',
+      cancelLabel: 'Sửa lại',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _isSending = true);
@@ -214,34 +211,35 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
             ),
             if (_bank == _other) ...[
               const SizedBox(height: AppSpacing.md),
-              AppFieldLabel('Tên ngân hàng *', hasError: _otherBankError != null),
-              TextField(
+              AppInput(
+                label: 'Tên ngân hàng *',
                 controller: _otherBank,
                 enabled: !_isSending,
                 inputFormatters: [LengthLimitingTextInputFormatter(100)],
                 onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(errorText: _otherBankError),
+                errorText: _otherBankError,
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            AppFieldLabel('Số tài khoản *', hasError: _accountError != null),
-            TextField(
+            AppInput(
+              label: 'Số tài khoản *',
               controller: _accountNumber,
               enabled: !_isSending,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(20)],
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(errorText: _accountError),
+              errorText: _accountError,
             ),
             const SizedBox(height: AppSpacing.md),
-            AppFieldLabel('Tên chủ tài khoản *', hasError: _holderError != null),
-            TextField(
+            AppInput(
+              label: 'Tên chủ tài khoản *',
               controller: _accountHolder,
               enabled: !_isSending,
               textCapitalization: TextCapitalization.characters,
               inputFormatters: [LengthLimitingTextInputFormatter(150)],
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(hintText: 'VD: NGUYEN VAN A', errorText: _holderError),
+              hintText: 'VD: NGUYEN VAN A',
+              errorText: _holderError,
             ),
             const SizedBox(height: AppSpacing.xl),
             AppButton(label: 'Gửi yêu cầu', size: AppButtonSize.lg, isLoading: _isSending, onPressed: _submit),
@@ -277,10 +275,7 @@ class _BankSheetState extends State<_BankSheet> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
-              child: TextField(
-                onChanged: (value) => setState(() => _query = value),
-                decoration: const InputDecoration(hintText: 'Tìm ngân hàng', prefixIcon: Icon(Icons.search)),
-              ),
+              child: AppSearchField(hintText: 'Tìm ngân hàng', onChanged: (value) => setState(() => _query = value)),
             ),
             const SizedBox(height: AppSpacing.sm),
             Expanded(

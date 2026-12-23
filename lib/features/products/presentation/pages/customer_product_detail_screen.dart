@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/discount_badge.dart';
+import '../../../../shared/widgets/product_image.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -81,21 +85,7 @@ class _CustomerProductDetailScreenState extends State<CustomerProductDetailScree
       appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
       body: _isLoading || _error == null
           ? const _ProductDetailSkeleton()
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: AppSpacing.md),
-                    AppButton(label: 'Thử lại', onPressed: _load),
-                  ],
-                ),
-              ),
-            ),
+          : StateMessage.error(message: _error!, onRetry: _load),
     );
   }
 }
@@ -286,32 +276,17 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
           Stack(
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: product.imageUrl == null
-                      ? const _ProductImagePlaceholder()
-                      : Image.network(
-                          product.imageUrl!,
-                          fit: BoxFit.cover,
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null ? child : const _ProductImagePlaceholder(),
-                          errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
-                        ),
+                  child: ProductImage(url: product.imageUrl, iconSize: 40),
                 ),
               ),
               if (hasDiscount)
                 Positioned(
                   top: AppSpacing.sm,
                   left: AppSpacing.sm,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: AppColors.destructive, borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    child: Text(
-                      '-${product.discountPercent.round()}%',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                    ),
-                  ),
+                  child: DiscountBadge(percent: product.discountPercent),
                 ),
             ],
           ),
@@ -367,17 +342,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
                       const SizedBox(width: AppSpacing.sm),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 3),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.destructive,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Text(
-                            '-${product.discountPercent.round()}%',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                          ),
-                        ),
+                        child: DiscountBadge(percent: product.discountPercent),
                       ),
                     ],
                   ],
@@ -496,7 +461,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             Text('Hạn sử dụng gần nhất', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+              formatDate(date),
               style: theme.bodyMedium,
             ),
           ],
@@ -548,17 +513,6 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
   }
 }
 
-class _ProductImagePlaceholder extends StatelessWidget {
-  const _ProductImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 40, color: AppColors.mutedForeground),
-    );
-  }
-}
 
 class _QuantityButton extends StatelessWidget {
   const _QuantityButton({required this.icon, required this.tooltip, this.onPressed});

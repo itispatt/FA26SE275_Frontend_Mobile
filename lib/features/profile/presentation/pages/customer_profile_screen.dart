@@ -6,6 +6,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_date_field.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
@@ -234,21 +236,16 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         return;
       }
       final names = stale.map((h) => '"${h.name}"').join(', ');
-      final remove = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Sở thích không còn khả dụng'),
-          content: Text(
+      final remove = await showConfirmDialog(
+        context,
+        title: 'Sở thích không còn khả dụng',
+        message:
             'Sở thích $names đã bị quản trị viên ngừng sử dụng nên không thể giữ lại khi cập nhật. '
             'Bạn cần gỡ ${stale.length > 1 ? 'chúng' : 'nó'} khỏi hồ sơ để tiếp tục.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Để sau')),
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gỡ và tiếp tục')),
-          ],
-        ),
+        confirmLabel: 'Gỡ và tiếp tục',
+        cancelLabel: 'Để sau',
       );
-      if (remove != true || !mounted) return;
+      if (!remove || !mounted) return;
       final staleIds = stale.map((h) => h.id).toSet();
       await _updateHobbies(hobbyIds.where((id) => !staleIds.contains(id)).toList(), failMessage);
     }
@@ -288,20 +285,16 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   /// is confirmed first.
   Future<void> _removeAllergen(Allergen allergen) async {
     if (!allergen.active) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Gỡ chất đã ngừng sử dụng?'),
-          content: Text(
-            '"${allergen.name}" đã được quản trị viên ngừng sử dụng. Gỡ khỏi hồ sơ rồi thì bạn sẽ không chọn lại được.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ lại')),
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Gỡ')),
-          ],
-        ),
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Gỡ chất đã ngừng sử dụng?',
+        message: '"${allergen.name}" đã được quản trị viên ngừng sử dụng. Gỡ khỏi hồ sơ rồi thì bạn sẽ không chọn lại được.',
+        confirmLabel: 'Gỡ',
+        cancelLabel: 'Giữ lại',
+        // Can't be undone: the allergen can't be picked again once removed.
+        destructive: true,
       );
-      if (confirmed != true || !mounted) return;
+      if (!confirmed || !mounted) return;
     }
     await _updateAllergens(
       _profile.allergens.where((a) => a.id != allergen.id).map((a) => a.id).toList(),
@@ -523,31 +516,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           const SizedBox(height: AppSpacing.sm),
                           AppInput(controller: _address, label: 'Địa chỉ', hintText: 'Ví dụ: 12 Nguyễn Huệ, Quận 1', maxLines: 2),
                           const SizedBox(height: AppSpacing.sm),
-                          Text('Ngày sinh', style: theme.labelLarge),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _pickDateOfBirth,
-                                  icon: const Icon(Icons.cake_outlined),
-                                  label: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      _dateOfBirth == null
-                                          ? 'Chọn ngày sinh'
-                                          : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (_dateOfBirth != null)
-                                IconButton(
-                                  tooltip: 'Xoá ngày sinh',
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () => setState(() => _dateOfBirth = null),
-                                ),
-                            ],
+                          AppDateField(
+                            label: 'Ngày sinh',
+                            icon: Icons.cake_outlined,
+                            hintText: 'Chọn ngày sinh',
+                            value: _dateOfBirth == null ? null : formatDateOfBirth(dateOfBirthToJson(_dateOfBirth!)),
+                            onTap: _pickDateOfBirth,
+                            onClear: () => setState(() => _dateOfBirth = null),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text('Giới tính', style: theme.labelLarge),

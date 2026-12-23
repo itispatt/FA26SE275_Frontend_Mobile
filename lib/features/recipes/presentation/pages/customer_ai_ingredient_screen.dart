@@ -314,13 +314,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
             const SizedBox(height: AppSpacing.md),
             Text.rich(const TextSpan(text: 'Số lượng bạn có', children: [optionalLabelSuffix]), style: theme.titleSmall),
             Text('Nhập để biết món nào đủ nguyên liệu và còn thiếu bao nhiêu.', style: muted),
-            if (_unitsError != null)
-              Row(
-                children: [
-                  Expanded(child: Text(_unitsError!, style: theme.bodySmall?.copyWith(color: AppColors.destructive))),
-                  TextButton(onPressed: _loadUnits, child: const Text('Thử lại')),
-                ],
-              ),
+            if (_unitsError != null) InlineErrorMessage(message: _unitsError!, onRetry: _loadUnits),
             const SizedBox(height: AppSpacing.xs),
             for (final ingredient in _selected)
               _AmountRow(
@@ -803,35 +797,19 @@ class _IngredientChip extends StatelessWidget {
   final bool unknownAmount;
 
   @override
-  Widget build(BuildContext context) {
-    final color = unknownAmount
-        ? AppColors.mutedForeground
+  Widget build(BuildContext context) => StatusToneBadge(
+    label: label,
+    tone: unknownAmount
+        ? StatusTone.neutral
         : have
-        ? AppColors.success
-        : AppColors.destructive;
-    final icon = unknownAmount
+        ? StatusTone.success
+        : StatusTone.danger,
+    icon: unknownAmount
         ? Icons.help_outline
         : have
         ? Icons.check
-        : Icons.close;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.full),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
-          ),
-        ],
-      ),
-    );
-  }
+        : Icons.close,
+  );
 }
 
 class _RecipeMatch {

@@ -22,7 +22,6 @@ class CartIconButton extends StatelessWidget {
           icon: Badge(
             label: Text('$count'),
             isLabelVisible: count > 0,
-            backgroundColor: AppColors.primary,
             child: const Icon(Icons.shopping_cart_outlined),
           ),
         );
@@ -49,6 +48,7 @@ class CartFab extends StatelessWidget {
           tooltip: 'Giỏ hàng',
           onPressed: () => context.push(RoutePaths.customerCart),
           backgroundColor: AppColors.primary,
+          // Amber, not the theme's primary: the badge sits on the primary-coloured button.
           child: Badge(
             label: Text('$count'),
             isLabelVisible: count > 0,

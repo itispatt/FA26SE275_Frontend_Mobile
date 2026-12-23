@@ -385,7 +385,7 @@ void main() {
       final delivered = tester.getTopLeft(find.text('Giao hàng thành công')).dy;
       final created = tester.getTopLeft(find.text('Đặt hàng thành công')).dy;
       expect(latest < delivered && delivered < created, isTrue);
-      expect(find.text('18:00 03/12/2026'), findsOneWidget);
+      expect(find.text('03/12/2026 18:00'), findsOneWidget);
     });
 
     testWidgets('a cancel entry shows who cancelled and why', (tester) async {

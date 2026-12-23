@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 
 /// Display-only markers for recipes extracted from a video: where a number
@@ -41,7 +42,8 @@ WarningSeverity? worstSeverity(Iterable<RecipeQualityWarning> list) {
   return worst;
 }
 
-/// Small pill, colored by [severity].
+/// Small pill for one warning: a [StatusToneBadge] in amber (worth checking) or grey (no information),
+/// with the severity's icon.
 class ExtractionWarningBadge extends StatelessWidget {
   const ExtractionWarningBadge({super.key, required this.severity, required this.label});
 
@@ -49,26 +51,11 @@ class ExtractionWarningBadge extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final tone = _tone(severity);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(color: tone.background, borderRadius: BorderRadius.circular(AppRadius.full)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(tone.icon, size: 12, color: tone.foreground),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: tone.foreground),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => StatusToneBadge(
+    label: label,
+    tone: severity == WarningSeverity.info ? StatusTone.neutral : StatusTone.warning,
+    icon: _tone(severity).icon,
+  );
 }
 
 /// One warning as a single line (severity icon + text, no pill), for an

@@ -1,4 +1,5 @@
 import '../domain/entities/customer_profile.dart';
+import '../../../core/utils/date_utils.dart';
 
 /// Vietnamese display labels shared by the profile and profile-completion
 /// screens, so both describe skill level and gender the same way.
@@ -50,8 +51,7 @@ String formatDateOfBirth(String? value) {
   if (value == null || value.isEmpty) return 'Chưa chọn';
   final date = DateTime.tryParse(value);
   if (date == null) return value;
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(date.day)}/${two(date.month)}/${date.year}';
+  return formatDate(date);
 }
 
 /// `DateTime` → `yyyy-MM-dd`, the format the backend stores.

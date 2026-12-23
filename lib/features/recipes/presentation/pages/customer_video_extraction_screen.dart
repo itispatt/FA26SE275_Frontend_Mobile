@@ -9,6 +9,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import '../../data/services/recipe_video_compressor.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
@@ -232,21 +233,15 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   Future<void> _retryExtraction({bool confirm = true}) async {
     if (!confirm) return _extract();
     final price = widget.request.price;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Thử lại?'),
-        content: Text(
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Thử lại?',
+      message:
           '${price == null ? 'Lần thử này sẽ trừ điểm thưởng.' : 'Lần thử này sẽ trừ $price điểm.'} '
           'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Thử lại')),
-        ],
-      ),
+      confirmLabel: 'Thử lại',
     );
-    if (ok == true && mounted) await _extract();
+    if (ok && mounted) await _extract();
   }
 
   Future<void> _retryUpload() async {
@@ -258,37 +253,24 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   Future<void> _confirmLeave() async {
     final optimizing = _phase == _Phase.optimizing;
     final uploading = optimizing || _phase == _Phase.uploading;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          optimizing
-              ? 'Huỷ xử lý video?'
-              : uploading
-              ? 'Huỷ tải video?'
-              : 'AI đang xử lý',
-        ),
-        content: Text(
-          uploading
-              ? 'Chưa có điểm nào bị trừ. Bạn có thể chọn lại video sau.'
-              : 'AI vẫn tiếp tục xử lý ở nền. Công thức sẽ xuất hiện trong mục "Của tôi" khi xong.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              optimizing
-                  ? 'Huỷ xử lý'
-                  : uploading
-                  ? 'Huỷ tải lên'
-                  : 'Thoát',
-            ),
-          ),
-        ],
-      ),
+    final leave = await showConfirmDialog(
+      context,
+      title: optimizing
+          ? 'Huỷ xử lý video?'
+          : uploading
+          ? 'Huỷ tải video?'
+          : 'AI đang xử lý',
+      message: uploading
+          ? 'Chưa có điểm nào bị trừ. Bạn có thể chọn lại video sau.'
+          : 'AI vẫn tiếp tục xử lý ở nền. Công thức sẽ xuất hiện trong mục "Của tôi" khi xong.',
+      confirmLabel: optimizing
+          ? 'Huỷ xử lý'
+          : uploading
+          ? 'Huỷ tải lên'
+          : 'Thoát',
+      cancelLabel: 'Ở lại',
     );
-    if (leave != true || !mounted) return;
+    if (!leave || !mounted) return;
     _uploadCancel?.cancel();
     _exit(VideoExtractionExit.refreshList);
   }

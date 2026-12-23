@@ -6,6 +6,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/product_image.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/app_bottom_nav.dart';
@@ -73,11 +75,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                 const Flexible(child: Text('Giỏ hàng', overflow: TextOverflow.ellipsis)),
                 if (count > 0) ...[
                   const SizedBox(width: AppSpacing.sm),
-                  Badge(
-                    label: Text('$count'),
-                    backgroundColor: AppColors.primary,
-                    textColor: AppColors.primaryForeground,
-                  ),
+                  // Colours come from `badgeTheme` (primary).
+                  Badge(label: Text('$count')),
                 ],
               ],
             );
@@ -92,18 +91,14 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
               onPressed: controller.cart.items.isEmpty
                   ? null
                   : () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Xóa giỏ hàng?'),
-                          content: const Text('Hành động này sẽ xóa toàn bộ sản phẩm trong giỏ hàng của bạn.'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Hủy')),
-                            TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xóa')),
-                          ],
-                        ),
+                      final confirmed = await showConfirmDialog(
+                        context,
+                        title: 'Xóa giỏ hàng?',
+                        message: 'Hành động này sẽ xóa toàn bộ sản phẩm trong giỏ hàng của bạn.',
+                        confirmLabel: 'Xóa',
+                        destructive: true,
                       );
-                      if (confirmed ?? false) controller.clear();
+                      if (confirmed) controller.clear();
                     },
             ),
           ),
@@ -382,15 +377,7 @@ class _CartItemRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: SizedBox.square(
                     dimension: _imageSize,
-                    child: imageUrl == null
-                        ? const _CartItemImagePlaceholder()
-                        : Image.network(
-                            imageUrl,
-                            fit: BoxFit.cover,
-                            loadingBuilder: (context, child, progress) =>
-                                progress == null ? child : const _CartItemImagePlaceholder(),
-                            errorBuilder: (context, error, stackTrace) => const _CartItemImagePlaceholder(),
-                          ),
+                    child: ProductImage(url: imageUrl, iconSize: 20),
                   ),
                   ),
                 ),
@@ -562,18 +549,6 @@ class _CartSkeleton extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CartItemImagePlaceholder extends StatelessWidget {
-  const _CartItemImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 20, color: AppColors.mutedForeground),
     );
   }
 }

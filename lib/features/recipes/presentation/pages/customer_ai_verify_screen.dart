@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_badge.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -58,7 +59,7 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
             child: AspectRatio(
               aspectRatio: 1,
               child: Container(
-                decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(AppRadius.lg)),
                 child: Center(
                   child: Icon(
                     _hasPhoto ? Icons.check_circle_outline : Icons.add_a_photo_outlined,
@@ -88,10 +89,13 @@ class _CustomerAiVerifyScreenState extends State<CustomerAiVerifyScreen> {
           ),
           if (_matched != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            AppBadge(
-              label: _matched! ? 'Có vẻ khớp!' : 'Chưa khớp lắm',
-              variant: _matched! ? AppBadgeVariant.primary : AppBadgeVariant.destructive,
-              icon: _matched! ? Icons.check_circle_outline : Icons.error_outline,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusToneBadge(
+                label: _matched! ? 'Có vẻ khớp!' : 'Chưa khớp lắm',
+                tone: _matched! ? StatusTone.success : StatusTone.danger,
+                icon: _matched! ? Icons.check_circle_outline : Icons.error_outline,
+              ),
             ),
           ],
         ],

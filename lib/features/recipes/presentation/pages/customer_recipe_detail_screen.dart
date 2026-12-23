@@ -5,12 +5,17 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/app_section_header.dart';
 import '../../../../shared/widgets/difficulty_style.dart';
 import '../../../../shared/widgets/rating_bar.dart';
 import '../../../../shared/widgets/recipe_video_player.dart';
@@ -342,22 +347,14 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
   /// PERSONAL recipes only (the owner's own). Customers can't edit a recipe
   /// on mobile — only delete it — so this leaves the screen on success.
   Future<void> _deleteRecipe() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Xóa công thức?'),
-        content: const Text('Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Xóa công thức?',
+      message: 'Công thức cá nhân này sẽ bị xóa vĩnh viễn. Điểm đã dùng để trích xuất sẽ không được hoàn.',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     try {
       await _recipeService.deleteRecipe(_recipe.id);
       if (!mounted) return;
@@ -659,7 +656,7 @@ class _IngredientsTab extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         if (recipe.isPersonal) const _PersonalRecipeNotice() else _AuthorCard(recipe: recipe),
         const SizedBox(height: AppSpacing.lg),
-        _SectionHeader(
+        AppSectionHeader(
           title: 'Nguyên liệu',
           count: detailLoading ? null : recipe.ingredients.length,
           subtitle: 'Cho ${recipe.servings} phần ăn',
@@ -693,20 +690,20 @@ class _IngredientsTab extends StatelessWidget {
         ),
         if (!detailLoading) ...[
           const SizedBox(height: AppSpacing.lg),
-          _SectionHeader(title: 'Chất gây dị ứng', count: recipe.allergens.length),
+          AppSectionHeader(title: 'Chất gây dị ứng', count: recipe.allergens.length),
           const SizedBox(height: AppSpacing.sm),
           _AllergenList(allergens: recipe.allergens, mine: recipe.myAllergenWarnings),
         ],
         if (!detailLoading && recipe.tools.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
-          _SectionHeader(title: 'Dụng cụ', count: recipe.tools.length),
+          AppSectionHeader(title: 'Dụng cụ', count: recipe.tools.length),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
             children: [
               for (final tool in recipe.tools)
-                _ToolChip(label: tool),
+                AppChip.info(label: tool, icon: Icons.handyman_outlined, muted: true),
             ],
           ),
         ],
@@ -854,36 +851,6 @@ class _AuthorCard extends StatelessWidget {
   }
 }
 
-/// Section title with an optional item count and a muted subtitle line.
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.count, this.subtitle});
-
-  final String title;
-  final int? count;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(title, style: theme.titleLarge),
-            if (count != null) ...[
-              const SizedBox(width: AppSpacing.xs),
-              Text('($count)', style: theme.titleMedium?.copyWith(color: AppColors.mutedForeground)),
-            ],
-          ],
-        ),
-        if (subtitle != null) Text(subtitle!, style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-      ],
-    );
-  }
-}
 
 /// Name on the left (with any video-extraction warnings under it), quantity
 /// right-aligned and bold so amounts line up for quick scanning.
@@ -1064,39 +1031,6 @@ class _AllergenList extends StatelessWidget {
   }
 }
 
-/// Grey outlined chip: plain information, not tappable, so it stays out of
-/// the terracotta "tappable" color. Catalog status (approved vs. still
-/// AI-created) isn't shown — it doesn't matter to the customer.
-class _ToolChip extends StatelessWidget {
-  const _ToolChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    const color = AppColors.mutedForeground;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.border),
-        color: AppColors.surfaceContainerLow,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.handyman_outlined, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Replaces the "Bởi `baker`" row for a PERSONAL recipe (the author is the
 /// viewer themself).
 class _PersonalRecipeNotice extends StatelessWidget {
@@ -1179,7 +1113,7 @@ class _InstructionsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.base),
       children: [
-        _SectionHeader(
+        AppSectionHeader(
           title: 'Hướng dẫn',
           count: detailLoading ? null : steps.length,
           subtitle: detailLoading || totalMinutes == 0 ? null : 'Tổng khoảng $totalMinutes phút thực hiện',
@@ -1321,9 +1255,10 @@ class _ReviewsTabState extends State<_ReviewsTab> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          const AppFieldLabel('Chia sẻ cảm nhận', isOptional: true),
           // Grows from 3 to 6 lines, then scrolls inside the field.
-          TextField(
+          AppInput(
+            label: 'Chia sẻ cảm nhận',
+            isOptional: true,
             controller: widget.commentController,
             enabled: !widget.submitting,
             minLines: 3,
@@ -1331,11 +1266,8 @@ class _ReviewsTabState extends State<_ReviewsTab> {
             maxLength: Comment.maxLength,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Ví dụ: Bánh mềm, vị vừa ăn',
-              helperText: 'Mỗi lần gửi sẽ thêm một bình luận mới. Sửa bình luận cũ bằng nút ⋯ bên dưới.',
-              helperMaxLines: 2,
-            ),
+            hintText: 'Ví dụ: Bánh mềm, vị vừa ăn',
+            helperText: 'Mỗi lần gửi sẽ thêm một bình luận mới. Sửa bình luận cũ bằng nút ⋯ bên dưới.',
           ),
           const SizedBox(height: AppSpacing.sm),
           // Rebuilds on typing so the button enables as soon as there's text.
@@ -1407,7 +1339,7 @@ class _ReviewsTabState extends State<_ReviewsTab> {
       const SizedBox(height: AppSpacing.md),
       _reviewForm(theme),
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeader(
+      AppSectionHeader(
         title: 'Bình luận',
         count: widget.commentsLoading || widget.commentsError ? null : totalComments,
       ),
@@ -1461,22 +1393,14 @@ class _ReviewsTabState extends State<_ReviewsTab> {
   }
 
   Future<void> _confirmDelete(BuildContext context, Comment comment) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa bình luận'),
-        content: const Text('Bạn có chắc muốn xóa bình luận này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa bình luận',
+      message: 'Bạn có chắc muốn xóa bình luận này?',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (confirmed == true) await _runBusy(comment.id, () => widget.onDelete(comment));
+    if (confirmed) await _runBusy(comment.id, () => widget.onDelete(comment));
   }
 }
 
@@ -1568,9 +1492,9 @@ class _CommentTile extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 if (isEditing) ...[
-                  TextField(
+                  AppInput(
                     controller: edit,
-                    decoration: const InputDecoration(hintText: 'Sửa bình luận...'),
+                    hintText: 'Sửa bình luận...',
                     maxLines: 3,
                     maxLength: Comment.maxLength,
                   ),
@@ -1619,16 +1543,13 @@ class _CommentTile extends StatelessWidget {
                       foregroundColor: AppColors.mutedForeground,
                     ),
                     icon: const Icon(Icons.reply, size: 16),
-                    label: const Text('Phản hồi', style: TextStyle(fontSize: 12)),
+                    label: const Text('Phản hồi', style: TextStyle(fontSize: AppTypography.xs)),
                   ),
                 if (replyingToId == comment.id && !comment.deleted) ...[
-                  TextField(
+                  AppInput(
                     controller: reply,
                     autofocus: true,
-                    decoration: InputDecoration(
-                      hintText:
-                          'Phản hồi ${comment.isMine ? 'chính bạn' : (comment.author?.fullName ?? 'người dùng')}...',
-                    ),
+                    hintText: 'Phản hồi ${comment.isMine ? 'chính bạn' : (comment.author?.fullName ?? 'người dùng')}...',
                     maxLines: 2,
                     maxLength: Comment.maxLength,
                   ),
@@ -1773,9 +1694,7 @@ String _timeAgo(DateTime time) {
   if (diff.inHours < 1) return '${diff.inMinutes} phút trước';
   if (diff.inDays < 1) return '${diff.inHours} giờ trước';
   if (diff.inDays < 7) return '${diff.inDays} ngày trước';
-  final local = time.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.day)}/${two(local.month)}/${local.year}';
+  return formatDate(time.toLocal());
 }
 
 // ─── Loading placeholders ────────────────────────────────────────────────

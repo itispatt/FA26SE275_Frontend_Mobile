@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -216,11 +217,6 @@ class _OrderCard extends StatelessWidget {
   final OrderSummaryModel order;
   final VoidCallback onTap;
 
-  static String _dateTime(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(d.hour)}:${two(d.minute)} · ${two(d.day)}/${two(d.month)}/${d.year}';
-  }
-
   static String _payment(OrderPaymentMethod method) => switch (method) {
     OrderPaymentMethod.cod => 'Thanh toán khi nhận hàng',
     OrderPaymentMethod.payos => 'Chuyển khoản',
@@ -254,7 +250,7 @@ class _OrderCard extends StatelessWidget {
                   children: [
                     Text(order.code, style: theme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(_dateTime(order.createdAt), style: muted),
+                    Text(formatDateTime(order.createdAt), style: muted),
                     if (order.isReplacement) ...[
                       const SizedBox(height: AppSpacing.xs),
                       const StatusToneBadge(

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/utils/currency_utils.dart';
 import '../../core/utils/quantity_utils.dart';
 import '../../features/orders/domain/entities/line_pricing.dart';
+import 'discount_badge.dart';
 
 /// What an order or wholesale-request line costs: one block per price the
 /// units are sold at (quantity × unit price on the left, its amount in the
@@ -120,7 +120,7 @@ class _PriceBlock extends StatelessWidget {
             spacing: AppSpacing.sm,
             children: [
               Text(label, style: muted),
-              if (percent case final percent?) _PercentBadge(percent: percent),
+              if (percent case final percent?) DiscountBadge(percent: percent),
             ],
           ),
         _AmountRow(
@@ -171,23 +171,3 @@ class _AmountRow extends StatelessWidget {
   }
 }
 
-class _PercentBadge extends StatelessWidget {
-  const _PercentBadge({required this.percent});
-
-  final double percent;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(
-      color: AppColors.success.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(AppRadius.full),
-    ),
-    child: Text(
-      '-${formatVnNumber(percent)}%',
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: AppColors.success, fontWeight: FontWeight.w600),
-    ),
-  );
-}

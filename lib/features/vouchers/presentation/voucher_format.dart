@@ -1,4 +1,5 @@
 import '../../../core/utils/currency_utils.dart';
+import '../../../core/utils/date_utils.dart';
 import '../domain/entities/voucher.dart';
 
 /// Voucher amounts in the app's single price format ([formatVnd], e.g.
@@ -28,9 +29,7 @@ String? voucherMinOrderText(Voucher voucher) =>
 String? voucherExpiryText(Voucher voucher) {
   final end = voucher.endDate;
   if (end == null) return null;
-  final day = end.day.toString().padLeft(2, '0');
-  final month = end.month.toString().padLeft(2, '0');
-  return 'HSD: $day/$month/${end.year}';
+  return 'HSD: ${formatDate(end)}';
 }
 
 /// "Còn 7 lượt", or null when the backend gave no remaining quantity.

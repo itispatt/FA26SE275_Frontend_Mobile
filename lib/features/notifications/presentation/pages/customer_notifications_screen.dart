@@ -11,6 +11,8 @@ import '../../../../core/realtime/notification_center.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/app_icon_circle.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../domain/entities/notification.dart';
 import '../notification_format.dart';
 import '../notification_navigator.dart';
@@ -399,14 +401,9 @@ class _NotificationTile extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.sm, AppSpacing.md),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: unread ? AppColors.primary.withValues(alpha: 0.12) : AppColors.muted,
-                    child: Icon(
-                      _iconFor(notification.refType),
-                      size: 20,
-                      color: unread ? AppColors.primary : AppColors.mutedForeground,
-                    ),
+                  AppIconCircle(
+                    icon: _iconFor(notification.refType),
+                    tone: unread ? AppIconCircleTone.primary : AppIconCircleTone.muted,
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
@@ -426,7 +423,7 @@ class _NotificationTile extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
-                            _TypeChip(label: notificationTypeLabel(notification.refType)),
+                            StatusToneBadge(label: notificationTypeLabel(notification.refType), tone: StatusTone.neutral),
                           ],
                         ),
                         const SizedBox(height: 2),
@@ -434,7 +431,7 @@ class _NotificationTile extends StatelessWidget {
                           notification.content,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground, fontSize: 13),
+                          style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                         ),
                         const SizedBox(height: 2),
                         Text(notificationRelativeTime(notification.createdAt), maxLines: 1, style: muted),
@@ -457,30 +454,6 @@ class _NotificationTile extends StatelessWidget {
   }
 }
 
-class _TypeChip extends StatelessWidget {
-  const _TypeChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.mutedForeground, fontSize: 11),
-      ),
-    );
-  }
-}
-
-/// First-load placeholder: a day header strip, then rows shaped like
-/// [_NotificationTile] (round icon, title, one line of content, time).
 class _NotificationsSkeleton extends StatelessWidget {
   const _NotificationsSkeleton();
 

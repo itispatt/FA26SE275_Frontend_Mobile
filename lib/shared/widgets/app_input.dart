@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 
@@ -23,6 +24,14 @@ class AppInput extends StatelessWidget {
     this.maxLength,
     this.showCounter = true,
     this.isOptional = false,
+    this.minLines,
+    this.helperText,
+    this.textCapitalization = TextCapitalization.none,
+    this.inputFormatters,
+    this.textInputAction,
+    this.onSubmitted,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final TextEditingController? controller;
@@ -47,6 +56,18 @@ class AppInput extends StatelessWidget {
   /// Adds a muted "(không bắt buộc)" after [label].
   final bool isOptional;
 
+  /// With [maxLines] above it, the field grows from [minLines] to [maxLines] lines, then scrolls.
+  final int? minLines;
+
+  /// Muted hint under the field (up to 2 lines), hidden while [errorText] shows.
+  final String? helperText;
+  final TextCapitalization textCapitalization;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -62,9 +83,18 @@ class AppInput extends StatelessWidget {
           enabled: enabled,
           onChanged: onChanged,
           maxLines: maxLines,
+          minLines: minLines,
           maxLength: maxLength,
+          textCapitalization: textCapitalization,
+          inputFormatters: inputFormatters,
+          textInputAction: textInputAction,
+          onSubmitted: onSubmitted,
+          focusNode: focusNode,
+          autofocus: autofocus,
           decoration: InputDecoration(
             hintText: hintText,
+            helperText: helperText,
+            helperMaxLines: 2,
             errorText: errorText,
             prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,

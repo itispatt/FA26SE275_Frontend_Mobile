@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import '../../../notifications/domain/entities/notification.dart';
 import '../../../../shared/widgets/stepper_animated.dart';
 import '../../../../core/realtime/notification_center.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/order_status_badge.dart';
@@ -242,22 +245,14 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
   Future<bool> _confirmCancel(Order order) async {
     final message = cancelConfirmationMessage(order);
     if (message == null) return true;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Hủy đơn hàng'),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Giữ đơn')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.destructive),
-            child: const Text('Hủy đơn'),
-          ),
-        ],
-      ),
+    return showConfirmDialog(
+      context,
+      title: 'Hủy đơn hàng',
+      message: message,
+      confirmLabel: 'Hủy đơn',
+      cancelLabel: 'Giữ đơn',
+      destructive: true,
     );
-    return confirmed ?? false;
   }
 
   Future<void> _cancel() async {
@@ -329,21 +324,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     if (_error != null || _order == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Đơn hàng')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                const SizedBox(height: AppSpacing.md),
-                Text(_error ?? 'Không tìm thấy đơn hàng.', textAlign: TextAlign.center),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(label: 'Thử lại', onPressed: _load),
-              ],
-            ),
-          ),
-        ),
+        body: StateMessage.error(message: _error ?? 'Không tìm thấy đơn hàng.', onRetry: _load),
       );
     }
     final order = _order!;
@@ -569,11 +550,6 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     );
   }
 
-  String _formatDateTime(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
-  }
-
   /// Vertical timeline from `/history`, newest on top, behind a dropdown
   /// header that starts closed.
   Widget _buildHistory(TextTheme theme) {
@@ -581,12 +557,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     Widget body;
     if (_historyFailed && history == null) {
-      body = Row(
-        children: [
-          Expanded(child: Text('Không tải được lịch sử đơn hàng.', style: muted)),
-          TextButton(onPressed: _loadHistory, child: const Text('Thử lại')),
-        ],
-      );
+      body = InlineErrorMessage(message: 'Không tải được lịch sử đơn hàng.', onRetry: _loadHistory);
     } else if (history == null) {
       body = Semantics(
         label: 'Đang tải lịch sử đơn hàng',
@@ -686,7 +657,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
                     ),
                   ),
                   if (detail != null) Text(detail, style: theme.bodySmall),
-                  Text(_formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  Text(formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
                 ],
               ),
             ),
