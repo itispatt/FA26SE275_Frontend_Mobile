@@ -80,6 +80,8 @@ yet** — light mode only is in scope today. Don't build a dark-mode screen path
 - Bottom nav: `StatefulShellRoute.indexedStack` with 5 branches (Home/Recipes/AI Scan/Shop/Profile); AI Scan is
   the hero center tab (see `AppBottomNav` + `app_router.dart` comments) — keep it a shell branch, not a pushed
   route, so the nav bar stays mounted.
+- Dates: `formatDate` (`dd/MM/yyyy`) / `formatDateTime` (`dd/MM/yyyy HH:mm`) from `lib/core/utils/date_utils.dart` —
+  never build a date string by hand. Money: `formatVnd`; points/counts: `formatThousands`.
 - Icons: Material (`Icons.*`), consistent style — this is the Flutter equivalent of the web's "Lucide only, no
   emoji as a structural icon" rule.
 

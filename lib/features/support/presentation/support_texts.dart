@@ -37,8 +37,3 @@ StatusToneBadge supportRequestBadge(SupportRequest request) => switch (request.s
 /// Only the last 4 digits: enough to recognise the account.
 String maskAccountNumber(String number) =>
     number.length <= 4 ? number : '•••${number.substring(number.length - 4)}';
-
-String formatSupportDateTime(DateTime d) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
-}

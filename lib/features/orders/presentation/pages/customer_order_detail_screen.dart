@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../notifications/domain/entities/notification.dart';
 import '../../../../shared/widgets/stepper_animated.dart';
 import '../../../../core/realtime/notification_center.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -549,11 +550,6 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
     );
   }
 
-  String _formatDateTime(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(d.hour)}:${two(d.minute)} ${two(d.day)}/${two(d.month)}/${d.year}';
-  }
-
   /// Vertical timeline from `/history`, newest on top, behind a dropdown
   /// header that starts closed.
   Widget _buildHistory(TextTheme theme) {
@@ -661,7 +657,7 @@ class _CustomerOrderDetailScreenState extends State<CustomerOrderDetailScreen> w
                     ),
                   ),
                   if (detail != null) Text(detail, style: theme.bodySmall),
-                  Text(_formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+                  Text(formatDateTime(entry.createdAt), style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
                 ],
               ),
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -460,7 +461,7 @@ class _ProductDetailContentState extends State<_ProductDetailContent> {
             Text('Hạn sử dụng gần nhất', style: theme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+              formatDate(date),
               style: theme.bodyMedium,
             ),
           ],

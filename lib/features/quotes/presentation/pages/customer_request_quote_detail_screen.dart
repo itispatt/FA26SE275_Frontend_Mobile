@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/api/quote_service.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/network/api_error_messages.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -141,7 +142,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
                   children: [
                     Text(_statusHeadline(status), style: theme.titleMedium),
                     const SizedBox(height: 2),
-                    Text('Gửi lúc ${formatQuoteDateTime(quote.createdAt)}', style: muted),
+                    Text('Gửi lúc ${formatDateTime(quote.createdAt)}', style: muted),
                   ],
                 ),
               ),
@@ -156,7 +157,7 @@ class _CustomerRequestQuoteDetailScreenState extends State<CustomerRequestQuoteD
               'Nhân viên xử lý',
               quote.handledAt == null
                   ? quote.handledByName!
-                  : '${quote.handledByName!} · ${formatQuoteDateTime(quote.handledAt!)}',
+                  : '${quote.handledByName!} · ${formatDateTime(quote.handledAt!)}',
             ),
           ],
           if (status == QuoteStatus.rejected && (quote.rejectReason ?? '').isNotEmpty) ...[

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -1693,9 +1694,7 @@ String _timeAgo(DateTime time) {
   if (diff.inHours < 1) return '${diff.inMinutes} phút trước';
   if (diff.inDays < 1) return '${diff.inHours} giờ trước';
   if (diff.inDays < 7) return '${diff.inDays} ngày trước';
-  final local = time.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.day)}/${two(local.month)}/${local.year}';
+  return formatDate(time.toLocal());
 }
 
 // ─── Loading placeholders ────────────────────────────────────────────────

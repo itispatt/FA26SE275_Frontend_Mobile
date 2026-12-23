@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/api/landing_service.dart';
+import '../../../../../core/utils/date_utils.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_radius.dart';
 import '../../../../../core/theme/app_spacing.dart';
@@ -293,6 +294,6 @@ class _CommentCard extends StatelessWidget {
     if (diff.inDays < 1) return '${diff.inHours} giờ trước';
     if (diff.inDays < 30) return '${diff.inDays} ngày trước';
     final t = time.toLocal();
-    return '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
+    return formatDate(t);
   }
 }

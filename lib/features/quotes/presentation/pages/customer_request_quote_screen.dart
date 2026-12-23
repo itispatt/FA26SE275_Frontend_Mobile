@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -1329,7 +1330,7 @@ class _QuoteCard extends StatelessWidget {
                   children: [
                     Text('Yêu cầu #${quoteShortCode(quote.id)}', style: theme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(formatQuoteDateTime(quote.createdAt), style: muted),
+                    Text(formatDateTime(quote.createdAt), style: muted),
                   ],
                 ),
               ),

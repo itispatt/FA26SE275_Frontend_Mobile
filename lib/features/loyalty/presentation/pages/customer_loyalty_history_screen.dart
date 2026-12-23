@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_icon_circle.dart';
@@ -208,7 +209,7 @@ class _TransactionTile extends StatelessWidget {
                 Text(_labelFor(transaction.type), style: theme.bodyMedium),
                 if (transaction.note != null && transaction.note!.isNotEmpty)
                   Text(transaction.note!, style: theme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(_formatDate(transaction.createdAt), style: theme.bodySmall),
+                Text(formatDateTime(transaction.createdAt.toLocal()), style: theme.bodySmall),
               ],
             ),
           ),
@@ -257,10 +258,6 @@ class _TransactionTile extends StatelessWidget {
     }
   }
 
-  String _formatDate(DateTime date) {
-    final local = date.toLocal();
-    return '${local.day}/${local.month}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
 }
 
 /// First-load placeholder: balance card (label, big number, two price rows)
