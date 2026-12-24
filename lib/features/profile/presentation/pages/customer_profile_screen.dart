@@ -334,6 +334,18 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     if (mounted) context.go(RoutePaths.guestHome);
   }
 
+  /// Confirms before signing out, so a stray tap does not drop the session.
+  Future<void> _confirmLogout() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Đăng xuất',
+      message: 'Bạn có chắc muốn đăng xuất khỏi tài khoản?',
+      confirmLabel: 'Đăng xuất',
+      destructive: true,
+    );
+    if (confirmed) await _logout();
+  }
+
   /// The saved diet as text; in edit mode, chips to change it.
   Widget _buildDiet(TextTheme theme) {
     return Column(
@@ -695,7 +707,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 AppButton(
                   label: 'Đăng xuất',
                   variant: AppButtonVariant.outline,
-                  onPressed: _logout,
+                  onPressed: _confirmLogout,
                 ),
             ],
           ),
