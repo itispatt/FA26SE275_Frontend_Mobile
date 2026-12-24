@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/api/shipping_service.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -281,7 +282,7 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: AppSpacing.sm),
-                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    Text(_error!, style: const TextStyle(color: AppColors.destructive)),
                   ],
                   const SizedBox(height: AppSpacing.lg),
                   AppButton(
