@@ -8,6 +8,7 @@ import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_input.dart';
 import '../../../../shared/widgets/address_cascade_fields.dart';
 import '../../../../shared/widgets/skeleton.dart';
+import '../../../onboarding/data/onboarding_store.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
 import '../../data/models/customer_address_dto.dart';
 import '../../domain/entities/customer_address.dart';
@@ -41,7 +42,19 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
   bool _defaultAddress = false;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _phoneSubmitted = false;
   String? _error;
+
+  /// Shown only after a save attempt, so the field is not red before the user types.
+  String? get _receiverPhoneError {
+    if (!_phoneSubmitted) return null;
+    final value = _receiverPhone.text.trim();
+    if (value.isEmpty) return 'Vui lòng nhập số điện thoại.';
+    if (!phonePattern.hasMatch(normalizePhone(value))) {
+      return 'Số điện thoại không đúng định dạng.';
+    }
+    return null;
+  }
 
   /// Form contents once loaded; null while loading (nothing to lose yet).
   String? _snapshot;
@@ -167,13 +180,17 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
     final city = _city!;
     final district = _district!;
     final ward = _ward!;
+    if (!phonePattern.hasMatch(normalizePhone(_receiverPhone.text))) {
+      setState(() => _phoneSubmitted = true);
+      return;
+    }
     setState(() {
       _isSaving = true;
       _error = null;
     });
     final dto = CustomerAddressDTO(
       receiverName: _receiverName.text.trim(),
-      receiverPhone: _receiverPhone.text.trim(),
+      receiverPhone: normalizePhone(_receiverPhone.text),
       provinceCode: city.code,
       districtCode: district.code,
       wardCode: ward.code,
@@ -233,6 +250,7 @@ class _CustomerAddressFormScreenState extends State<CustomerAddressFormScreen> {
                     label: 'Số điện thoại',
                     hintText: '0901234567',
                     keyboardType: TextInputType.phone,
+                    errorText: _receiverPhoneError,
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: AppSpacing.sm),
