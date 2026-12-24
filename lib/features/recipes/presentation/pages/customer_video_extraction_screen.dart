@@ -12,15 +12,32 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
 import '../../data/services/recipe_video_compressor.dart';
+import '../../data/services/video_extraction_job_store.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 
 /// What the customer picked in the "Trích xuất từ video" sheet (already validated
 /// against [VideoUploadLimits] and confirmed against the points price).
 class VideoExtractionRequest {
-  const VideoExtractionRequest({required this.path, required this.fileName, required this.price});
+  const VideoExtractionRequest({required String this.path, required this.fileName, required this.price})
+    : jobId = null,
+      mediaId = null,
+      startedAt = null;
 
-  final String path;
+  /// Follows a job started earlier, without uploading or submitting anything.
+  VideoExtractionRequest.resume(TrackedExtractionJob job)
+    : path = null,
+      fileName = job.fileName,
+      price = job.price,
+      jobId = job.jobId,
+      mediaId = job.mediaId,
+      startedAt = job.startedAt;
+
+  /// Null when resuming.
+  final String? path;
   final String fileName;
+  final String? jobId;
+  final String? mediaId;
+  final DateTime? startedAt;
 
   /// `recipeVideoPrice` from the loyalty balance, for the retry confirmation.
   /// Null if the balance couldn't be loaded.
@@ -39,13 +56,16 @@ enum VideoExtractionExit {
 
 enum _Phase { optimizing, uploading, extracting, failed }
 
-/// Full-screen flow: shrink the video if that saves upload time, then
-/// `POST /media/videos` → `POST /recipes/video-extractions`
+/// Full-screen flow: shrink the video if that saves upload time (or if it's
+/// over the BE's 100MB, see [VideoUploadLimits]), then the presigned upload
+/// (`RecipeService.uploadVideo`) → `POST /recipes/video-extractions`
 /// (202 + job) → polling `GET .../jobs/{jobId}`. The BE runs the AI job in the
 /// background and de-duplicates by `mediaId`, so this screen:
-/// - keeps the uploaded `mediaId` so a retry doesn't re-upload (resubmitting
-///   it re-attaches to the running/succeeded job without charging twice),
-/// - lets the customer leave while it runs: the recipe still lands in "Của tôi",
+/// - keeps the uploaded `mediaId` so a retry doesn't re-upload,
+/// - saves the job id ([VideoExtractionJobStore]) so the customer can leave, or
+///   close the app, and follow it again from "Của tôi",
+/// - once it has a job id, only `GET`s it ("Kiểm tra lại"): a `POST` after a
+///   failed job is a new paid job and is always confirmed first,
 /// - ignores transient network errors while polling.
 /// On success it replaces itself with the new recipe's detail screen.
 class CustomerVideoExtractionScreen extends StatefulWidget {
@@ -59,7 +79,6 @@ class CustomerVideoExtractionScreen extends StatefulWidget {
 
 class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionScreen> {
   static const _messages = [
-    'AI đang xem video của bạn…',
     'Đang nhận diện nguyên liệu…',
     'Đang ghi lại dụng cụ cần dùng…',
     'Đang chia nhỏ các bước thực hiện…',
@@ -79,10 +98,25 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   /// Null until compression was attempted, so a failed upload doesn't redo it.
   ({String path, String fileName})? _uploadFile;
   VideoExtractionException? _error;
+
+  /// The job being followed; null until the `POST` answers.
+  String? _jobId;
+  String? _jobStatus;
+  DateTime _startedAt = DateTime.now();
+  Future<String> _userId = Future.value('');
+
+  /// Keeps add/remove of the tracked job in order.
+  Future<void> _storeWrites = Future.value();
   int? _balanceAfter;
 
   Timer? _ticker;
-  int _elapsedSeconds = 0;
+ 
+  int get _elapsedSeconds {
+    final seconds = DateTime.now().difference(_startedAt).inSeconds;
+    return seconds < 0 ? 0 : seconds;
+  }
+
+  bool get _jobFinished => _jobStatus == 'SUCCEEDED' || _jobStatus == 'FAILED';
 
   /// Redraws the countdown while retrying is blocked by `EXTRACTION_BUSY`.
   Timer? _busyTicker;
@@ -90,7 +124,15 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
   @override
   void initState() {
     super.initState();
-    _run();
+    _userId = _recipeService.currentUserId().catchError((_) => '');
+    _jobId = widget.request.jobId;
+    _mediaId = widget.request.mediaId;
+    if (_jobId == null) {
+      _run();
+    } else {
+      _startedAt = widget.request.startedAt!;
+      _follow(submit: false);
+    }
   }
 
   @override
@@ -104,7 +146,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
 
   Future<void> _run() async {
     if (_mediaId == null && !await _upload()) return;
-    await _extract();
+    await _follow(submit: true);
   }
 
   Future<bool> _upload() async {
@@ -143,7 +185,9 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
 
   /// The compressed file, or the original when compressing doesn't help.
   Future<({String path, String fileName})> _optimize(CancelToken cancel) async {
-    final VideoExtractionRequest(:path, :fileName) = widget.request;
+    // Only reached for a new upload, which always has a path.
+    final VideoExtractionRequest(:fileName) = widget.request;
+    final path = widget.request.path!;
     final compressed = await _compressor.compress(
       path,
       cancelToken: cancel,
@@ -163,22 +207,67 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     return (path: compressed, fileName: fileName.replaceFirst(RegExp(r'\.[^.]*$'), '.mp4'));
   }
 
-  Future<void> _extract() async {
+  void _track(String jobId) {
+    final job = TrackedExtractionJob(
+      jobId: jobId,
+      fileName: widget.request.fileName,
+      startedAt: _startedAt,
+      mediaId: _mediaId,
+      price: widget.request.price,
+    );
+    _write((userId) => VideoExtractionJobStore.instance.add(userId, job));
+  }
+
+  void _untrack(String jobId) => _write((userId) => VideoExtractionJobStore.instance.remove(userId, jobId));
+
+  void _write(Future<void> Function(String userId) change) {
+    _storeWrites = _storeWrites.then((_) async => change(await _userId)).catchError((Object e) {
+      debugPrint('[videoExtraction] could not save the tracked job: $e');
+    });
+  }
+
+  void _onJobStarted(ExtractionJob job) {
+    _jobId = job.jobId;
+    _track(job.jobId);
+  }
+
+  void _onJobUpdate(ExtractionJob job) {
+    // A result nobody is looking at stays tracked until it is opened.
+    if (!mounted) return;
+    setState(() => _jobStatus = job.status);
+    if (job.isFinished) _untrack(job.jobId);
+  }
+
+  /// [submit] `POST`s the uploaded video (may charge points); otherwise the
+  /// known job is only read.
+  Future<void> _follow({required bool submit}) async {
     setState(() {
       _phase = _Phase.extracting;
       _error = null;
-      _elapsedSeconds = 0;
+      if (submit) {
+        _jobId = null;
+        _jobStatus = null;
+        _startedAt = DateTime.now();
+      }
     });
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsedSeconds++);
+      if (mounted) setState(() {});
     });
     try {
-      final done = await _recipeService.extractRecipeFromVideo(_mediaId!, shouldStop: () => !mounted);
+      final done = submit
+          ? await _recipeService.extractRecipeFromVideo(
+              _mediaId!,
+              onStarted: _onJobStarted,
+              onUpdate: _onJobUpdate,
+              shouldStop: () => !mounted,
+            )
+          : await _recipeService.watchExtractionJob(_jobId!, onUpdate: _onJobUpdate, shouldStop: () => !mounted);
       _ticker?.cancel();
       if (done == null || !mounted) return;
       final recipe = done.recipe;
-      final price = widget.request.price;
+      // Points were charged when the job was created, not when it is read.
+      final price = submit ? widget.request.price : null;
       // A reused job was already charged by the earlier call.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -197,6 +286,7 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       );
     } on VideoExtractionException catch (e) {
       _ticker?.cancel();
+      if (e.code == 'JOB_NOT_FOUND' && _jobId != null) _untrack(_jobId!);
       if (mounted) _fail(e, refreshBalance: true);
     }
   }
@@ -227,25 +317,23 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
     }
   }
 
-  /// A retry after a failed job is a new paid job — reconfirm the price first.
-  /// After a lost connection the BE returns the existing job instead, so
-  /// [confirm] is false there.
-  Future<void> _retryExtraction({bool confirm = true}) async {
-    if (!confirm) return _extract();
+  /// Resubmitting can charge again, so the price is always confirmed first.
+  Future<void> _retryExtraction() async {
     final price = widget.request.price;
+    final cost = price == null ? 'điểm thưởng' : '$price điểm';
     final ok = await showConfirmDialog(
       context,
       title: 'Thử lại?',
-      message:
-          '${price == null ? 'Lần thử này sẽ trừ điểm thưởng.' : 'Lần thử này sẽ trừ $price điểm.'} '
-          'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn.',
+      message: _error?.isConnectionLost ?? false
+          ? 'Nếu lần trước đang xử lý hoặc đã xong, bạn không bị trừ thêm. Nếu lần trước đã lỗi, lần này sẽ trừ $cost.'
+          : 'Lần thử này sẽ trừ $cost. Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn.',
       confirmLabel: 'Thử lại',
     );
-    if (ok && mounted) await _extract();
+    if (ok && mounted) await _follow(submit: true);
   }
 
   Future<void> _retryUpload() async {
-    if (await _upload()) await _extract();
+    if (await _upload()) await _follow(submit: true);
   }
 
   void _exit(VideoExtractionExit exit) => context.pop(exit);
@@ -259,10 +347,10 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           ? 'Huỷ xử lý video?'
           : uploading
           ? 'Huỷ tải video?'
-          : 'AI đang xử lý',
+          : 'Thoát khi đang xử lý?',
       message: uploading
           ? 'Chưa có điểm nào bị trừ. Bạn có thể chọn lại video sau.'
-          : 'AI vẫn tiếp tục xử lý ở nền. Công thức sẽ xuất hiện trong mục "Của tôi" khi xong.',
+          : 'AI vẫn tiếp tục xử lý ở nền. Bạn xem tiến độ và kết quả ở mục "Của tôi".',
       confirmLabel: optimizing
           ? 'Huỷ xử lý'
           : uploading
@@ -354,7 +442,12 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
 
   Widget _buildExtracting() {
     final theme = Theme.of(context).textTheme;
-    final message = _messages[(_elapsedSeconds ~/ 6) % _messages.length];
+    final message = switch (_jobStatus) {
+      null => _jobId == null ? 'Đang gửi video cho AI…' : 'Đang kiểm tra trạng thái…',
+      'PENDING' => 'Đang chờ xử lý',
+      _ => 'AI đang phân tích video',
+    };
+    final detail = _jobStatus == 'PROCESSING' ? _messages[(_elapsedSeconds ~/ 6) % _messages.length] : null;
     final mm = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
     final ss = (_elapsedSeconds % 60).toString().padLeft(2, '0');
     return Column(
@@ -366,11 +459,15 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
           duration: const Duration(milliseconds: 300),
           child: Text(message, key: ValueKey(message), style: theme.titleMedium, textAlign: TextAlign.center),
         ),
+        if (detail != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(detail, style: theme.bodyMedium, textAlign: TextAlign.center),
+        ],
         const SizedBox(height: AppSpacing.sm),
         Text('Đã chờ $mm:$ss', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
         const SizedBox(height: AppSpacing.lg),
         Text(
-          'Thường mất 30 giây đến vài phút. Bạn có thể thoát, công thức sẽ xuất hiện trong "Của tôi" khi xong.',
+          'Thường mất vài phút, lúc đông có thể tới 60 phút. Bạn có thể thoát và xem tiến độ ở mục "Của tôi".',
           style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
           textAlign: TextAlign.center,
         ),
@@ -385,20 +482,26 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
 
   Widget _buildFailed(VideoExtractionException e) {
     final theme = Theme.of(context).textTheme;
+    // A job that hasn't ended is only ever read again, never resubmitted.
+    final canCheck = _jobId != null && !_jobFinished && e.code != 'JOB_NOT_FOUND';
     final (title, icon) = switch (e) {
+      _ when e.isStillRunning => ('Vẫn đang được xử lý', Icons.hourglass_empty),
+      _ when canCheck => ('Chưa kiểm tra được', Icons.sync_problem),
       _ when e.isConnectionLost => ('Chưa rõ kết quả', Icons.wifi_off),
       _ when e.isInsufficientPoints => ('Không đủ điểm thưởng', Icons.toll_outlined),
       _ when e.isFeatureDisabled => ('Tạm thời chưa khả dụng', Icons.block),
       _ when e.code == 'NOT_A_RECIPE' => ('Không phải video làm bánh', Icons.videocam_off_outlined),
       _ => ('Không thể trích xuất công thức', Icons.error_outline),
     };
-    final pointsLine = switch (e.points) {
+    final points = canCheck ? PointsOutcome.unstated : e.points;
+    final pointsLine = switch (points) {
+      PointsOutcome.unstated => null,
       PointsOutcome.notCharged => 'Bạn chưa bị trừ điểm.',
       PointsOutcome.refunded => 'Điểm đã được hoàn lại.',
       PointsOutcome.kept => 'Điểm đã trừ cho lần này sẽ không được hoàn.',
       PointsOutcome.unknown => 'Công thức có thể đã được trích xuất và điểm có thể đã bị trừ.',
     };
-    final pointsColor = e.points == PointsOutcome.kept || e.points == PointsOutcome.unknown
+    final pointsColor = points == PointsOutcome.kept || points == PointsOutcome.unknown
         ? AppColors.destructive
         : AppColors.success;
 
@@ -407,14 +510,16 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       ..add(w)
       ..add(const SizedBox(height: AppSpacing.sm));
 
-    if (e.isConnectionLost) {
+    if (canCheck) {
+      add(AppButton(label: 'Kiểm tra lại', onPressed: () => _follow(submit: false)));
+    } else if (e.isConnectionLost) {
       add(AppButton(label: 'Xem công thức của tôi', onPressed: () => _exit(VideoExtractionExit.refreshList)));
       if (_mediaId != null) {
         add(
           AppButton(
             label: 'Thử lại',
             variant: AppButtonVariant.outline,
-            onPressed: () => _retryExtraction(confirm: false),
+            onPressed: _retryExtraction,
           ),
         );
       }
@@ -474,25 +579,19 @@ class _CustomerVideoExtractionScreenState extends State<CustomerVideoExtractionS
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(icon, size: 56, color: AppColors.destructive),
+        Icon(icon, size: 56, color: canCheck ? AppColors.primary : AppColors.destructive),
         const SizedBox(height: AppSpacing.base),
         Text(title, style: theme.titleLarge, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.sm),
         Text(e.message, style: theme.bodyMedium, textAlign: TextAlign.center),
-        if (e.isConnectionLost) ...[
-          const SizedBox(height: AppSpacing.sm),
+        if (pointsLine != null) ...[
+          const SizedBox(height: AppSpacing.md),
           Text(
-            'Thử lại sẽ nhận lại đúng lần xử lý trước, không bị trừ điểm hai lần.',
-            style: theme.bodySmall,
+            pointsLine,
+            style: theme.bodySmall?.copyWith(color: pointsColor),
             textAlign: TextAlign.center,
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          pointsLine,
-          style: theme.bodySmall?.copyWith(color: pointsColor),
-          textAlign: TextAlign.center,
-        ),
         if (_balanceAfter != null)
           Text('Số dư hiện tại: $_balanceAfter điểm', style: theme.bodySmall, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.lg),

@@ -24,6 +24,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import '../../data/services/recipe_video_compressor.dart';
+import '../../data/services/video_extraction_job_store.dart';
+import '../widgets/tracked_extraction_jobs.dart';
 import 'customer_video_extraction_screen.dart';
 import '../widgets/extraction_warning.dart';
 import '../../../../core/network/api_error_messages.dart';
@@ -218,6 +221,12 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       builder: (_) => const _VideoExtractionSheet(),
     );
     if (request == null || !mounted) return;
+    await _openExtraction(request);
+  }
+
+  Future<void> _resumeExtraction(TrackedExtractionJob job) => _openExtraction(VideoExtractionRequest.resume(job));
+
+  Future<void> _openExtraction(VideoExtractionRequest request) async {
     final exit = await context.push<VideoExtractionExit>(RoutePaths.customerVideoExtraction, extra: request);
     if (!mounted) return;
     if (_isPersonalTab) {
@@ -372,6 +381,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
               ],
             ),
           ),
+          if (_isPersonalTab)
+            TrackedExtractionJobs(onOpen: _resumeExtraction, onFinished: () => _load(refresh: true)),
           Expanded(child: _buildBody()),
         ],
       ),
@@ -478,6 +489,10 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   String? _sizeLabel;
   String? _error;
 
+  /// The video's length is being read.
+  bool _checking = false;
+  int _pickSeq = 0;
+
   /// Null while loading or if `GET /customers/me/loyalty` failed — non-critical,
   /// the card just doesn't render and nothing is blocked client-side (BE still
   /// answers 402 when points are short).
@@ -567,12 +582,24 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   }
 
   Future<void> _applyPicked(XFile picked) async {
+    final seq = ++_pickSeq;
     final bytes = await picked.length();
     if (!mounted) return;
     // Android pickers can return a cache path without the original name.
     final name = picked.name.isNotEmpty ? picked.name : picked.path.split(RegExp(r'[/\\]')).last;
-    final invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+    var invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+    if (invalid == null) {
+      setState(() {
+        _video = null;
+        _error = null;
+        _checking = true;
+      });
+      invalid = VideoUploadLimits.validateDuration(await readVideoDuration(picked.path));
+      // Another video was picked meanwhile.
+      if (!mounted || seq != _pickSeq) return;
+    }
     setState(() {
+      _checking = false;
       _video = invalid == null ? picked : null;
       _videoName = name;
       _sizeLabel = '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -641,6 +668,10 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               _VideoDropZone(onTap: canPick ? _pickVideo : null)
             else
               _PickedVideoCard(name: _videoName!, sizeLabel: _sizeLabel!, onChange: canPick ? _pickVideo : null),
+            if (_checking) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Đang kiểm tra video…', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(_error!, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
@@ -720,7 +751,7 @@ class _VideoDropZone extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'MP4, MOV, WebM · tối đa 250 MB',
+                    'MP4, MOV, WebM · tối đa 10 phút, 100 MB',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],
@@ -813,7 +844,7 @@ class _ExtractionNotes extends StatelessWidget {
       Icons.movie_filter_outlined,
       'Chỉ nhận video hướng dẫn làm bánh. Món mặn, đồ uống, bánh xèo, bánh canh, bánh cuốn không được hỗ trợ.',
     ),
-    (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
+    (Icons.schedule, 'Xử lý thường mất vài phút, lúc đông có thể tới 60 phút.'),
     (
       Icons.toll_outlined,
       'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải hướng dẫn làm bánh.',

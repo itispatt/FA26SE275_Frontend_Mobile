@@ -1,23 +1,39 @@
 /// Models for the "create a recipe from a video" flow:
-/// `POST /api/v1/media/videos` (upload) then
+/// presigned upload (`POST /api/v1/media/videos/presign`, PUT to R2,
+/// `POST /api/v1/media/videos/complete`) then
 /// `POST /api/v1/recipes/video-extractions` (AI, costs points).
 library;
 
 /// Client-side limits, checked before uploading so the customer finds out
-/// immediately instead of after a long upload. 250MB is both the BE's
-/// multipart cap and the AI module's `maxVideoBytes`.
+/// immediately instead of after a long upload.
+///
+/// The BE accepts at most 100MB (both the presign check and the AI module's
+/// `maxVideoBytes`), and the picker blocks anything bigger. A file under that
+/// may still be compressed to 720p to upload faster (`VideoCompressionPolicy`).
 class VideoUploadLimits {
   VideoUploadLimits._();
 
-  static const maxBytes = 250 * 1024 * 1024;
+  /// Largest file the picker accepts (before compression).
+  static const maxPickBytes = maxUploadBytes;
+
+  /// Largest file the BE accepts.
+  static const maxUploadBytes = 100 * 1024 * 1024;
+
+  /// Longest video the BE analyzes (it fails the job as `VIDEO_TOO_LONG`).
+  static const maxDurationSeconds = 10 * 60;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
+
+  /// Null when the length is acceptable or unknown (the BE checks again).
+  /// Part of a second over the limit is accepted, like on the BE.
+  static String? validateDuration(Duration? duration) =>
+      duration != null && duration.inSeconds > maxDurationSeconds ? 'Video dài tối đa 10 phút' : null;
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
   static String? validate({required String fileName, required int bytes}) {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
     if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
-    if (bytes > maxBytes) return 'Video tối đa 250MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    if (bytes > maxPickBytes) return 'Video tối đa 100MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
     return null;
   }
 }
@@ -57,6 +73,7 @@ class ExtractionJob {
   /// `{recipe, discrepancies, sourceStats}`, only when [isSucceeded].
   final Map<String, dynamic>? result;
 
+  bool get isPending => status == 'PENDING';
   bool get isSucceeded => status == 'SUCCEEDED';
   bool get isFailed => status == 'FAILED';
   bool get isFinished => isSucceeded || isFailed;
@@ -74,6 +91,10 @@ enum PointsOutcome {
   /// Deducted and kept: `NOT_A_RECIPE` / `AI_REFUSED`.
   kept,
 
+  /// Nothing to say: a `POST` failure the BE documents no rule for, or a job
+  /// that is still running.
+  unstated,
+
   /// Can't tell — the connection dropped or the client timed out while the
   /// BE may still have finished (and charged). See [VideoExtractionException.isConnectionLost].
   unknown,
@@ -90,6 +111,7 @@ class VideoExtractionException implements Exception {
     this.canRetry = false,
     this.needsReupload = false,
     this.isConnectionLost = false,
+    this.isStillRunning = false,
     this.isUnmapped = false,
   });
 
@@ -107,6 +129,9 @@ class VideoExtractionException implements Exception {
   /// No HTTP response at all: the BE may still have created the recipe, so
   /// the UI must point at "Của tôi" before offering another (paid) attempt.
   final bool isConnectionLost;
+
+  /// Polling gave up but the job hasn't failed: check again with `GET`.
+  final bool isStillRunning;
 
   /// No case below matched, so [message] is generic and the error is logged.
   final bool isUnmapped;
@@ -159,7 +184,18 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Video quá lớn để phân tích, hãy chọn video ngắn hơn.',
+          message: 'Video quá nặng, hãy chọn video dưới 100MB.',
+          // 413 from the POST: not charged. On a FAILED job: refunded.
+          points: statusCode == 413 ? PointsOutcome.notCharged : PointsOutcome.refunded,
+          needsReupload: true,
+        );
+      case 'VIDEO_TOO_LONG':
+        // Only ever on a FAILED job: the BE learns the length after the POST.
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Video dài quá 10 phút, hãy chọn video ngắn hơn.',
+          points: PointsOutcome.refunded,
           needsReupload: true,
         );
       case 'UNSUPPORTED_VIDEO_TYPE':
@@ -292,7 +328,9 @@ class VideoExtractionException implements Exception {
       code: code,
       message: 'Đã xảy ra lỗi khi trích xuất công thức.',
       isUnmapped: true,
-      points: PointsOutcome.refunded,
+      // A FAILED job (no status code) is always refunded unless it is
+      // `NOT_A_RECIPE` / `AI_REFUSED`.
+      points: statusCode == null ? PointsOutcome.refunded : PointsOutcome.unstated,
       canRetry: true,
     );
   }

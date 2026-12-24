@@ -29,11 +29,13 @@ import '../../../../core/api/interaction_history_service.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/routing/auth_scope.dart';
 import '../../../../core/api/recipe_service.dart';
+import '../../data/models/recipe_suggestion_models.dart' show SelectedIngredient, SuggestedRecipeMatch;
 import '../../data/models/recipe_video_extraction_models.dart';
 import '../../domain/entities/comment.dart';
 import '../../domain/entities/recipe.dart';
 import '../widgets/extraction_warning.dart';
 import '../widgets/quality_source.dart';
+import '../widgets/recipe_match_summary.dart';
 import '../widgets/recipe_source_card.dart';
 import '../../../../core/network/api_error_messages.dart';
 
@@ -43,9 +45,22 @@ import '../../../../core/network/api_error_messages.dart';
 /// own fetch. Pass a plain [Recipe] (list summary) or a recipe id `String`
 /// otherwise.
 class FullRecipeDetail {
-  const FullRecipeDetail(this.recipe, {this.quality, this.fromVideoExtraction = false});
+  const FullRecipeDetail(
+    this.recipe, {
+    this.quality,
+    this.fromVideoExtraction = false,
+    this.match,
+    this.yourIngredients = const {},
+  });
 
   final Recipe recipe;
+
+  /// Opened from a `POST /recipe-suggestions` result: how the customer's
+  /// ingredients cover this recipe, shown above its ingredient list.
+  final SuggestedRecipeMatch? match;
+
+  /// What that search sent (see [RecipeMatchSummary.yourIngredients]).
+  final Map<String, SelectedIngredient> yourIngredients;
 
   /// Already known (the video-extraction job result) — skips fetching it.
   final RecipeQuality? quality;
@@ -63,18 +78,29 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
     this.hasFullDetail = false,
     this.initialQuality,
     this.fromVideoExtraction = false,
+    this.match,
+    this.yourIngredients = const {},
   }) : assert(recipe != null || recipeId != null);
 
   /// Opened from a route `extra`: a [Recipe], a [FullRecipeDetail] or a
   /// recipe id `String` (e.g. from a notification, where only the id is known).
   factory CustomerRecipeDetailScreen.fromExtra(Object? extra) {
     return switch (extra) {
-      FullRecipeDetail(:final recipe, :final quality, :final fromVideoExtraction) => CustomerRecipeDetailScreen(
-        recipe: recipe,
-        hasFullDetail: true,
-        initialQuality: quality,
-        fromVideoExtraction: fromVideoExtraction,
-      ),
+      FullRecipeDetail(
+        :final recipe,
+        :final quality,
+        :final fromVideoExtraction,
+        :final match,
+        :final yourIngredients,
+      ) =>
+        CustomerRecipeDetailScreen(
+          recipe: recipe,
+          hasFullDetail: true,
+          initialQuality: quality,
+          fromVideoExtraction: fromVideoExtraction,
+          match: match,
+          yourIngredients: yourIngredients,
+        ),
       Recipe recipe => CustomerRecipeDetailScreen(recipe: recipe),
       String id => CustomerRecipeDetailScreen(recipeId: id),
       _ => throw ArgumentError('Unsupported recipe detail extra: $extra'),
@@ -93,6 +119,10 @@ class CustomerRecipeDetailScreen extends StatefulWidget {
   /// See [FullRecipeDetail.quality] / [FullRecipeDetail.fromVideoExtraction].
   final RecipeQuality? initialQuality;
   final bool fromVideoExtraction;
+
+  /// See [FullRecipeDetail.match] / [FullRecipeDetail.yourIngredients].
+  final SuggestedRecipeMatch? match;
+  final Map<String, SelectedIngredient> yourIngredients;
 
   String get id => recipe?.id ?? recipeId!;
 
@@ -539,6 +569,8 @@ class _CustomerRecipeDetailScreenState extends State<CustomerRecipeDetailScreen>
                 warnings: warnings,
                 fromVideoExtraction: widget.fromVideoExtraction,
                 quality: _quality,
+                match: widget.match,
+                yourIngredients: widget.yourIngredients,
               ),
               _InstructionsTab(
                 recipe: recipe,
@@ -605,6 +637,8 @@ class _IngredientsTab extends StatelessWidget {
     required this.warnings,
     required this.fromVideoExtraction,
     required this.quality,
+    this.match,
+    this.yourIngredients = const {},
   });
 
   final Recipe recipe;
@@ -616,6 +650,10 @@ class _IngredientsTab extends StatelessWidget {
 
   /// Its `summary` feeds the source card, its `sources` each row's origin.
   final RecipeQuality quality;
+
+  /// See [FullRecipeDetail.match].
+  final SuggestedRecipeMatch? match;
+  final Map<String, SelectedIngredient> yourIngredients;
 
   @override
   Widget build(BuildContext context) {
@@ -655,6 +693,20 @@ class _IngredientsTab extends StatelessWidget {
         _RecipeStats(recipe: recipe),
         const SizedBox(height: AppSpacing.md),
         if (recipe.isPersonal) const _PersonalRecipeNotice() else _AuthorCard(recipe: recipe),
+        if (match case final match? when !detailLoading) ...[
+          const SizedBox(height: AppSpacing.lg),
+          const AppSectionHeader(title: 'So với nguyên liệu bạn có'),
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.base),
+            // The customer's allergens are already flagged under the title.
+            child: RecipeMatchSummary(
+              match: match,
+              yourIngredients: yourIngredients,
+              showAllergyWarning: false,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         AppSectionHeader(
           title: 'Nguyên liệu',

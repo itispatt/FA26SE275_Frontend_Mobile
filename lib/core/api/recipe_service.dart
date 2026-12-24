@@ -33,6 +33,9 @@ class RecipeService {
 
   RecipeService._internal() : _dio = DioClient.instance.dio;
 
+  @visibleForTesting
+  RecipeService.withDio(this._dio);
+
   static final RecipeService instance = RecipeService._internal();
 
   final Dio _dio;
@@ -219,15 +222,32 @@ class RecipeService {
   /// (multipart, field `file`). Costs loyalty points and one of 5
   /// daily-quota slots — see [_recognitionErrorMessage] for how 402/429 etc.
   /// surface to the user.
+  ///
+  /// The backend can take ~55s (up to 10s waiting for an AI slot + 45s for the
+  /// AI), so the shared 15s receive timeout would give up on a scan the
+  /// backend still finishes and charges for. A receive timeout past this
+  /// longer one is reported as [RecipeSuggestionApiException.clientTimeout].
   Future<IngredientImageRecognitionResult> recognizeIngredientImage(File image) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         ApiConstants.recipeSuggestionImageRecognize,
         data: FormData.fromMap({'file': await MultipartFile.fromFile(image.path)}),
+        options: Options(sendTimeout: const Duration(seconds: 30), receiveTimeout: const Duration(seconds: 70)),
       );
       return IngredientImageRecognitionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw RecipeSuggestionApiException(e.response?.statusCode, _recognitionErrorMessage(e));
+      if (e.type == DioExceptionType.receiveTimeout) {
+        throw const RecipeSuggestionApiException(
+          null,
+          'Chưa nhận được kết quả nhận diện. Lần quét này có thể đã được tính điểm, hãy xem lịch sử điểm trước khi quét lại.',
+          code: RecipeSuggestionApiException.clientTimeout,
+        );
+      }
+      throw RecipeSuggestionApiException(
+        e.response?.statusCode,
+        _recognitionErrorMessage(e),
+        code: backendErrorCode(e),
+      );
     }
   }
 
@@ -304,52 +324,135 @@ class RecipeService {
     return left == null || left.isNegative ? Duration.zero : left;
   }
 
-  /// Real backend call to `POST /api/v1/media/videos` (multipart, field
-  /// `file`). Returns the media id to pass to [extractRecipeFromVideo]. No
-  /// points are involved yet, so [cancelToken] can safely abort it.
+  /// Plain client for the presigned R2 PUT: no base URL, no auth/cookie
+  /// interceptors (R2 rejects extra headers such as `Authorization`).
+  static final Dio _storageDio = Dio();
+
+  /// Presigned video upload; returns the media id to pass to
+  /// [extractRecipeFromVideo]:
+  /// 1. `POST /media/videos/presign` with the exact size → a 10-minute R2 URL;
+  /// 2. PUT the raw file there with exactly the returned `Content-Type`;
+  /// 3. `POST /media/videos/complete`, retried on a network error or 5xx
+  ///    (the uploaded file stays valid for the same `uploadId`).
+  /// No points are involved yet, so [cancelToken] can safely abort it.
   Future<String> uploadVideo(
     String path, {
     required String fileName,
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    final file = File(path);
+    final size = await file.length();
+    // The picker already blocks this; kept so no oversized file is ever sent.
+    if (size > VideoUploadLimits.maxUploadBytes) {
+      throw const VideoExtractionException(
+        code: 'FILE_TOO_LARGE',
+        message: 'Video lớn hơn 100MB. Hãy cắt ngắn video rồi thử lại.',
+        needsReupload: true,
+      );
+    }
+
+    final String uploadId;
+    final String uploadUrl;
+    final String contentType;
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.mediaVideos,
-        data: FormData.fromMap({'file': await MultipartFile.fromFile(path, filename: fileName)}),
+        ApiConstants.mediaVideosPresign,
+        data: {'fileName': fileName, 'contentType': _videoContentType(fileName), 'size': size},
         cancelToken: cancelToken,
-        onSendProgress: onProgress == null
-            ? null
-            : (sent, total) {
-                if (total > 0) onProgress(sent / total);
-              },
-        // Up to 250MB over mobile data — the 15s client default is far too
-        // short. 20 min matches the server's request timeout.
-        options: Options(sendTimeout: const Duration(minutes: 20), receiveTimeout: const Duration(minutes: 2)),
       );
-      return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
+      final data = res.data!['data'] as Map<String, dynamic>;
+      uploadId = data['uploadId'] as String;
+      uploadUrl = data['uploadUrl'] as String;
+      contentType = data['contentType'] as String;
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
+      throw _videoUploadError(e);
+    }
+
+    try {
+      await _storageDio.put<void>(
+        uploadUrl,
+        data: file.openRead(),
+        cancelToken: cancelToken,
+        onSendProgress: onProgress == null ? null : (sent, _) => onProgress(sent / size),
+        // Up to 100MB over mobile data; the URL only has to be *started*
+        // within its 10 minutes.
+        options: Options(
+          headers: {Headers.contentTypeHeader: contentType, Headers.contentLengthHeader: size},
+          sendTimeout: const Duration(minutes: 20),
+          receiveTimeout: const Duration(minutes: 2),
+        ),
+      );
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      // R2 answers in XML, not the BE envelope; a 403 means an expired URL or
+      // a type/size mismatch, so the whole upload has to start over.
       final status = e.response?.statusCode;
-      final message = switch (status) {
-        413 => 'Video quá lớn (tối đa 250MB).',
-        415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
-        null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
-        _ => switch (_backendCode(e)) {
-          'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 250MB).',
-          'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
-          _ => apiFailureMessage('Không thể tải video lên', e),
-        },
-      };
-      throw VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
+      throw VideoExtractionException(
+        statusCode: status,
+        message: status == null
+            ? 'Không thể tải video lên, hãy kiểm tra kết nối mạng.'
+            : 'Tải video lên không thành công, vui lòng thử lại.',
+        needsReupload: true,
+      );
+    }
+
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final res = await _dio.post<Map<String, dynamic>>(
+          ApiConstants.mediaVideosComplete,
+          data: {'uploadId': uploadId},
+          cancelToken: cancelToken,
+          // The BE checks the file and copies it to the public bucket.
+          options: Options(receiveTimeout: const Duration(minutes: 2)),
+        );
+        return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) rethrow;
+        final status = e.response?.statusCode;
+        if ((status != null && status < 500) || attempt >= 2) throw _videoUploadError(e);
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
     }
   }
 
-  /// Poll cadence / ceiling for an extraction job. The BE closes jobs stuck
-  /// past 30 min as `AI_TIMEOUT` (scheduler runs each minute), so 31 min is
-  /// the longest a job can legitimately stay unfinished.
-  static const _jobPollInterval = Duration(seconds: 4);
-  static const _jobPollCeiling = Duration(minutes: 31);
+  /// The BE falls back to the extension when this is null, and lets `.mov`
+  /// win over `video/mp4`.
+  static String? _videoContentType(String fileName) {
+    final dot = fileName.lastIndexOf('.');
+    return switch (dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase()) {
+      'mp4' || 'm4v' => 'video/mp4',
+      'mov' => 'video/quicktime',
+      'webm' => 'video/webm',
+      _ => null,
+    };
+  }
+
+  /// Presign / complete failures (BE envelope).
+  VideoExtractionException _videoUploadError(DioException e) {
+    final status = e.response?.statusCode;
+    final message = switch (status) {
+      413 => 'Video quá lớn (tối đa 100MB).',
+      415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
+      null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
+      _ => switch (_backendCode(e)) {
+        'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 100MB).',
+        'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
+        'VIDEO_UPLOAD_NOT_FOUND' => 'Không tìm thấy video vừa tải lên, vui lòng thử lại.',
+        _ => apiFailureMessage('Không thể tải video lên', e),
+      },
+    };
+    return VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
+  }
+
+  /// Poll cadence / ceiling for an extraction job. The BE fails a job after
+  /// 30 min in the queue or 30 min running (checked each minute), so 62 min is
+  /// the longest one can legitimately stay unfinished.
+  @visibleForTesting
+  Duration jobPollInterval = const Duration(seconds: 4);
+  @visibleForTesting
+  Duration jobPollCeiling = const Duration(minutes: 62);
 
   /// `POST /api/v1/recipes/video-extractions` answers 202 right away with a
   /// job; the AI work runs in the background and is polled via
@@ -368,42 +471,76 @@ class RecipeService {
     }
   }
 
-  /// Starts (or re-attaches to) the job for [mediaId] and polls it until it
-  /// finishes. [onStarted] fires once the job id is known. Polling ends early
-  /// (returning null) when [shouldStop] turns true, e.g. the screen was left;
-  /// the BE job keeps running and the recipe shows up in "Của tôi".
-  /// Transient poll failures (no response, 5xx) are ignored.
+  /// The signed-in user's id, empty if the BE doesn't say.
+  Future<String> currentUserId() => _getMyUserId();
+
+  Future<ExtractionJob> _fetchJob(String jobId) async {
+    final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeVideoExtractionJob(jobId));
+    return ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// One `GET .../jobs/{jobId}`.
+  Future<ExtractionJob> getExtractionJob(String jobId) async {
+    try {
+      return await _fetchJob(jobId);
+    } on DioException catch (e) {
+      throw _extractionError(e);
+    }
+  }
+
+  /// Starts (or re-attaches to) the job for [mediaId], then follows it with
+  /// [watchExtractionJob]. [onStarted] fires once the job id is known, even if
+  /// the screen was left meanwhile.
   Future<({Recipe recipe, bool reused, RecipeQuality quality})?> extractRecipeFromVideo(
     String mediaId, {
     void Function(ExtractionJob job)? onStarted,
+    void Function(ExtractionJob job)? onUpdate,
     bool Function()? shouldStop,
   }) async {
-    var job = await startRecipeExtraction(mediaId);
-    final reused = job.reused;
+    final job = await startRecipeExtraction(mediaId);
     onStarted?.call(job);
-    final deadline = DateTime.now().add(_jobPollCeiling);
-    while (!job.isFinished) {
+    return watchExtractionJob(job.jobId, initial: job, onUpdate: onUpdate, shouldStop: shouldStop);
+  }
+
+  /// Polls a job until it finishes, with `GET` only (never charges). Returns
+  /// null when [shouldStop] turns true; the BE job keeps running. [onUpdate]
+  /// gets every state read. Transient poll failures (no response, 429, 5xx)
+  /// are ignored; giving up throws with `isStillRunning`.
+  Future<({Recipe recipe, bool reused, RecipeQuality quality})?> watchExtractionJob(
+    String jobId, {
+    ExtractionJob? initial,
+    void Function(ExtractionJob job)? onUpdate,
+    bool Function()? shouldStop,
+  }) async {
+    final deadline = DateTime.now().add(jobPollCeiling);
+    var job = initial;
+    // With nothing read yet, the first GET goes out immediately.
+    var wait = initial != null;
+    if (job != null) onUpdate?.call(job);
+    while (job == null || !job.isFinished) {
       if (DateTime.now().isAfter(deadline)) {
         throw const VideoExtractionException(
-          message: 'AI xử lý quá lâu. Hãy kiểm tra mục "Của tôi" hoặc thử lại.',
-          points: PointsOutcome.unknown,
-          isConnectionLost: true,
+          message: 'Công thức vẫn đang được xử lý. Bạn có thể kiểm tra lại ngay hoặc quay lại sau.',
+          points: PointsOutcome.unstated,
+          isStillRunning: true,
         );
       }
-      await Future<void>.delayed(_jobPollInterval);
+      if (wait) await Future<void>.delayed(jobPollInterval);
+      wait = true;
       if (shouldStop?.call() ?? false) return null;
       try {
-        final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeVideoExtractionJob(job.jobId));
-        job = ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
+        job = await _fetchJob(jobId);
+        onUpdate?.call(job);
       } on DioException catch (e) {
         final status = e.response?.statusCode;
-        if (status == null || status >= 500) continue;
+        if (status == null || status == 429 || status >= 500) continue;
         throw _extractionError(e);
       }
     }
     if (job.isFailed) {
       throw _extractionError(null, code: job.errorCode, jobMessage: job.errorMessage);
     }
+    if (shouldStop?.call() ?? false) return null;
     final result = job.result;
     if (result == null) {
       // SUCCEEDED but the recipe has since been deleted. Resubmitting starts
@@ -418,7 +555,7 @@ class RecipeService {
     final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
     return (
       recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''),
-      reused: reused,
+      reused: initial?.reused ?? false,
       quality: RecipeQuality.fromJson(result['quality']),
     );
   }
@@ -454,7 +591,9 @@ class RecipeService {
     if (errorCode == 'EXTRACTION_BUSY') {
       final seconds = int.tryParse(e?.response?.headers.value('retry-after') ?? '');
       retryAfter = seconds != null && seconds > 0 ? Duration(seconds: seconds) : _defaultBusyRetryAfter;
-      _extractionBusyUntil = DateTime.now().add(retryAfter);
+      // Only a refused POST blocks resubmitting; a job that waited too long
+      // (`e` is null) can be retried right away.
+      if (e != null) _extractionBusyUntil = DateTime.now().add(retryAfter);
     }
     final error = VideoExtractionException.fromExtraction(
       statusCode: e?.response?.statusCode,
@@ -474,12 +613,41 @@ class RecipeService {
     return data is Map && data['code'] is String ? data['code'] as String : null;
   }
 
-  /// Vietnamese message per the status codes `RecipeSuggestionController`'s
-  /// image-recognize endpoint actually returns, since a generic Dio message
-  /// ("Http status error [429]") isn't something a customer can act on.
-  /// Says whether the scan and points were refunded: 502/504 refund them,
-  /// 422 (AI refused the image) doesn't.
+  /// Vietnamese message per the error `code` `RecipeSuggestionController`'s
+  /// image-recognize endpoint returns (several codes share a status, e.g. the
+  /// two 503s), since a generic Dio message ("Http status error [429]") isn't
+  /// something a customer can act on. Says whether the scan and points were
+  /// refunded: 502/503/504 refund them, 422 (AI refused the image) doesn't.
+  /// A response without a `code` falls back to its status.
   String _recognitionErrorMessage(DioException e) {
+    switch (backendErrorCode(e)) {
+      case 'IMAGE_DIMENSIONS_TOO_LARGE':
+        return 'Ảnh có độ phân giải quá lớn (tối đa 16 triệu điểm ảnh), hãy chọn ảnh khác.';
+      case 'IMAGE_TOO_LARGE':
+      case 'UPLOAD_TOO_LARGE':
+        return 'Ảnh quá lớn (tối đa 5MB).';
+      case 'UNSUPPORTED_IMAGE_TYPE':
+        return 'Ảnh phải là JPEG hoặc PNG.';
+      case 'IMAGE_REQUIRED':
+      case 'INVALID_IMAGE':
+      case 'MALFORMED_REQUEST':
+        return 'Ảnh không hợp lệ, hãy chọn ảnh khác.';
+      case 'INSUFFICIENT_POINTS':
+        // Carries `data.required`/`data.balance`.
+        return knownApiErrorMessage(e) ?? 'Không đủ điểm thưởng để nhận diện ảnh.';
+      case 'IMAGE_RATE_LIMIT_EXCEEDED':
+        return 'Bạn đã dùng hết 5 lượt chụp ảnh hôm nay, hãy nhập tay hoặc thử lại sau 0 giờ.';
+      case 'VISION_NOT_CONFIGURED':
+        return 'Tính năng nhận diện ảnh đang tạm tắt. Bạn có thể nhập tay nguyên liệu.';
+      case 'VISION_UNAVAILABLE':
+        return 'Dịch vụ nhận diện ảnh đang bận. Bạn đã được hoàn lượt quét và điểm, hãy thử lại sau ít phút.';
+      case 'VISION_TIMEOUT':
+        return 'Dịch vụ nhận diện ảnh không phản hồi kịp. Bạn đã được hoàn lượt quét và điểm, hãy thử lại.';
+      case 'VISION_INVALID_RESPONSE':
+        return 'AI trả về kết quả lỗi. Bạn đã được hoàn lượt quét và điểm, hãy thử với ảnh khác.';
+      case 'VISION_REFUSED':
+        return 'AI không thể xử lý ảnh này, hãy thử ảnh khác. Lượt quét và điểm của lần này đã bị tính.';
+    }
     switch (e.response?.statusCode) {
       case 400:
         return backendErrorCode(e) == 'IMAGE_DIMENSIONS_TOO_LARGE'
@@ -532,7 +700,7 @@ class RecipeService {
         _ when e.response?.statusCode == 400 => 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.',
         _ => apiFailureMessage('Không thể gợi ý công thức', e),
       };
-      throw RecipeSuggestionApiException(e.response?.statusCode, message);
+      throw RecipeSuggestionApiException(e.response?.statusCode, message, code: backendErrorCode(e));
     }
   }
 
