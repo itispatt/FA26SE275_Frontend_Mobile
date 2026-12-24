@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../core/constants/api_constants.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 
 /// True when [url] is where PayOS sends the browser after the customer paid
 /// or cancelled — the backend's `PAYOS_RETURN_URL` / `PAYOS_CANCEL_URL`.
@@ -124,19 +123,15 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
     if (_error != null) return Navigator.of(context).pop();
     if (_isConfirmingExit) return;
     _isConfirmingExit = true;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Thoát thanh toán?'),
-        content: const Text('Đơn hàng đã được tạo. Bạn có thể thanh toán lại trong chi tiết đơn.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Ở lại')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Thoát')),
-        ],
-      ),
+    final leave = await showConfirmDialog(
+      context,
+      title: 'Thoát thanh toán?',
+      message: 'Đơn hàng đã được tạo. Bạn có thể thanh toán lại trong chi tiết đơn.',
+      confirmLabel: 'Thoát',
+      cancelLabel: 'Ở lại',
     );
     _isConfirmingExit = false;
-    if (leave == true && mounted) Navigator.of(context).pop();
+    if (leave && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -156,21 +151,7 @@ class _PayosCheckoutScreenState extends State<PayosCheckoutScreen> {
             if (_error == null)
               WebViewWidget(controller: _controller)
             else
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline, size: 40, color: AppColors.destructive),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(_error!, textAlign: TextAlign.center),
-                      const SizedBox(height: AppSpacing.md),
-                      AppButton(label: 'Thử lại', onPressed: _retry),
-                    ],
-                  ),
-                ),
-              ),
+              StateMessage.error(message: _error!, onRetry: _retry),
             if (_isLoading && _error == null) const LinearProgressIndicator(),
           ],
         ),

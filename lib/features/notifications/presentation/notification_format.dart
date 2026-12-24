@@ -1,6 +1,5 @@
 import '../domain/entities/notification.dart';
-
-String _two(int v) => v.toString().padLeft(2, '0');
+import '../../../core/utils/date_utils.dart';
 
 /// "Vừa xong" / "5 phút trước" / "3 giờ trước" / "2 ngày trước", then the
 /// date (dd/MM/yyyy) once it is a week old.
@@ -10,7 +9,7 @@ String notificationRelativeTime(DateTime createdAt, {DateTime? now}) {
   if (diff.inHours < 1) return '${diff.inMinutes} phút trước';
   if (diff.inDays < 1) return '${diff.inHours} giờ trước';
   if (diff.inDays < 7) return '${diff.inDays} ngày trước';
-  return '${_two(createdAt.day)}/${_two(createdAt.month)}/${createdAt.year}';
+  return formatDate(createdAt);
 }
 
 const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
@@ -22,7 +21,7 @@ String notificationDayLabel(DateTime createdAt, {DateTime? now}) {
   final todayStart = DateTime(today.year, today.month, today.day);
   if (day == todayStart) return 'Hôm nay';
   if (day == todayStart.subtract(const Duration(days: 1))) return 'Hôm qua';
-  return '${_weekdays[createdAt.weekday - 1]}, ${_two(createdAt.day)}/${_two(createdAt.month)}/${createdAt.year}';
+  return '${_weekdays[createdAt.weekday - 1]}, ${formatDate(createdAt)}';
 }
 
 /// Short label of what a notification is about, shown as a chip on each row.

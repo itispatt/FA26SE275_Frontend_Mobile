@@ -7,6 +7,9 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/notification_bell_button.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_section_header.dart';
+import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/product_image.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
@@ -200,7 +203,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     if (!_productsLoading && _productsError == null && _products.isEmpty) return const [];
     return [
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeader(
+      AppSectionHeader(
         title: 'Sản phẩm mới',
         actionLabel: 'Xem tất cả',
         onAction: () => context.go(RoutePaths.customerShop),
@@ -228,14 +231,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   List<Widget> _recommendationSection() {
     if (!_isCustomer) return const [];
-    final theme = Theme.of(context).textTheme;
     return [
       const SizedBox(height: AppSpacing.lg),
-      const _SectionHeader(title: 'Gợi ý riêng cho bạn'),
-      const SizedBox(height: 2),
-      Text(
-        'Dựa trên món bạn đã xem, trình độ và sở thích',
-        style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
+      const AppSectionHeader(
+        title: 'Gợi ý riêng cho bạn',
+        subtitle: 'Dựa trên món bạn đã xem, trình độ và sở thích',
       ),
       const SizedBox(height: AppSpacing.md),
       if (_recommendationsLoading) ...[
@@ -353,32 +353,6 @@ class _AiHeroCard extends StatelessWidget {
   }
 }
 
-/// Section heading (titleLarge) with an optional trailing text action.
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.actionLabel, this.onAction});
-
-  final String title;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
-        if (actionLabel != null)
-          TextButton(
-            onPressed: onAction,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [Text(actionLabel!), const Icon(Icons.chevron_right, size: 18)],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// Why the BE recommended the recipe right below — attached to its card.
 class _ReasonLine extends StatelessWidget {
   const _ReasonLine({required this.reasons});
@@ -416,18 +390,7 @@ class _SectionError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, color: AppColors.destructive, size: 20),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
-          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppCard(child: InlineErrorMessage(message: message, onRetry: onRetry));
 }
 
 /// No recommendations yet (e.g. a brand-new customer with no history).
@@ -455,18 +418,6 @@ class _RecommendationsEmpty extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProductImagePlaceholder extends StatelessWidget {
-  const _ProductImagePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.muted,
-      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: AppColors.mutedForeground),
     );
   }
 }
@@ -501,15 +452,7 @@ class _ProductTile extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: product.imageUrl == null
-                    ? const _ProductImagePlaceholder()
-                    : Image.network(
-                        product.imageUrl!,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (context, child, progress) =>
-                            progress == null ? child : const _ProductImagePlaceholder(),
-                        errorBuilder: (context, error, stackTrace) => const _ProductImagePlaceholder(),
-                      ),
+                child: ProductImage(url: product.imageUrl),
               ),
             ),
             Expanded(

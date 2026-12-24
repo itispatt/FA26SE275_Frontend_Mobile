@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_discard.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_input.dart';
+import '../../../../shared/widgets/app_search_field.dart';
 import '../../../../shared/widgets/line_price_breakdown.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../../../../shared/widgets/state_message.dart';
@@ -24,6 +27,7 @@ import '../../data/models/create_quote_request_dto.dart';
 import '../../domain/entities/quote_request.dart';
 import '../../domain/quote_price_estimator.dart';
 import '../../../../core/network/api_error_messages.dart';
+import '../quote_dialogs.dart';
 import '../quote_status_style.dart';
 
 class CustomerRequestQuoteScreen extends StatefulWidget {
@@ -356,14 +360,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
                       children: [
                         Text('Chọn sản phẩm', style: Theme.of(context).textTheme.titleLarge),
                         const SizedBox(height: AppSpacing.md),
-                        TextField(
-                          onChanged: (v) => setSheetState(() => query = v),
-                          decoration: InputDecoration(
-                            hintText: 'Tìm sản phẩm...',
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            isDense: true,
-                          ),
-                        ),
+                        AppSearchField(hintText: 'Tìm sản phẩm...', onChanged: (v) => setSheetState(() => query = v)),
                         if (_categories.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.sm),
                           SizedBox(
@@ -577,18 +574,12 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   Future<void> _closeForm() async {
     if (_isSubmitting) return;
     if (_formState() != _formSnapshot) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Bỏ nội dung đã nhập?'),
-          content: const Text('Các thay đổi trong yêu cầu này sẽ không được lưu.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Ở lại')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Bỏ')),
-          ],
-        ),
+      final discard = await confirmDiscard(
+        context,
+        title: 'Bỏ nội dung đã nhập?',
+        message: 'Các thay đổi trong yêu cầu này sẽ không được lưu.',
       );
-      if (discard != true || !mounted) return;
+      if (!discard || !mounted) return;
     }
     setState(() => _showForm = false);
   }
@@ -649,18 +640,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
   }
 
   Future<void> _cancelQuote(QuoteRequest quote) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hủy yêu cầu đặt sỉ'),
-        content: const Text('Bạn có chắc muốn hủy yêu cầu này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hủy yêu cầu')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    if (!await confirmCancelQuote(context)) return;
     try {
       final result = await _quoteService.cancel(quote.id);
       if (!mounted) return;
@@ -942,12 +922,7 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
       if (_priceLoading.contains(item.productId)) return Text('Đang tính giá…', style: muted);
       // No product id: the product was deleted since the request was sent.
       if (item.productId.isNotEmpty) {
-        return Row(
-          children: [
-            Expanded(child: Text('Chưa tính được giá', style: muted)),
-            TextButton(onPressed: _loadPrices, child: const Text('Thử lại')),
-          ],
-        );
+        return InlineErrorMessage(message: 'Chưa tính được giá', onRetry: _loadPrices);
       }
     }
     if (product == null || line == null) return Text('Sản phẩm hiện không đặt được', style: muted);
@@ -1052,10 +1027,11 @@ class _CustomerRequestQuoteScreenState extends State<CustomerRequestQuoteScreen>
               ],
               const SizedBox(height: AppSpacing.md),
               Center(
-                child: OutlinedButton.icon(
-                  onPressed: _pickProduct,
+                child: AppButton(
+                  label: 'Thêm sản phẩm',
+                  variant: AppButtonVariant.outline,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Thêm sản phẩm'),
+                  onPressed: _pickProduct,
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -1354,7 +1330,7 @@ class _QuoteCard extends StatelessWidget {
                   children: [
                     Text('Yêu cầu #${quoteShortCode(quote.id)}', style: theme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(formatQuoteDateTime(quote.createdAt), style: muted),
+                    Text(formatDateTime(quote.createdAt), style: muted),
                   ],
                 ),
               ),
@@ -1389,12 +1365,13 @@ class _QuoteCard extends StatelessWidget {
                   ),
                 if (status.isEditable) ...[
                   const SizedBox(width: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    onPressed: isBusy ? null : onEdit,
-                    icon: isBusy
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Sửa'),
+                  AppButton(
+                    label: 'Sửa',
+                    variant: AppButtonVariant.outline,
+                    size: AppButtonSize.sm,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    isLoading: isBusy,
+                    onPressed: onEdit,
                   ),
                 ],
               ],

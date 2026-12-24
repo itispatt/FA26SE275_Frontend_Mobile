@@ -5,6 +5,8 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:path_provider/path_provider.dart';
 import 'package:v_video_compressor/v_video_compressor.dart';
 
+import '../models/recipe_video_extraction_models.dart';
+
 /// When and how a picked video is shrunk before upload. This only shortens the
 /// upload: the AI's own processing time depends on the video's length.
 class VideoCompressionPolicy {
@@ -19,6 +21,10 @@ class VideoCompressionPolicy {
   /// Past this the original is uploaded instead.
   static const timeout = Duration(seconds: 60);
 
+  /// Timeout when the original exceeds the BE's 100MB and so can't be
+  /// uploaded as it is: giving up early would only end in an error.
+  static const requiredTimeout = Duration(minutes: 3);
+
   // 720p keeps captions and scale readings legible for the AI.
   static const videoBitrate = 1500000;
   static const audioBitrate = 128000;
@@ -27,18 +33,42 @@ class VideoCompressionPolicy {
   static int estimateBytes(Duration duration) =>
       (videoBitrate + audioBitrate) * duration.inMilliseconds ~/ 8000;
 
+  /// Over the BE limit compression is the only way in, as long as the 720p
+  /// output is expected to fit; a longer video fails the size check right away
+  /// instead of after minutes of encoding.
+  static bool isRequired({required int bytes, required Duration duration}) =>
+      bytes > VideoUploadLimits.maxUploadBytes &&
+      duration > Duration.zero &&
+      estimateBytes(duration) <= VideoUploadLimits.maxUploadBytes;
+
   static bool isWorthwhile({required int bytes, required Duration duration}) =>
-      bytes > minBytes && duration > Duration.zero && estimateBytes(duration) <= bytes * (1 - minSaving);
+      isRequired(bytes: bytes, duration: duration) ||
+      (bytes > minBytes && duration > Duration.zero && estimateBytes(duration) <= bytes * (1 - minSaving));
+}
+
+/// Length of a picked video, or null when the device can't tell.
+Future<Duration?> readVideoDuration(String path) async {
+  try {
+    final info = await VVideoCompressor().getVideoInfo(path).timeout(const Duration(seconds: 10));
+    final millis = info?.durationMillis ?? 0;
+    return millis > 0 ? Duration(milliseconds: millis) : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Shrinks one video to 720p with the device's encoder. Create one per upload
 /// and [dispose] it once the file is no longer needed.
 class RecipeVideoCompressor {
-  RecipeVideoCompressor({Future<Directory> Function()? tempDirectory, this.timeout = VideoCompressionPolicy.timeout})
-    : _tempDirectory = tempDirectory ?? getTemporaryDirectory;
+  RecipeVideoCompressor({
+    Future<Directory> Function()? tempDirectory,
+    this.timeout = VideoCompressionPolicy.timeout,
+    this.requiredTimeout = VideoCompressionPolicy.requiredTimeout,
+  }) : _tempDirectory = tempDirectory ?? getTemporaryDirectory;
 
   final Future<Directory> Function() _tempDirectory;
   final Duration timeout;
+  final Duration requiredTimeout;
   final _plugin = VVideoCompressor();
   Directory? _workDir;
 
@@ -84,7 +114,10 @@ class RecipeVideoCompressor {
       final result = await Future.any<VVideoCompressionResult?>([
         encoding,
         cancelToken.whenCancel.then((_) => null),
-        Future.delayed(timeout, () => null),
+        Future.delayed(
+          VideoCompressionPolicy.isRequired(bytes: bytes, duration: duration) ? requiredTimeout : timeout,
+          () => null,
+        ),
       ]);
       active = false;
       if (result == null) {

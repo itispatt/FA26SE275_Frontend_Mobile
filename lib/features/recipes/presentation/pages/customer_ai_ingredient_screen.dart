@@ -16,6 +16,7 @@ import '../../../../core/api/recipe_service.dart';
 import '../../../profile/domain/entities/customer_profile.dart' show DietPreference;
 import '../../data/models/recipe_suggestion_models.dart';
 import '../../domain/entities/recipe.dart';
+import '../widgets/recipe_match_summary.dart';
 import 'customer_recipe_detail_screen.dart' show FullRecipeDetail;
 import '../../../../core/network/api_error_messages.dart';
 
@@ -58,6 +59,10 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
 
   /// Whether the last search sent any amount, which changes how results read.
   bool _sentAmounts = false;
+
+  /// What the last search sent, by ingredient id (its `selectedIngredients`),
+  /// so each result row can say why an amount couldn't be compared.
+  Map<String, SelectedIngredient> _yourIngredients = const {};
 
   /// Allergy warnings per ingredient id, as returned by the last search.
   Map<String, List<Allergen>> _allergyWarnings = const {};
@@ -179,7 +184,11 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
     ];
   }
 
+  /// A photo merged into a manual list can go past the cap the picker keeps.
+  bool get _tooMany => _selected.length > maxSuggestionIngredients;
+
   Future<void> _submit() async {
+    if (_tooMany) return;
     if (_selected.any((i) => _amountError(i) != null)) {
       setState(() {
         _showAmountErrors = true;
@@ -207,6 +216,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
       setState(() {
         _isSearching = false;
         _sentAmounts = ingredients.any((i) => i.hasAmount);
+        _yourIngredients = {for (final i in suggestion.selectedIngredients) i.id: i};
         _resultsVegetarianOnly = suggestion.vegetarianOnly;
         _results = [
           for (var i = 0; i < suggestion.recipes.length; i++) _RecipeMatch(recipe: recipes[i], match: suggestion.recipes[i]),
@@ -237,9 +247,13 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
   }
 
   /// Opens the detail screen, then re-checks bookmark flags changed there.
-  Future<void> _openDetail(Recipe recipe) async {
-    // Already the full `GET /recipes/{id}` payload — don't refetch.
-    await context.push(RoutePaths.customerRecipeDetail, extra: FullRecipeDetail(recipe));
+  Future<void> _openDetail(_RecipeMatch result) async {
+    // Already the full `GET /recipes/{id}` payload — don't refetch. The match
+    // goes along, so the detail shows the same have/missing breakdown.
+    await context.push(
+      RoutePaths.customerRecipeDetail,
+      extra: FullRecipeDetail(result.recipe, match: result.match, yourIngredients: _yourIngredients),
+    );
     try {
       final ids = await _recipeService.refreshBookmarkedIds();
       if (!mounted) return;
@@ -310,17 +324,18 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           Text('Thêm các nguyên liệu bạn có', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           IngredientPicker(selected: _selected, onChanged: _setSelected),
+          if (_tooMany) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Tối đa $maxSuggestionIngredients nguyên liệu mỗi lần tìm, hãy bỏ bớt ${_selected.length - maxSuggestionIngredients}.',
+              style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+            ),
+          ],
           if (_selected.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Text.rich(const TextSpan(text: 'Số lượng bạn có', children: [optionalLabelSuffix]), style: theme.titleSmall),
             Text('Nhập để biết món nào đủ nguyên liệu và còn thiếu bao nhiêu.', style: muted),
-            if (_unitsError != null)
-              Row(
-                children: [
-                  Expanded(child: Text(_unitsError!, style: theme.bodySmall?.copyWith(color: AppColors.destructive))),
-                  TextButton(onPressed: _loadUnits, child: const Text('Thử lại')),
-                ],
-              ),
+            if (_unitsError != null) InlineErrorMessage(message: _unitsError!, onRetry: _loadUnits),
             const SizedBox(height: AppSpacing.xs),
             for (final ingredient in _selected)
               _AmountRow(
@@ -367,7 +382,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 child: AppButton(
                   label: _isSearching ? 'Đang tìm…' : 'Tìm công thức',
                   isLoading: _isSearching,
-                  onPressed: (_isSearching || _selected.isEmpty) ? null : _submit,
+                  onPressed: (_isSearching || _selected.isEmpty || _tooMany) ? null : _submit,
                 ),
               ),
             ],
@@ -397,7 +412,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
             const SizedBox(height: AppSpacing.xs),
             Text(
               _sentAmounts
-                  ? 'Nguyên liệu chưa nhập số lượng được tính là đủ.'
+                  ? 'Nguyên liệu chưa nhập số lượng được tính là đủ. Đơn vị không so được với công thức (vd g và ml) được tính một nửa.'
                   : 'Tỷ lệ khớp chỉ tính theo loại nguyên liệu, chưa kiểm tra số lượng.',
               style: muted,
             ),
@@ -408,9 +423,9 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
                 child: RecipeCard(
                   recipe: result.recipe,
-                  onTap: () => _openDetail(result.recipe),
+                  onTap: () => _openDetail(result),
                   onBookmarkTap: () => _toggleBookmark(result.recipe),
-                  footer: _MatchSummary(match: result.match, sentAmounts: _sentAmounts),
+                  footer: RecipeMatchSummary(match: result.match, yourIngredients: _yourIngredients),
                 ),
               ),
           ],
@@ -550,284 +565,6 @@ class _AmountRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(errorText!, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Ingredient match for one suggested recipe, shown inside its card: count +
-/// fulfillment percentage, a progress bar, how many servings the amounts
-/// cover, an allergy warning, then each recipe ingredient's status.
-class _MatchSummary extends StatelessWidget {
-  const _MatchSummary({required this.match, required this.sentAmounts});
-
-  final SuggestedRecipeMatch match;
-
-  /// Whether the search carried any amount (see [_GroupedChecks]).
-  final bool sentAmounts;
-
-  /// ≥ 80% → success, ≥ 50% → warning, otherwise neutral.
-  Color get _tone {
-    if (match.fulfillment >= 0.8) return AppColors.success;
-    if (match.fulfillment >= 0.5) return AppColors.warning;
-    return AppColors.mutedForeground;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final percent = (match.fulfillment * 100).round();
-    final possibleServings = match.possibleServings;
-    final allergyNames = match.myAllergenWarnings.map((a) => a.name).join(', ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Có ${match.matchedIngredientCount}/${match.totalIngredientCount} nguyên liệu',
-                style: theme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            Text('$percent%', style: theme.labelLarge?.copyWith(color: _tone, fontWeight: FontWeight.w700)),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Semantics(
-          label: 'Đáp ứng $percent phần trăm',
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            child: LinearProgressIndicator(
-              value: match.fulfillment.clamp(0.0, 1.0),
-              minHeight: 6,
-              color: _tone,
-              backgroundColor: AppColors.muted,
-            ),
-          ),
-        ),
-        // Null when nothing could be compared or something is missing — then
-        // hidden rather than shown as 0.
-        if (possibleServings != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              const Icon(Icons.people_outline, size: 16, color: AppColors.primary),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Làm được khoảng ${formatQuantity(possibleServings, decimals: 2)} phần ăn',
-                  style: theme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ],
-        // Suggestions never hide recipes with the customer's allergens, so warn loudly.
-        if (allergyNames.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          StatusToneBadge(
-            label: 'Có chất bạn dị ứng: $allergyNames',
-            icon: Icons.warning_amber_rounded,
-            tone: StatusTone.danger,
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        if (match.ingredients.isNotEmpty)
-          _GroupedChecks(checks: match.ingredients, sentAmounts: sentAmounts)
-        else
-          _LegacyChips(match: match),
-      ],
-    );
-  }
-}
-
-/// "Còn thiếu" (missing, then not enough — each with the amount to buy)
-/// above "Đã có" as chips. An unknown-amount chip gets a "?" only when the
-/// customer typed amounts: without any, every owned ingredient is unknown
-/// and the mark would just be noise.
-class _GroupedChecks extends StatelessWidget {
-  const _GroupedChecks({required this.checks, required this.sentAmounts});
-
-  final List<IngredientCheck> checks;
-  final bool sentAmounts;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final groupTitle = theme.labelMedium?.copyWith(color: AppColors.mutedForeground, fontWeight: FontWeight.w600);
-    final short = [
-      ...checks.where((c) => c.status == IngredientCheckStatus.missing),
-      ...checks.where((c) => c.status == IngredientCheckStatus.notEnough),
-    ];
-    final have = checks
-        .where((c) => c.status == IngredientCheckStatus.enough || c.status == IngredientCheckStatus.unknownQuantity)
-        .toList();
-    bool isUnknown(IngredientCheck c) => sentAmounts && c.status == IngredientCheckStatus.unknownQuantity;
-    final anyUnknown = have.any(isUnknown);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (short.isEmpty)
-          Row(
-            children: [
-              const Icon(Icons.check_circle, size: 16, color: AppColors.success),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  anyUnknown || !sentAmounts ? 'Đã có đủ các loại nguyên liệu' : 'Đã đủ nguyên liệu!',
-                  style: theme.bodySmall?.copyWith(color: AppColors.success, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          )
-        else ...[
-          Text('Còn thiếu (${short.length})', style: groupTitle),
-          const SizedBox(height: AppSpacing.xs),
-          for (final check in short) _ShortRow(check: check),
-        ],
-        if (have.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.md),
-          Text('Đã có (${have.length})', style: groupTitle),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final check in have)
-                _IngredientChip(
-                  label: isUnknown(check) && check.requiredQuantity != null
-                      ? '${check.ingredientName} · cần ${formatAmount(check.requiredQuantity!, check.unitName)}'
-                      : check.ingredientName,
-                  have: true,
-                  unknownAmount: isUnknown(check),
-                ),
-            ],
-          ),
-          if (anyUnknown) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text('? = chưa so được lượng (chưa nhập hoặc khác loại đơn vị)', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
-/// A missing or short ingredient: icon, name, and the amount still needed
-/// right-aligned (short enough to stay on one line).
-class _ShortRow extends StatelessWidget {
-  const _ShortRow({required this.check});
-
-  final IngredientCheck check;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final missing = check.status == IngredientCheckStatus.missing;
-    final color = missing ? AppColors.destructive : AppColors.warning;
-    final amount = missing ? check.requiredQuantity : check.shortageQuantity;
-    final label = amount == null
-        ? (missing ? 'chưa có' : 'chưa đủ')
-        : '${missing ? 'cần' : 'thiếu'} ${formatAmount(amount, check.unitName)}';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(missing ? Icons.cancel_outlined : Icons.error_outline, size: 16, color: color),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(child: Text(check.ingredientName, style: theme.bodySmall)),
-          const SizedBox(width: AppSpacing.sm),
-          Text(label, style: theme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Have / missing name chips, for a BE that doesn't send `ingredients` yet.
-class _LegacyChips extends StatelessWidget {
-  const _LegacyChips({required this.match});
-
-  final SuggestedRecipeMatch match;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (match.matchedIngredients.isNotEmpty) ...[
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [for (final name in match.matchedIngredients) _IngredientChip(label: name, have: true)],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        if (match.missingIngredients.isEmpty)
-          Row(
-            children: [
-              const Icon(Icons.check_circle, size: 16, color: AppColors.success),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Đã đủ nguyên liệu!',
-                style: theme.bodySmall?.copyWith(color: AppColors.success, fontWeight: FontWeight.w600),
-              ),
-            ],
-          )
-        else ...[
-          Text('Còn thiếu', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [for (final name in match.missingIngredients) _IngredientChip(label: name, have: false)],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Have → green tint with a check; missing → red tint with a cross, so the
-/// two lists read as a matching pair. [unknownAmount] → neutral with a "?".
-class _IngredientChip extends StatelessWidget {
-  const _IngredientChip({required this.label, required this.have, this.unknownAmount = false});
-
-  final String label;
-  final bool have;
-  final bool unknownAmount;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = unknownAmount
-        ? AppColors.mutedForeground
-        : have
-        ? AppColors.success
-        : AppColors.destructive;
-    final icon = unknownAmount
-        ? Icons.help_outline
-        : have
-        ? Icons.check
-        : Icons.close;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.full),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
-          ),
         ],
       ),
     );

@@ -131,6 +131,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
           RecipeSuggestionApiException(
             402,
             'Bạn cần ${balance.ingredientImagePrice} điểm cho mỗi lần quét, hiện có ${balance.balance} điểm.',
+            code: 'INSUFFICIENT_POINTS',
           ),
         );
         return;
@@ -151,7 +152,9 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 85);
+      // The backend takes ≤ 5 MB and ≤ 16M px, and shrinks the long side to
+      // 1536 px anyway, so a bigger photo only costs upload time.
+      final picked = await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 2048, maxHeight: 2048);
       if (picked == null || !mounted) return;
       _lastSource = source;
       setState(() {
@@ -216,9 +219,10 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
   /// Dedicated bottom sheet per failure branch of
   /// `POST /recipe-suggestions/images/recognize`, each with the action that
   /// actually gets the customer unblocked instead of a bare error message:
-  /// 429 (daily quota used up) and 402 (not enough points) both route to
-  /// manual entry; 402 additionally offers the points history screen; any
-  /// other failure (bad image, AI timeout/overload) offers a retry.
+  /// daily quota used up, not enough points, the feature switched off and a
+  /// client-side timeout all route to manual entry, since retrying can't help
+  /// (or may charge twice); not enough points and the timeout also offer the
+  /// points history; any other failure (bad image, AI busy) offers a retry.
   Future<void> _showRecognitionErrorSheet(RecipeSuggestionApiException e) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -227,12 +231,16 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
       useRootNavigator: true,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext).textTheme;
-        final statusCode = e.statusCode;
-        final (title, icon) = switch (statusCode) {
-          429 => ('Hết lượt quét hôm nay', Icons.hourglass_bottom),
-          402 => ('Không đủ điểm thưởng', Icons.toll_outlined),
+        final code = e.code;
+        final (title, icon) = switch (code) {
+          'IMAGE_RATE_LIMIT_EXCEEDED' => ('Hết lượt quét hôm nay', Icons.hourglass_bottom),
+          'INSUFFICIENT_POINTS' => ('Không đủ điểm thưởng', Icons.toll_outlined),
+          'VISION_NOT_CONFIGURED' => ('Tính năng đang tạm tắt', Icons.block),
+          RecipeSuggestionApiException.clientTimeout => ('Chưa nhận được kết quả', Icons.schedule),
           _ => ('Không thể nhận diện ảnh', Icons.error_outline),
         };
+        final showHistory = code == 'INSUFFICIENT_POINTS' || code == RecipeSuggestionApiException.clientTimeout;
+        final manualOnly = showHistory || code == 'IMAGE_RATE_LIMIT_EXCEEDED' || code == 'VISION_NOT_CONFIGURED';
         return SafeArea(
           top: false,
           minimum: EdgeInsets.zero,
@@ -257,19 +265,20 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 Text(e.message, style: theme.bodyMedium),
                 const SizedBox(height: AppSpacing.md),
-                if (statusCode == 402)
+                if (showHistory)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: AppButton(
                       label: 'Xem lịch sử điểm',
                       variant: AppButtonVariant.outline,
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.of(sheetContext).pop();
-                        context.push(RoutePaths.customerLoyaltyHistory);
+                        await context.push(RoutePaths.customerLoyaltyHistory);
+                        if (mounted) _loadBalance();
                       },
                     ),
                   ),
-                if (statusCode == 429 || statusCode == 402)
+                if (manualOnly)
                   AppButton(
                     label: 'Nhập tay nguyên liệu',
                     onPressed: () {
@@ -442,6 +451,7 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
     final theme = Theme.of(context).textTheme;
     final muted = theme.bodySmall?.copyWith(color: AppColors.mutedForeground);
     final selectedCount = _allSelected.length;
+    final tooMany = selectedCount > maxSuggestionIngredients;
     return Column(
       children: [
         Expanded(
@@ -478,8 +488,13 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.lg),
+                // An empty result is still charged.
                 if (result.ingredients.isEmpty)
-                  Text('Không nhận diện được nguyên liệu nào, hãy nhập tay nhé.', style: theme.bodyMedium)
+                  Text(
+                    'AI không nhận ra nguyên liệu nào trong ảnh. Lượt quét và ${result.pointsCharged} điểm '
+                    'của lần này đã bị tính. Hãy chụp rõ hơn hoặc nhập tay.',
+                    style: theme.bodyMedium,
+                  )
                 else ...[
                   Text('Đã nhận diện (${result.ingredients.length})', style: theme.titleMedium),
                   Text('Chỉnh sửa nếu cần. Số lượng có thể nhập hoặc sửa ở bước sau.', style: muted),
@@ -489,7 +504,12 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
                 const SizedBox(height: AppSpacing.md),
                 Text('Thêm nguyên liệu', style: theme.titleMedium),
                 const SizedBox(height: AppSpacing.sm),
-                IngredientPicker(selected: _manual, onChanged: (value) => setState(() => _manual = value)),
+                IngredientPicker(
+                  selected: _manual,
+                  onChanged: (value) => setState(() => _manual = value),
+                  // The cap is on photo + manual picks together.
+                  maxCount: _manual.length + (maxSuggestionIngredients - selectedCount).clamp(0, maxSuggestionIngredients),
+                ),
               ],
             ),
           ),
@@ -497,13 +517,24 @@ class _CustomerAiCameraScreenState extends State<CustomerAiCameraScreen> {
         const Divider(height: 1, color: AppColors.border),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.base),
-          child: SizedBox(
-            width: double.infinity,
-            child: AppButton(
-              label: 'Xác nhận ($selectedCount)',
-              size: AppButtonSize.lg,
-              onPressed: selectedCount > 0 ? _confirm : null,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (tooMany) ...[
+                Text(
+                  'Tối đa $maxSuggestionIngredients nguyên liệu, hãy bỏ bớt ${selectedCount - maxSuggestionIngredients}.',
+                  style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              AppButton(
+                label: 'Xác nhận ($selectedCount)',
+                size: AppButtonSize.lg,
+                onPressed: selectedCount > 0 && !tooMany ? _confirm : null,
+              ),
+            ],
           ),
         ),
       ],

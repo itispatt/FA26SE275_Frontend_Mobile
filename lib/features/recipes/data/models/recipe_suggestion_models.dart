@@ -6,15 +6,25 @@ import '../../../profile/data/models/allergen_model.dart';
 import '../../../profile/domain/entities/allergen.dart';
 import '../../domain/entities/recipe.dart' show VegetarianStatus;
 
+/// Most ingredients one `POST /recipe-suggestions` accepts (BE: 1-20).
+const maxSuggestionIngredients = 20;
+
 /// Thrown by [RecipeService.recognizeIngredientImage]/[RecipeService.suggestRecipes]
 /// in place of a plain `Exception`, so callers can branch UI (which bottom
-/// sheet to show) on [statusCode] instead of re-parsing the message text.
+/// sheet to show) on [code] instead of re-parsing the message text.
 class RecipeSuggestionApiException implements Exception {
-  const RecipeSuggestionApiException(this.statusCode, this.message);
+  const RecipeSuggestionApiException(this.statusCode, this.message, {this.code});
+
+  /// [code] of a recognize request that timed out on the client after the
+  /// image was sent: the backend may still have charged for it.
+  static const clientTimeout = 'CLIENT_TIMEOUT';
 
   /// Null for a non-HTTP failure (e.g. no network).
   final int? statusCode;
   final String message;
+
+  /// The backend's error `code`, or [clientTimeout]. Null when neither.
+  final String? code;
 
   @override
   String toString() => message;
@@ -243,8 +253,9 @@ enum IngredientCheckStatus {
   notEnough,
 
   /// The customer has it, but an amount is missing on either side or the
-  /// units can't be compared (e.g. g vs ml). Counted as enough in
-  /// [SuggestedRecipeMatch.fulfillment].
+  /// units can't be compared (e.g. g vs ml). In
+  /// [SuggestedRecipeMatch.fulfillment] a missing amount counts as enough (1),
+  /// an amount sent in a unit that can't be compared counts as half (0.5).
   unknownQuantity,
   missing;
 
@@ -319,8 +330,9 @@ class SuggestedRecipeMatch {
   final double coverage;
 
   /// 0-1, like [coverage] but weighted by amount (have / need per
-  /// ingredient). Equals [coverage] when no amount was sent; an
-  /// unknown-amount ingredient counts as enough, so 1 isn't proof of enough.
+  /// ingredient). Equals [coverage] when no amount was sent; an ingredient
+  /// without an amount counts as enough, so 1 isn't proof of enough, and one
+  /// whose unit can't be compared with the recipe's counts as half.
   final double fulfillment;
   final List<String> matchedIngredients;
   final List<String> missingIngredients;

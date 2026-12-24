@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/api/recipe_service.dart';
 import '../../core/theme/app_colors.dart';
@@ -13,18 +14,33 @@ import 'app_chip.dart';
 /// against `GET /recipe-suggestions/ingredients` (debounced), for screens
 /// that need real catalog ingredient ids rather than free-text tags.
 class IngredientPicker extends StatefulWidget {
-  const IngredientPicker({super.key, required this.selected, required this.onChanged, this.hintText});
+  const IngredientPicker({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+    this.hintText,
+    this.maxCount = maxSuggestionIngredients,
+  });
 
   final List<SelectedIngredient> selected;
   final ValueChanged<List<SelectedIngredient>> onChanged;
   final String? hintText;
 
+  /// Once [selected] holds this many, the search box is disabled.
+  final int maxCount;
+
   @override
   State<IngredientPicker> createState() => _IngredientPickerState();
 }
 
+/// BE `keyword` limit of `GET /recipe-suggestions/ingredients`.
+const _maxKeywordLength = 150;
+
 class _IngredientPickerState extends State<IngredientPicker> {
   final _recipeService = RecipeService();
+
+  /// Bumped per search, so a slow older response can't replace a newer one.
+  int _searchSeq = 0;
   final _controller = TextEditingController();
   Timer? _debounce;
   List<IngredientCandidate> _suggestions = const [];
@@ -40,23 +56,28 @@ class _IngredientPickerState extends State<IngredientPicker> {
   void _onQueryChanged(String query) {
     _debounce?.cancel();
     if (query.trim().isEmpty) {
-      setState(() => _suggestions = const []);
+      _searchSeq++;
+      setState(() {
+        _isSearching = false;
+        _suggestions = const [];
+      });
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 350), () => _search(query));
   }
 
   Future<void> _search(String query) async {
+    final seq = ++_searchSeq;
     setState(() => _isSearching = true);
     try {
       final results = await _recipeService.searchIngredients(keyword: query);
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _isSearching = false;
         _suggestions = results;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _isSearching = false;
         _suggestions = const [];
@@ -69,11 +90,17 @@ class _IngredientPickerState extends State<IngredientPicker> {
   }
 
   void _addIngredient(SelectedIngredient ingredient) {
-    if (widget.selected.contains(ingredient)) return;
+    if (widget.selected.contains(ingredient) || _isFull) return;
     widget.onChanged([...widget.selected, ingredient]);
     _controller.clear();
-    setState(() => _suggestions = const []);
+    _searchSeq++;
+    setState(() {
+      _isSearching = false;
+      _suggestions = const [];
+    });
   }
+
+  bool get _isFull => widget.selected.length >= widget.maxCount;
 
   void _remove(SelectedIngredient ingredient) {
     widget.onChanged(widget.selected.where((i) => i != ingredient).toList());
@@ -81,6 +108,7 @@ class _IngredientPickerState extends State<IngredientPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final isFull = _isFull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -96,8 +124,11 @@ class _IngredientPickerState extends State<IngredientPicker> {
         if (widget.selected.isNotEmpty) const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _controller,
+          enabled: !isFull,
+          inputFormatters: [LengthLimitingTextInputFormatter(_maxKeywordLength)],
           decoration: InputDecoration(
-            hintText: widget.hintText ?? 'Tìm nguyên liệu…',
+            hintText: isFull ? 'Đã đủ $maxSuggestionIngredients nguyên liệu' : (widget.hintText ?? 'Tìm nguyên liệu…'),
+            helperText: isFull ? 'Tối đa $maxSuggestionIngredients nguyên liệu mỗi lần tìm.' : null,
             prefixIcon: const Icon(Icons.search, size: 20),
             suffixIcon: _isSearching
                 ? const Padding(
@@ -110,7 +141,7 @@ class _IngredientPickerState extends State<IngredientPicker> {
           ),
           onChanged: _onQueryChanged,
         ),
-        if (_suggestions.isNotEmpty)
+        if (_suggestions.isNotEmpty && !isFull)
           Container(
             margin: const EdgeInsets.only(top: AppSpacing.xs),
             constraints: const BoxConstraints(maxHeight: 220),

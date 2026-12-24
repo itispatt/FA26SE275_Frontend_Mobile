@@ -7,10 +7,14 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/currency_utils.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_search_field.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/filter_sheet.dart';
 import '../../../../shared/widgets/recipe_card.dart';
 import '../../../../shared/widgets/state_message.dart';
+import '../../../../shared/widgets/status_tone_badge.dart';
 import '../../../../shared/widgets/bookmark_icon_button.dart';
 import '../../../../core/api/recipe_service.dart';
 import '../../domain/entities/recipe.dart';
@@ -20,6 +24,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../features/loyalty/domain/entities/loyalty.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../data/models/recipe_video_extraction_models.dart';
+import '../../data/services/recipe_video_compressor.dart';
+import '../../data/services/video_extraction_job_store.dart';
+import '../widgets/tracked_extraction_jobs.dart';
 import 'customer_video_extraction_screen.dart';
 import '../widgets/extraction_warning.dart';
 import '../../../../core/network/api_error_messages.dart';
@@ -214,6 +221,12 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
       builder: (_) => const _VideoExtractionSheet(),
     );
     if (request == null || !mounted) return;
+    await _openExtraction(request);
+  }
+
+  Future<void> _resumeExtraction(TrackedExtractionJob job) => _openExtraction(VideoExtractionRequest.resume(job));
+
+  Future<void> _openExtraction(VideoExtractionRequest request) async {
     final exit = await context.push<VideoExtractionExit>(RoutePaths.customerVideoExtraction, extra: request);
     if (!mounted) return;
     if (_isPersonalTab) {
@@ -355,25 +368,12 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: AppSearchField(
                     controller: _search,
-                    decoration: InputDecoration(
-                      hintText: 'Tìm công thức theo tên',
-                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _search,
-                        builder: (context, value, _) => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (value.text.isNotEmpty)
-                              IconButton(icon: const Icon(Icons.close), tooltip: 'Xóa', onPressed: _clearSearch),
-                            IconButton(icon: const Icon(Icons.search), tooltip: 'Tìm kiếm', onPressed: _applySearch),
-                          ],
-                        ),
-                      ),
-                    ),
-                    textInputAction: TextInputAction.search,
+                    hintText: 'Tìm công thức theo tên',
+                    onSearch: _applySearch,
                     onChanged: _onSearchChanged,
-                    onSubmitted: (_) => _applySearch(),
+                    onClear: _clearSearch,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -381,6 +381,8 @@ class _CustomerRecipesScreenState extends State<CustomerRecipesScreen> with Sing
               ],
             ),
           ),
+          if (_isPersonalTab)
+            TrackedExtractionJobs(onOpen: _resumeExtraction, onFinished: () => _load(refresh: true)),
           Expanded(child: _buildBody()),
         ],
       ),
@@ -487,6 +489,10 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   String? _sizeLabel;
   String? _error;
 
+  /// The video's length is being read.
+  bool _checking = false;
+  int _pickSeq = 0;
+
   /// Null while loading or if `GET /customers/me/loyalty` failed — non-critical,
   /// the card just doesn't render and nothing is blocked client-side (BE still
   /// answers 402 when points are short).
@@ -576,12 +582,24 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   }
 
   Future<void> _applyPicked(XFile picked) async {
+    final seq = ++_pickSeq;
     final bytes = await picked.length();
     if (!mounted) return;
     // Android pickers can return a cache path without the original name.
     final name = picked.name.isNotEmpty ? picked.name : picked.path.split(RegExp(r'[/\\]')).last;
-    final invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+    var invalid = VideoUploadLimits.validate(fileName: name, bytes: bytes);
+    if (invalid == null) {
+      setState(() {
+        _video = null;
+        _error = null;
+        _checking = true;
+      });
+      invalid = VideoUploadLimits.validateDuration(await readVideoDuration(picked.path));
+      // Another video was picked meanwhile.
+      if (!mounted || seq != _pickSeq) return;
+    }
     setState(() {
+      _checking = false;
       _video = invalid == null ? picked : null;
       _videoName = name;
       _sizeLabel = '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -595,23 +613,17 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
     final video = _video;
     if (video == null) return;
     final price = _balance?.recipeVideoPrice;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Xác nhận dùng điểm'),
-        content: Text(
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Xác nhận dùng điểm',
+      message:
           '${price == null ? 'Tính năng này tốn điểm thưởng.' : 'Tính năng này tốn $price điểm.'}\n\n'
           'Nếu video không phải hướng dẫn làm bánh, điểm sẽ không được hoàn. '
           'Điểm chỉ được hoàn khi AI hoặc hệ thống gặp lỗi.\n\n'
           '$aiRecipeNotice',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Đồng ý')),
-        ],
-      ),
+      confirmLabel: 'Đồng ý',
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     Navigator.of(context).pop(VideoExtractionRequest(path: video.path, fileName: _videoName!, price: price));
   }
 
@@ -656,6 +668,10 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
               _VideoDropZone(onTap: canPick ? _pickVideo : null)
             else
               _PickedVideoCard(name: _videoName!, sizeLabel: _sizeLabel!, onChange: canPick ? _pickVideo : null),
+            if (_checking) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Đang kiểm tra video…', style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground)),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(_error!, style: theme.bodySmall?.copyWith(color: AppColors.destructive)),
@@ -697,16 +713,6 @@ class _VideoExtractionSheetState extends State<_VideoExtractionSheet> {
   }
 }
 
-/// `9905` -> `9.905`, same grouping as [formatVnd].
-String _groupThousands(int value) {
-  final digits = value.abs().toString();
-  final buffer = StringBuffer(value < 0 ? '-' : '');
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-    buffer.write(digits[i]);
-  }
-  return buffer.toString();
-}
 
 /// Empty state of the video picker: a dashed drop-zone-style target with the
 /// accepted formats and size limit underneath. Disabled when [onTap] is null.
@@ -745,7 +751,7 @@ class _VideoDropZone extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'MP4, MOV, WebM · tối đa 250 MB',
+                    'MP4, MOV, WebM · tối đa 10 phút, 100 MB',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],
@@ -838,7 +844,7 @@ class _ExtractionNotes extends StatelessWidget {
       Icons.movie_filter_outlined,
       'Chỉ nhận video hướng dẫn làm bánh. Món mặn, đồ uống, bánh xèo, bánh canh, bánh cuốn không được hỗ trợ.',
     ),
-    (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
+    (Icons.schedule, 'Xử lý thường mất vài phút, lúc đông có thể tới 60 phút.'),
     (
       Icons.toll_outlined,
       'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải hướng dẫn làm bánh.',
@@ -905,7 +911,7 @@ class _VideoPointsCard extends StatelessWidget {
                     style: theme.bodyMedium?.copyWith(color: AppColors.mutedForeground),
                     children: [
                       TextSpan(
-                        text: '${_groupThousands(balance.balance)} điểm',
+                        text: '${formatThousands(balance.balance)} điểm',
                         style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -913,25 +919,15 @@ class _VideoPointsCard extends StatelessWidget {
                 ),
                 if (!enough)
                   Text(
-                    'Cần thêm ${_groupThousands(price - balance.balance)} điểm',
+                    'Cần thêm ${formatThousands(price - balance.balance)} điểm',
                     style: theme.bodySmall?.copyWith(color: AppColors.destructive),
                   ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-            decoration: BoxDecoration(
-              color: (enough ? AppColors.primary : AppColors.destructive).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.full),
-            ),
-            child: Text(
-              '−${_groupThousands(price)} điểm',
-              style: theme.labelMedium?.copyWith(
-                color: enough ? AppColors.primary : AppColors.destructive,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          StatusToneBadge(
+            label: '−${formatThousands(price)} điểm',
+            tone: enough ? StatusTone.info : StatusTone.danger,
           ),
           const SizedBox(width: AppSpacing.xs),
           const Icon(Icons.chevron_right, color: AppColors.mutedForeground),

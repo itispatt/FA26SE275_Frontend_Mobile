@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/api/support_service.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_utils.dart';
@@ -235,7 +236,7 @@ class _SupportRequestCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(supportRequestTitle(request), style: theme.titleSmall),
-                    Text(formatSupportDateTime(request.createdAt), style: muted),
+                    Text(formatDateTime(request.createdAt), style: muted),
                   ],
                 ),
               ),

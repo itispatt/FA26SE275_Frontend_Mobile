@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../../core/api/customer_address_service.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/skeleton.dart';
+import '../../../../shared/widgets/app_badge.dart';
+import '../../../../shared/widgets/state_message.dart';
 import '../../domain/entities/customer_address.dart';
 import 'customer_address_form_screen.dart';
 import '../../../../core/network/api_error_messages.dart';
@@ -84,18 +85,14 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
   }
 
   Future<void> _delete(CustomerAddress address) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa địa chỉ?'),
-        content: Text('Xóa địa chỉ của ${address.receiverName}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Hủy')),
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xóa')),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa địa chỉ?',
+      message: 'Xóa địa chỉ của ${address.receiverName}?',
+      confirmLabel: 'Xóa',
+      destructive: true,
     );
-    if (confirmed ?? false) {
+    if (confirmed) {
       try {
         await _service.delete(address.id);
         _load();
@@ -115,15 +112,12 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
       body: _isLoading
           ? const _AddressesSkeleton()
           : _error != null
-          ? Center(child: Text(_error!))
+          ? StateMessage.error(message: _error!, onRetry: _load)
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.base),
               children: [
                 if (_addresses.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                    child: Center(child: Text('Bạn chưa có địa chỉ nào được lưu.', style: theme.bodyMedium)),
-                  ),
+                  const StateMessage(icon: Icons.location_off_outlined, message: 'Bạn chưa có địa chỉ nào được lưu.'),
                 for (final address in _addresses)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -171,17 +165,7 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
                                 Text(address.fullAddress, style: theme.bodyMedium),
                                 if (address.defaultAddress) ...[
                                   const SizedBox(height: AppSpacing.xs),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                                    ),
-                                    child: const Text(
-                                      'Mặc định',
-                                      style: TextStyle(color: Colors.white, fontSize: AppTypography.xs, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
+                                  const AppBadge(label: 'Mặc định'),
                                 ],
                                 if (!selectable && !address.defaultAddress) ...[
                                   const SizedBox(height: AppSpacing.sm),

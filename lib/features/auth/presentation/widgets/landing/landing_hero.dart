@@ -6,6 +6,7 @@ import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_radius.dart';
 import '../../../../../core/theme/app_spacing.dart';
 import '../../../../../core/theme/app_typography.dart';
+import '../../../../../core/utils/currency_utils.dart';
 import '../../../../../shared/widgets/app_button.dart';
 import '../../../../../shared/widgets/skeleton.dart';
 import 'landing_common.dart';
@@ -162,7 +163,7 @@ class _StatItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final number = _groupThousands(value);
+    final number = formatThousands(value);
     return Semantics(
       label: '$number $label',
       excludeSemantics: true,
@@ -180,14 +181,4 @@ class _StatItem extends StatelessWidget {
     );
   }
 
-  /// `1250` -> `1.250`, same grouping as `formatVnd`.
-  static String _groupThousands(int value) {
-    final digits = value.toString();
-    final buffer = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(digits[i]);
-    }
-    return buffer.toString();
-  }
 }

@@ -8,17 +8,24 @@ import '../../core/theme/app_spacing.dart';
 /// (`lib/statusStyles.ts`), so a meaning looks the same on both.
 enum StatusTone { neutral, warning, info, progress, active, success, danger, returned }
 
-/// Tinted pill with a thin border, for order and request statuses.
+/// Tinted pill with a thin border, for statuses and warnings (orders, requests, allergens, AI
+/// estimates...). Use it instead of drawing a coloured pill by hand.
 class StatusToneBadge extends StatelessWidget {
-  const StatusToneBadge({super.key, required this.label, required this.icon, required this.tone});
+  const StatusToneBadge({super.key, required this.label, required this.tone, this.icon, this.opaque = false});
 
   final String label;
-  final IconData icon;
   final StatusTone tone;
+
+  /// Leading icon. Give one whenever the colour carries meaning, so the badge doesn't rely on colour alone.
+  final IconData? icon;
+
+  /// Paints the tint over the card colour instead of leaving it see-through: for a badge on a photo.
+  final bool opaque;
 
   @override
   Widget build(BuildContext context) {
-    final (background, foreground, border) = _colors;
+    final (tint, foreground, border) = _colors;
+    final background = opaque ? Color.alphaBlend(tint, AppColors.card) : tint;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
@@ -29,12 +36,14 @@ class StatusToneBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: foreground),
-          const SizedBox(width: 4),
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: foreground),
+            const SizedBox(width: 4),
+          ],
           Flexible(
             child: Text(
               label,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: foreground),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: foreground),
             ),
           ),
         ],

@@ -31,7 +31,6 @@ import '../../features/orders/presentation/pages/customer_order_detail_screen.da
 import '../../features/profile/presentation/pages/customer_profile_screen.dart';
 import '../../features/recipes/presentation/pages/customer_ai_ingredient_screen.dart';
 import '../../features/recipes/presentation/pages/customer_ai_camera_screen.dart';
-import '../../features/recipes/presentation/pages/customer_ai_verify_screen.dart';
 import '../../features/recipes/presentation/pages/customer_bookmarks_screen.dart';
 import '../../features/notifications/presentation/pages/customer_notifications_screen.dart';
 import '../../features/quotes/presentation/pages/customer_request_quote_screen.dart';
@@ -129,7 +128,6 @@ GoRouter buildAppRouter(AuthSession session) {
       // `customerAiCamera` from outside the shell duplicates the shell page
       // key — see the note above the recipe-detail route below.
       GoRoute(path: RoutePaths.customerAiScan, builder: (context, state) => const CustomerAiCameraScreen()),
-      GoRoute(path: RoutePaths.customerAiVerify, builder: (context, state) => const CustomerAiVerifyScreen()),
       GoRoute(path: RoutePaths.customerBookmarks, builder: (context, state) => const CustomerBookmarksScreen()),
       GoRoute(path: RoutePaths.customerNotifications, builder: (context, state) => const CustomerNotificationsScreen()),
       GoRoute(path: RoutePaths.customerLoyaltyHistory, builder: (context, state) => const CustomerLoyaltyHistoryScreen()),

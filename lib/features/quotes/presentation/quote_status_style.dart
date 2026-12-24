@@ -48,11 +48,5 @@ extension QuoteStatusStyle on QuoteStatus {
   Widget get badge => StatusToneBadge(label: label, icon: icon, tone: tone);
 }
 
-String formatQuoteDate(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
-String formatQuoteDateTime(DateTime d) =>
-    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} ${formatQuoteDate(d)}';
-
 /// Short display code for a request id (`Yêu cầu #1a2b3c4d`).
 String quoteShortCode(String id) => id.length > 8 ? id.substring(0, 8) : id;
