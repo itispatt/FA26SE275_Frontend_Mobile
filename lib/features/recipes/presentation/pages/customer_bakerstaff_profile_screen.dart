@@ -53,7 +53,7 @@ class _CustomerBakerStaffProfileScreenState extends State<CustomerBakerStaffProf
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = displayErrorMessage(e, fallback: 'Không thể tải trang thợ làm bánh.');
+        _error = displayErrorMessage(e, fallback: 'Không thể tải trang nhân viên làm bánh.');
         _isLoading = false;
       });
     }
