@@ -91,8 +91,12 @@ class AppChip extends StatelessWidget {
         ? null
         : Icon(icon, size: _kind == _AppChipKind.action ? 14 : 14, color: iconColor ?? fg);
 
-    // Shared flat/no-elevation look applied to every chip kind.
-    const materialTapSize = MaterialTapTargetSize.shrinkWrap;
+    // Shared flat/no-elevation look applied to every chip kind. Interactive kinds
+    // keep a padded (≥44–48dp) tap target around the compact pill; the display-only
+    // `info` badge stays shrink-wrapped since it is not tappable.
+    final materialTapSize = _kind == _AppChipKind.info
+        ? MaterialTapTargetSize.shrinkWrap
+        : MaterialTapTargetSize.padded;
 
     return switch (_kind) {
       _AppChipKind.choice => ChoiceChip(

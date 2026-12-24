@@ -23,6 +23,7 @@ import '../../../orders/data/models/create_order_dto.dart';
 import '../../../orders/domain/entities/order.dart';
 import '../../../orders/domain/entities/shipping_option.dart';
 import '../../../payments/presentation/pages/payos_checkout_screen.dart';
+import '../../../onboarding/data/onboarding_store.dart';
 import '../../../profile/domain/entities/customer_address.dart';
 import '../../../profile/presentation/pages/customer_addresses_screen.dart';
 import '../../../vouchers/presentation/voucher_format.dart';
@@ -56,6 +57,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   final _note = TextEditingController();
   String _paymentMethod = 'COD';
   bool _isSubmitting = false;
+  bool _recipientPhoneSubmitted = false;
 
   List<AddressOption> _cities = [];
   List<AddressOption> _districts = [];
@@ -388,6 +390,17 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     }
   }
 
+  /// Shown only after a submit attempt, so the field is not red before the user types.
+  String? get _recipientPhoneError {
+    if (!_recipientPhoneSubmitted) return null;
+    final value = _recipientPhone.text.trim();
+    if (value.isEmpty) return 'Vui lòng nhập số điện thoại người nhận.';
+    if (!phonePattern.hasMatch(normalizePhone(value))) {
+      return 'Số điện thoại không đúng định dạng.';
+    }
+    return null;
+  }
+
   bool get _canSubmit =>
       !_isSubmitting &&
       !(_pricing?.isApplying ?? false) &&
@@ -403,11 +416,21 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     if (_recipientName.text.trim().isEmpty ||
         _recipientPhone.text.trim().isEmpty ||
         _addressDetail.text.trim().isEmpty) {
+      setState(() => _recipientPhoneSubmitted = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'Vui lòng nhập tên người nhận, số điện thoại và địa chỉ chi tiết.',
           ),
+        ),
+      );
+      return;
+    }
+    if (!phonePattern.hasMatch(normalizePhone(_recipientPhone.text))) {
+      setState(() => _recipientPhoneSubmitted = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Số điện thoại người nhận không đúng định dạng.'),
         ),
       );
       return;
@@ -429,7 +452,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       ],
       paymentMethod: _paymentMethod,
       receiverName: _recipientName.text.trim(),
-      receiverPhone: _recipientPhone.text.trim(),
+      receiverPhone: normalizePhone(_recipientPhone.text),
       provinceCode: city.code,
       districtCode: district.code,
       wardCode: ward.code,
@@ -639,6 +662,7 @@ class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               label: 'Số điện thoại người nhận',
               hintText: '0901234567',
               keyboardType: TextInputType.phone,
+              errorText: _recipientPhoneError,
             ),
             const SizedBox(height: AppSpacing.sm),
             if (_addressError != null) ...[
