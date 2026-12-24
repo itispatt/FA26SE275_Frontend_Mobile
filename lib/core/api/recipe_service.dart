@@ -343,12 +343,11 @@ class RecipeService {
   }) async {
     final file = File(path);
     final size = await file.length();
-    // Option B: the picker allows up to 250MB and the compressor is expected
-    // to bring it under the BE's 100MB; this catches the cases it couldn't.
+    // The picker already blocks this; kept so no oversized file is ever sent.
     if (size > VideoUploadLimits.maxUploadBytes) {
       throw const VideoExtractionException(
         code: 'FILE_TOO_LARGE',
-        message: 'Video quá dài, sau khi nén vẫn lớn hơn 100MB. Hãy cắt ngắn video rồi thử lại.',
+        message: 'Video lớn hơn 100MB. Hãy cắt ngắn video rồi thử lại.',
         needsReupload: true,
       );
     }

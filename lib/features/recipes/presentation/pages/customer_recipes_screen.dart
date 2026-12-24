@@ -751,7 +751,7 @@ class _VideoDropZone extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'MP4, MOV, WebM · tối đa 10 phút, 250 MB',
+                    'MP4, MOV, WebM · tối đa 10 phút, 100 MB',
                     style: theme.bodySmall?.copyWith(color: AppColors.mutedForeground),
                   ),
                 ],
@@ -844,7 +844,7 @@ class _ExtractionNotes extends StatelessWidget {
       Icons.movie_filter_outlined,
       'Chỉ nhận video hướng dẫn làm bánh. Món mặn, đồ uống, bánh xèo, bánh canh, bánh cuốn không được hỗ trợ.',
     ),
-    (Icons.schedule, 'Xử lý mất 30 giây đến vài phút, tùy độ dài video.'),
+    (Icons.schedule, 'Xử lý thường mất vài phút, lúc đông có thể tới 60 phút.'),
     (
       Icons.toll_outlined,
       'Điểm bị trừ khi bắt đầu xử lý. Hoàn điểm nếu hệ thống lỗi, không hoàn nếu video không phải hướng dẫn làm bánh.',
