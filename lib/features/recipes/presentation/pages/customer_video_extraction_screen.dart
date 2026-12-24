@@ -39,8 +39,9 @@ enum VideoExtractionExit {
 
 enum _Phase { optimizing, uploading, extracting, failed }
 
-/// Full-screen flow: shrink the video if that saves upload time, then
-/// `POST /media/videos` → `POST /recipes/video-extractions`
+/// Full-screen flow: shrink the video if that saves upload time (or if it's
+/// over the BE's 100MB, see [VideoUploadLimits]), then the presigned upload
+/// (`RecipeService.uploadVideo`) → `POST /recipes/video-extractions`
 /// (202 + job) → polling `GET .../jobs/{jobId}`. The BE runs the AI job in the
 /// background and de-duplicates by `mediaId`, so this screen:
 /// - keeps the uploaded `mediaId` so a retry doesn't re-upload (resubmitting

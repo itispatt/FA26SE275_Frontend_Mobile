@@ -3,11 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-/// Base URL and endpoint paths for the backend. Auth/users/customers/hobbies/
-/// products/product-categories/orders/shipping paths below are the real
-/// backend's (see `FE/API_REFERENCE.md` and the BE source) — every other
-/// service in this file is still mock-data-backed, so those paths remain
-/// placeholders until that feature's turn to be wired up.
+/// Base URL and endpoint paths for the backend. Every path below is the real
+/// backend's (see `FE/API_REFERENCE.md` and the BE source).
 class ApiConstants {
   ApiConstants._();
 
@@ -69,7 +66,7 @@ class ApiConstants {
 
   /// Real backend path — AI (Gemini) turns an uploaded video into a PERSONAL
   /// recipe (CUSTOMER only, costs loyalty points). Takes a `mediaId` from
-  /// [mediaVideos], never the file itself.
+  /// [mediaVideosComplete], never the file itself.
   static const recipeVideoExtractions = '/api/v1/recipes/video-extractions';
 
   /// `GET` — poll one extraction job (the POST above only returns a `jobId`).
@@ -79,8 +76,13 @@ class ApiConstants {
   /// extracted from a video (owner only, 403 otherwise).
   static String recipeExtractionQuality(String recipeId) => '$recipeVideoExtractions/recipes/$recipeId/quality';
 
-  /// Real backend path — multipart upload (field `file`), MP4/MOV/WebM ≤ 250MB.
-  static const mediaVideos = '/api/v1/media/videos';
+  /// Real backend path — step 1 of the presigned video upload: `{fileName,
+  /// contentType, size}` → `{uploadId, uploadUrl, contentType, expiresAt}`.
+  /// MP4/MOV/WebM ≤ 100MB. The multipart `POST /media/videos` is gone.
+  static const mediaVideosPresign = '/api/v1/media/videos/presign';
+
+  /// Real backend path — step 3: `{uploadId}` → the media (`id` = `mediaId`).
+  static const mediaVideosComplete = '/api/v1/media/videos/complete';
 
   /// Real backend path — see `BE`'s `ToolController` (catalog, `?search=`).
   static const tools = '/api/v1/tools';

@@ -40,7 +40,6 @@ class RoutePaths {
   // AI
   static const customerAiIngredients = '/customer/ai/ingredients';
   static const customerAiCamera = '/customer/ai/camera';
-  static const customerAiVerify = '/customer/ai/verify';
 
   /// Same screen as the [customerAiCamera] tab, but registered top-level so
   /// screens outside the shell (e.g. [customerAiIngredients]) can `push` it

@@ -5,8 +5,8 @@ AppRole _roleFromJson(String? value) {
   return AppRole.values.firstWhere((r) => r.name == value, orElse: () => AppRole.customer);
 }
 
-/// Data-layer model mirroring `MockUser`: owns `fromJson`/`toJson` and maps to
-/// the domain [UserAccount] entity via [toEntity].
+/// Data-layer model: owns `fromJson`/`toJson` and maps to the domain
+/// [UserAccount] entity via [toEntity].
 class UserAccountModel {
   const UserAccountModel({required this.id, required this.name, required this.email, required this.role});
 

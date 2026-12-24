@@ -78,6 +78,15 @@ void main() {
       expect(worthwhile(100, const Duration(minutes: 8)), isFalse);
     });
 
+    test('over the 100MB upload limit, compresses whenever the output should fit', () {
+      // 150MB, 8 min: saves < 30% of nothing in particular, but can't be uploaded as is.
+      expect(worthwhile(150, const Duration(minutes: 8)), isTrue);
+      expect(VideoCompressionPolicy.isRequired(bytes: 150 * _mb, duration: const Duration(minutes: 8)), isTrue);
+      // 120MB, 9 min: 720p would still be ~105MB, so the size check fails fast instead.
+      expect(VideoCompressionPolicy.isRequired(bytes: 120 * _mb, duration: const Duration(minutes: 9)), isFalse);
+      expect(worthwhile(120, const Duration(minutes: 9)), isFalse);
+    });
+
     test('skips small files and unknown durations', () {
       expect(worthwhile(15, const Duration(seconds: 5)), isFalse);
       expect(worthwhile(100, Duration.zero), isFalse);

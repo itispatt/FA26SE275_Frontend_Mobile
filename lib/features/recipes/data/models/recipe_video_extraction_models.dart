@@ -1,15 +1,29 @@
 /// Models for the "create a recipe from a video" flow:
-/// `POST /api/v1/media/videos` (upload) then
+/// presigned upload (`POST /api/v1/media/videos/presign`, PUT to R2,
+/// `POST /api/v1/media/videos/complete`) then
 /// `POST /api/v1/recipes/video-extractions` (AI, costs points).
 library;
 
 /// Client-side limits, checked before uploading so the customer finds out
-/// immediately instead of after a long upload. 250MB is both the BE's
-/// multipart cap and the AI module's `maxVideoBytes`.
+/// immediately instead of after a long upload.
+///
+/// Option B (2026-12-24): the BE accepts at most [maxUploadBytes] (100MB, both
+/// the presign check and the AI module's `maxVideoBytes`), but a phone records
+/// ~100MB per minute of 1080p. So the picker still accepts up to [maxPickBytes];
+/// anything above [maxUploadBytes] must be compressed to 720p first
+/// (`VideoCompressionPolicy`), and `RecipeService.uploadVideo` rejects a file
+/// that is still too large.
+/// Option A (strict, kept for later): set [maxPickBytes] to [maxUploadBytes]
+/// and the picker hint to "tối đa 100 MB"; the compressor's mandatory branch
+/// then never triggers.
 class VideoUploadLimits {
   VideoUploadLimits._();
 
-  static const maxBytes = 250 * 1024 * 1024;
+  /// Largest file the picker accepts (before compression).
+  static const maxPickBytes = 250 * 1024 * 1024;
+
+  /// Largest file the BE accepts (after compression).
+  static const maxUploadBytes = 100 * 1024 * 1024;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
@@ -17,7 +31,7 @@ class VideoUploadLimits {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
     if (!allowedExtensions.contains(ext)) return 'Chỉ hỗ trợ video MP4, MOV, WebM.';
-    if (bytes > maxBytes) return 'Video tối đa 250MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
+    if (bytes > maxPickBytes) return 'Video tối đa 250MB (video này ${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB).';
     return null;
   }
 }

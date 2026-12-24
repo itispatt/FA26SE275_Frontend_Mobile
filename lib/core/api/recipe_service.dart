@@ -304,45 +304,127 @@ class RecipeService {
     return left == null || left.isNegative ? Duration.zero : left;
   }
 
-  /// Real backend call to `POST /api/v1/media/videos` (multipart, field
-  /// `file`). Returns the media id to pass to [extractRecipeFromVideo]. No
-  /// points are involved yet, so [cancelToken] can safely abort it.
+  /// Plain client for the presigned R2 PUT: no base URL, no auth/cookie
+  /// interceptors (R2 rejects extra headers such as `Authorization`).
+  static final Dio _storageDio = Dio();
+
+  /// Presigned video upload; returns the media id to pass to
+  /// [extractRecipeFromVideo]:
+  /// 1. `POST /media/videos/presign` with the exact size → a 10-minute R2 URL;
+  /// 2. PUT the raw file there with exactly the returned `Content-Type`;
+  /// 3. `POST /media/videos/complete`, retried on a network error or 5xx
+  ///    (the uploaded file stays valid for the same `uploadId`).
+  /// No points are involved yet, so [cancelToken] can safely abort it.
   Future<String> uploadVideo(
     String path, {
     required String fileName,
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    final file = File(path);
+    final size = await file.length();
+    // Option B: the picker allows up to 250MB and the compressor is expected
+    // to bring it under the BE's 100MB; this catches the cases it couldn't.
+    if (size > VideoUploadLimits.maxUploadBytes) {
+      throw const VideoExtractionException(
+        code: 'FILE_TOO_LARGE',
+        message: 'Video quá dài, sau khi nén vẫn lớn hơn 100MB. Hãy cắt ngắn video rồi thử lại.',
+        needsReupload: true,
+      );
+    }
+
+    final String uploadId;
+    final String uploadUrl;
+    final String contentType;
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.mediaVideos,
-        data: FormData.fromMap({'file': await MultipartFile.fromFile(path, filename: fileName)}),
+        ApiConstants.mediaVideosPresign,
+        data: {'fileName': fileName, 'contentType': _videoContentType(fileName), 'size': size},
         cancelToken: cancelToken,
-        onSendProgress: onProgress == null
-            ? null
-            : (sent, total) {
-                if (total > 0) onProgress(sent / total);
-              },
-        // Up to 250MB over mobile data — the 15s client default is far too
-        // short. 20 min matches the server's request timeout.
-        options: Options(sendTimeout: const Duration(minutes: 20), receiveTimeout: const Duration(minutes: 2)),
       );
-      return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
+      final data = res.data!['data'] as Map<String, dynamic>;
+      uploadId = data['uploadId'] as String;
+      uploadUrl = data['uploadUrl'] as String;
+      contentType = data['contentType'] as String;
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
-      final status = e.response?.statusCode;
-      final message = switch (status) {
-        413 => 'Video quá lớn (tối đa 250MB).',
-        415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
-        null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
-        _ => switch (_backendCode(e)) {
-          'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 250MB).',
-          'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
-          _ => apiFailureMessage('Không thể tải video lên', e),
-        },
-      };
-      throw VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
+      throw _videoUploadError(e);
     }
+
+    try {
+      await _storageDio.put<void>(
+        uploadUrl,
+        data: file.openRead(),
+        cancelToken: cancelToken,
+        onSendProgress: onProgress == null ? null : (sent, _) => onProgress(sent / size),
+        // Up to 100MB over mobile data; the URL only has to be *started*
+        // within its 10 minutes.
+        options: Options(
+          headers: {Headers.contentTypeHeader: contentType, Headers.contentLengthHeader: size},
+          sendTimeout: const Duration(minutes: 20),
+          receiveTimeout: const Duration(minutes: 2),
+        ),
+      );
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      // R2 answers in XML, not the BE envelope; a 403 means an expired URL or
+      // a type/size mismatch, so the whole upload has to start over.
+      final status = e.response?.statusCode;
+      throw VideoExtractionException(
+        statusCode: status,
+        message: status == null
+            ? 'Không thể tải video lên, hãy kiểm tra kết nối mạng.'
+            : 'Tải video lên không thành công, vui lòng thử lại.',
+        needsReupload: true,
+      );
+    }
+
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final res = await _dio.post<Map<String, dynamic>>(
+          ApiConstants.mediaVideosComplete,
+          data: {'uploadId': uploadId},
+          cancelToken: cancelToken,
+          // The BE checks the file and copies it to the public bucket.
+          options: Options(receiveTimeout: const Duration(minutes: 2)),
+        );
+        return (res.data!['data'] as Map<String, dynamic>)['id'] as String;
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) rethrow;
+        final status = e.response?.statusCode;
+        if ((status != null && status < 500) || attempt >= 2) throw _videoUploadError(e);
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+  }
+
+  /// The BE falls back to the extension when this is null, and lets `.mov`
+  /// win over `video/mp4`.
+  static String? _videoContentType(String fileName) {
+    final dot = fileName.lastIndexOf('.');
+    return switch (dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase()) {
+      'mp4' || 'm4v' => 'video/mp4',
+      'mov' => 'video/quicktime',
+      'webm' => 'video/webm',
+      _ => null,
+    };
+  }
+
+  /// Presign / complete failures (BE envelope).
+  VideoExtractionException _videoUploadError(DioException e) {
+    final status = e.response?.statusCode;
+    final message = switch (status) {
+      413 => 'Video quá lớn (tối đa 100MB).',
+      415 => 'Chỉ hỗ trợ video MP4, MOV, WebM.',
+      null => 'Không thể tải video lên, hãy kiểm tra kết nối mạng.',
+      _ => switch (_backendCode(e)) {
+        'FILE_TOO_LARGE' => 'Video quá lớn (tối đa 100MB).',
+        'FILE_REQUIRED' || 'FILE_READ_FAILED' => 'Không đọc được video, hãy chọn video khác.',
+        'VIDEO_UPLOAD_NOT_FOUND' => 'Không tìm thấy video vừa tải lên, vui lòng thử lại.',
+        _ => apiFailureMessage('Không thể tải video lên', e),
+      },
+    };
+    return VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
   }
 
   /// Poll cadence / ceiling for an extraction job. The BE closes jobs stuck
