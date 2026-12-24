@@ -179,7 +179,11 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
     ];
   }
 
+  /// A photo merged into a manual list can go past the cap the picker keeps.
+  bool get _tooMany => _selected.length > maxSuggestionIngredients;
+
   Future<void> _submit() async {
+    if (_tooMany) return;
     if (_selected.any((i) => _amountError(i) != null)) {
       setState(() {
         _showAmountErrors = true;
@@ -310,6 +314,13 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
           Text('Thêm các nguyên liệu bạn có', style: theme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           IngredientPicker(selected: _selected, onChanged: _setSelected),
+          if (_tooMany) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Tối đa $maxSuggestionIngredients nguyên liệu mỗi lần tìm, hãy bỏ bớt ${_selected.length - maxSuggestionIngredients}.',
+              style: theme.bodySmall?.copyWith(color: AppColors.destructive),
+            ),
+          ],
           if (_selected.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Text.rich(const TextSpan(text: 'Số lượng bạn có', children: [optionalLabelSuffix]), style: theme.titleSmall),
@@ -361,7 +372,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
                 child: AppButton(
                   label: _isSearching ? 'Đang tìm…' : 'Tìm công thức',
                   isLoading: _isSearching,
-                  onPressed: (_isSearching || _selected.isEmpty) ? null : _submit,
+                  onPressed: (_isSearching || _selected.isEmpty || _tooMany) ? null : _submit,
                 ),
               ),
             ],
@@ -391,7 +402,7 @@ class _CustomerAiIngredientScreenState extends State<CustomerAiIngredientScreen>
             const SizedBox(height: AppSpacing.xs),
             Text(
               _sentAmounts
-                  ? 'Nguyên liệu chưa nhập số lượng được tính là đủ.'
+                  ? 'Nguyên liệu chưa nhập số lượng được tính là đủ. Đơn vị không so được với công thức (vd g và ml) được tính một nửa.'
                   : 'Tỷ lệ khớp chỉ tính theo loại nguyên liệu, chưa kiểm tra số lượng.',
               style: muted,
             ),

@@ -46,6 +46,17 @@ class VideoCompressionPolicy {
       (bytes > minBytes && duration > Duration.zero && estimateBytes(duration) <= bytes * (1 - minSaving));
 }
 
+/// Length of a picked video, or null when the device can't tell.
+Future<Duration?> readVideoDuration(String path) async {
+  try {
+    final info = await VVideoCompressor().getVideoInfo(path).timeout(const Duration(seconds: 10));
+    final millis = info?.durationMillis ?? 0;
+    return millis > 0 ? Duration(milliseconds: millis) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Shrinks one video to 720p with the device's encoder. Create one per upload
 /// and [dispose] it once the file is no longer needed.
 class RecipeVideoCompressor {

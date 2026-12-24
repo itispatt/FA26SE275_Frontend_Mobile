@@ -24,7 +24,15 @@ class VideoUploadLimits {
 
   /// Largest file the BE accepts (after compression).
   static const maxUploadBytes = 100 * 1024 * 1024;
+
+  /// Longest video the BE analyzes (it fails the job as `VIDEO_TOO_LONG`).
+  static const maxDurationSeconds = 10 * 60;
   static const allowedExtensions = {'mp4', 'm4v', 'mov', 'webm'};
+
+  /// Null when the length is acceptable or unknown (the BE checks again).
+  /// Part of a second over the limit is accepted, like on the BE.
+  static String? validateDuration(Duration? duration) =>
+      duration != null && duration.inSeconds > maxDurationSeconds ? 'Video dài tối đa 10 phút' : null;
 
   /// Null when the file is acceptable, otherwise the Vietnamese reason.
   static String? validate({required String fileName, required int bytes}) {
@@ -71,6 +79,7 @@ class ExtractionJob {
   /// `{recipe, discrepancies, sourceStats}`, only when [isSucceeded].
   final Map<String, dynamic>? result;
 
+  bool get isPending => status == 'PENDING';
   bool get isSucceeded => status == 'SUCCEEDED';
   bool get isFailed => status == 'FAILED';
   bool get isFinished => isSucceeded || isFailed;
@@ -88,6 +97,10 @@ enum PointsOutcome {
   /// Deducted and kept: `NOT_A_RECIPE` / `AI_REFUSED`.
   kept,
 
+  /// Nothing to say: a `POST` failure the BE documents no rule for, or a job
+  /// that is still running.
+  unstated,
+
   /// Can't tell — the connection dropped or the client timed out while the
   /// BE may still have finished (and charged). See [VideoExtractionException.isConnectionLost].
   unknown,
@@ -104,6 +117,7 @@ class VideoExtractionException implements Exception {
     this.canRetry = false,
     this.needsReupload = false,
     this.isConnectionLost = false,
+    this.isStillRunning = false,
     this.isUnmapped = false,
   });
 
@@ -121,6 +135,9 @@ class VideoExtractionException implements Exception {
   /// No HTTP response at all: the BE may still have created the recipe, so
   /// the UI must point at "Của tôi" before offering another (paid) attempt.
   final bool isConnectionLost;
+
+  /// Polling gave up but the job hasn't failed: check again with `GET`.
+  final bool isStillRunning;
 
   /// No case below matched, so [message] is generic and the error is logged.
   final bool isUnmapped;
@@ -173,7 +190,18 @@ class VideoExtractionException implements Exception {
         return VideoExtractionException(
           statusCode: statusCode,
           code: code,
-          message: 'Video quá lớn để phân tích, hãy chọn video ngắn hơn.',
+          message: 'Video quá nặng, hãy chọn video dưới 100MB.',
+          // 413 from the POST: not charged. On a FAILED job: refunded.
+          points: statusCode == 413 ? PointsOutcome.notCharged : PointsOutcome.refunded,
+          needsReupload: true,
+        );
+      case 'VIDEO_TOO_LONG':
+        // Only ever on a FAILED job: the BE learns the length after the POST.
+        return VideoExtractionException(
+          statusCode: statusCode,
+          code: code,
+          message: 'Video dài quá 10 phút, hãy chọn video ngắn hơn.',
+          points: PointsOutcome.refunded,
           needsReupload: true,
         );
       case 'UNSUPPORTED_VIDEO_TYPE':
@@ -306,7 +334,9 @@ class VideoExtractionException implements Exception {
       code: code,
       message: 'Đã xảy ra lỗi khi trích xuất công thức.',
       isUnmapped: true,
-      points: PointsOutcome.refunded,
+      // A FAILED job (no status code) is always refunded unless it is
+      // `NOT_A_RECIPE` / `AI_REFUSED`.
+      points: statusCode == null ? PointsOutcome.refunded : PointsOutcome.unstated,
       canRetry: true,
     );
   }

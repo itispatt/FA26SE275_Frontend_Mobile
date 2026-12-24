@@ -33,6 +33,9 @@ class RecipeService {
 
   RecipeService._internal() : _dio = DioClient.instance.dio;
 
+  @visibleForTesting
+  RecipeService.withDio(this._dio);
+
   static final RecipeService instance = RecipeService._internal();
 
   final Dio _dio;
@@ -219,15 +222,32 @@ class RecipeService {
   /// (multipart, field `file`). Costs loyalty points and one of 5
   /// daily-quota slots — see [_recognitionErrorMessage] for how 402/429 etc.
   /// surface to the user.
+  ///
+  /// The backend can take ~55s (up to 10s waiting for an AI slot + 45s for the
+  /// AI), so the shared 15s receive timeout would give up on a scan the
+  /// backend still finishes and charges for. A receive timeout past this
+  /// longer one is reported as [RecipeSuggestionApiException.clientTimeout].
   Future<IngredientImageRecognitionResult> recognizeIngredientImage(File image) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         ApiConstants.recipeSuggestionImageRecognize,
         data: FormData.fromMap({'file': await MultipartFile.fromFile(image.path)}),
+        options: Options(sendTimeout: const Duration(seconds: 30), receiveTimeout: const Duration(seconds: 70)),
       );
       return IngredientImageRecognitionResult.fromJson(res.data!['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw RecipeSuggestionApiException(e.response?.statusCode, _recognitionErrorMessage(e));
+      if (e.type == DioExceptionType.receiveTimeout) {
+        throw const RecipeSuggestionApiException(
+          null,
+          'Chưa nhận được kết quả nhận diện. Lần quét này có thể đã được tính điểm, hãy xem lịch sử điểm trước khi quét lại.',
+          code: RecipeSuggestionApiException.clientTimeout,
+        );
+      }
+      throw RecipeSuggestionApiException(
+        e.response?.statusCode,
+        _recognitionErrorMessage(e),
+        code: backendErrorCode(e),
+      );
     }
   }
 
@@ -427,11 +447,13 @@ class RecipeService {
     return VideoExtractionException(statusCode: status, code: _backendCode(e), message: message, needsReupload: true);
   }
 
-  /// Poll cadence / ceiling for an extraction job. The BE closes jobs stuck
-  /// past 30 min as `AI_TIMEOUT` (scheduler runs each minute), so 31 min is
-  /// the longest a job can legitimately stay unfinished.
-  static const _jobPollInterval = Duration(seconds: 4);
-  static const _jobPollCeiling = Duration(minutes: 31);
+  /// Poll cadence / ceiling for an extraction job. The BE fails a job after
+  /// 30 min in the queue or 30 min running (checked each minute), so 62 min is
+  /// the longest one can legitimately stay unfinished.
+  @visibleForTesting
+  Duration jobPollInterval = const Duration(seconds: 4);
+  @visibleForTesting
+  Duration jobPollCeiling = const Duration(minutes: 62);
 
   /// `POST /api/v1/recipes/video-extractions` answers 202 right away with a
   /// job; the AI work runs in the background and is polled via
@@ -450,42 +472,76 @@ class RecipeService {
     }
   }
 
-  /// Starts (or re-attaches to) the job for [mediaId] and polls it until it
-  /// finishes. [onStarted] fires once the job id is known. Polling ends early
-  /// (returning null) when [shouldStop] turns true, e.g. the screen was left;
-  /// the BE job keeps running and the recipe shows up in "Của tôi".
-  /// Transient poll failures (no response, 5xx) are ignored.
+  /// The signed-in user's id, empty if the BE doesn't say.
+  Future<String> currentUserId() => _getMyUserId();
+
+  Future<ExtractionJob> _fetchJob(String jobId) async {
+    final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeVideoExtractionJob(jobId));
+    return ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// One `GET .../jobs/{jobId}`.
+  Future<ExtractionJob> getExtractionJob(String jobId) async {
+    try {
+      return await _fetchJob(jobId);
+    } on DioException catch (e) {
+      throw _extractionError(e);
+    }
+  }
+
+  /// Starts (or re-attaches to) the job for [mediaId], then follows it with
+  /// [watchExtractionJob]. [onStarted] fires once the job id is known, even if
+  /// the screen was left meanwhile.
   Future<({Recipe recipe, bool reused, RecipeQuality quality})?> extractRecipeFromVideo(
     String mediaId, {
     void Function(ExtractionJob job)? onStarted,
+    void Function(ExtractionJob job)? onUpdate,
     bool Function()? shouldStop,
   }) async {
-    var job = await startRecipeExtraction(mediaId);
-    final reused = job.reused;
+    final job = await startRecipeExtraction(mediaId);
     onStarted?.call(job);
-    final deadline = DateTime.now().add(_jobPollCeiling);
-    while (!job.isFinished) {
+    return watchExtractionJob(job.jobId, initial: job, onUpdate: onUpdate, shouldStop: shouldStop);
+  }
+
+  /// Polls a job until it finishes, with `GET` only (never charges). Returns
+  /// null when [shouldStop] turns true; the BE job keeps running. [onUpdate]
+  /// gets every state read. Transient poll failures (no response, 429, 5xx)
+  /// are ignored; giving up throws with `isStillRunning`.
+  Future<({Recipe recipe, bool reused, RecipeQuality quality})?> watchExtractionJob(
+    String jobId, {
+    ExtractionJob? initial,
+    void Function(ExtractionJob job)? onUpdate,
+    bool Function()? shouldStop,
+  }) async {
+    final deadline = DateTime.now().add(jobPollCeiling);
+    var job = initial;
+    // With nothing read yet, the first GET goes out immediately.
+    var wait = initial != null;
+    if (job != null) onUpdate?.call(job);
+    while (job == null || !job.isFinished) {
       if (DateTime.now().isAfter(deadline)) {
         throw const VideoExtractionException(
-          message: 'AI xử lý quá lâu. Hãy kiểm tra mục "Của tôi" hoặc thử lại.',
-          points: PointsOutcome.unknown,
-          isConnectionLost: true,
+          message: 'Công thức vẫn đang được xử lý. Bạn có thể kiểm tra lại ngay hoặc quay lại sau.',
+          points: PointsOutcome.unstated,
+          isStillRunning: true,
         );
       }
-      await Future<void>.delayed(_jobPollInterval);
+      if (wait) await Future<void>.delayed(jobPollInterval);
+      wait = true;
       if (shouldStop?.call() ?? false) return null;
       try {
-        final res = await _dio.get<Map<String, dynamic>>(ApiConstants.recipeVideoExtractionJob(job.jobId));
-        job = ExtractionJob.fromJson(res.data!['data'] as Map<String, dynamic>);
+        job = await _fetchJob(jobId);
+        onUpdate?.call(job);
       } on DioException catch (e) {
         final status = e.response?.statusCode;
-        if (status == null || status >= 500) continue;
+        if (status == null || status == 429 || status >= 500) continue;
         throw _extractionError(e);
       }
     }
     if (job.isFailed) {
       throw _extractionError(null, code: job.errorCode, jobMessage: job.errorMessage);
     }
+    if (shouldStop?.call() ?? false) return null;
     final result = job.result;
     if (result == null) {
       // SUCCEEDED but the recipe has since been deleted. Resubmitting starts
@@ -500,7 +556,7 @@ class RecipeService {
     final model = RecipeSearchModel.fromJson(result['recipe'] as Map<String, dynamic>);
     return (
       recipe: model.toEntity().copyWith(category: _categoryNameById[model.categoryId] ?? ''),
-      reused: reused,
+      reused: initial?.reused ?? false,
       quality: RecipeQuality.fromJson(result['quality']),
     );
   }
@@ -536,7 +592,9 @@ class RecipeService {
     if (errorCode == 'EXTRACTION_BUSY') {
       final seconds = int.tryParse(e?.response?.headers.value('retry-after') ?? '');
       retryAfter = seconds != null && seconds > 0 ? Duration(seconds: seconds) : _defaultBusyRetryAfter;
-      _extractionBusyUntil = DateTime.now().add(retryAfter);
+      // Only a refused POST blocks resubmitting; a job that waited too long
+      // (`e` is null) can be retried right away.
+      if (e != null) _extractionBusyUntil = DateTime.now().add(retryAfter);
     }
     final error = VideoExtractionException.fromExtraction(
       statusCode: e?.response?.statusCode,
@@ -556,12 +614,41 @@ class RecipeService {
     return data is Map && data['code'] is String ? data['code'] as String : null;
   }
 
-  /// Vietnamese message per the status codes `RecipeSuggestionController`'s
-  /// image-recognize endpoint actually returns, since a generic Dio message
-  /// ("Http status error [429]") isn't something a customer can act on.
-  /// Says whether the scan and points were refunded: 502/504 refund them,
-  /// 422 (AI refused the image) doesn't.
+  /// Vietnamese message per the error `code` `RecipeSuggestionController`'s
+  /// image-recognize endpoint returns (several codes share a status, e.g. the
+  /// two 503s), since a generic Dio message ("Http status error [429]") isn't
+  /// something a customer can act on. Says whether the scan and points were
+  /// refunded: 502/503/504 refund them, 422 (AI refused the image) doesn't.
+  /// A response without a `code` falls back to its status.
   String _recognitionErrorMessage(DioException e) {
+    switch (backendErrorCode(e)) {
+      case 'IMAGE_DIMENSIONS_TOO_LARGE':
+        return 'Ảnh có độ phân giải quá lớn (tối đa 16 triệu điểm ảnh), hãy chọn ảnh khác.';
+      case 'IMAGE_TOO_LARGE':
+      case 'UPLOAD_TOO_LARGE':
+        return 'Ảnh quá lớn (tối đa 5MB).';
+      case 'UNSUPPORTED_IMAGE_TYPE':
+        return 'Ảnh phải là JPEG hoặc PNG.';
+      case 'IMAGE_REQUIRED':
+      case 'INVALID_IMAGE':
+      case 'MALFORMED_REQUEST':
+        return 'Ảnh không hợp lệ, hãy chọn ảnh khác.';
+      case 'INSUFFICIENT_POINTS':
+        // Carries `data.required`/`data.balance`.
+        return knownApiErrorMessage(e) ?? 'Không đủ điểm thưởng để nhận diện ảnh.';
+      case 'IMAGE_RATE_LIMIT_EXCEEDED':
+        return 'Bạn đã dùng hết 5 lượt chụp ảnh hôm nay, hãy nhập tay hoặc thử lại sau 0 giờ.';
+      case 'VISION_NOT_CONFIGURED':
+        return 'Tính năng nhận diện ảnh đang tạm tắt. Bạn có thể nhập tay nguyên liệu.';
+      case 'VISION_UNAVAILABLE':
+        return 'Dịch vụ nhận diện ảnh đang bận. Bạn đã được hoàn lượt quét và điểm, hãy thử lại sau ít phút.';
+      case 'VISION_TIMEOUT':
+        return 'Dịch vụ nhận diện ảnh không phản hồi kịp. Bạn đã được hoàn lượt quét và điểm, hãy thử lại.';
+      case 'VISION_INVALID_RESPONSE':
+        return 'AI trả về kết quả lỗi. Bạn đã được hoàn lượt quét và điểm, hãy thử với ảnh khác.';
+      case 'VISION_REFUSED':
+        return 'AI không thể xử lý ảnh này, hãy thử ảnh khác. Lượt quét và điểm của lần này đã bị tính.';
+    }
     switch (e.response?.statusCode) {
       case 400:
         return backendErrorCode(e) == 'IMAGE_DIMENSIONS_TOO_LARGE'
@@ -614,7 +701,7 @@ class RecipeService {
         _ when e.response?.statusCode == 400 => 'Nguyên liệu đã chọn không hợp lệ, hãy bỏ bớt hoặc chọn lại.',
         _ => apiFailureMessage('Không thể gợi ý công thức', e),
       };
-      throw RecipeSuggestionApiException(e.response?.statusCode, message);
+      throw RecipeSuggestionApiException(e.response?.statusCode, message, code: backendErrorCode(e));
     }
   }
 
